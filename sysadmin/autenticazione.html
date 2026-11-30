@@ -24,7 +24,7 @@
     <meta charset="utf-8">
     <meta http-equiv="x-ua-compatible" content="ie=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Electronic Personnel Attendance System | 10.2. Configurazione autenticazione in ePAS</title>
+    <title>Electronic Personnel Attendance System | 10.3. Configurazione autenticazione in ePAS</title>
 
     <!-- Styles -->
     <link rel="stylesheet" href="../_static/css/theme.css" type="text/css">
@@ -34,8 +34,8 @@
     <link rel="index" title="Indice" href="../index.html">
     <link rel="top" title="Electronic Personnel Attendance System" href="../index.html">
     <link rel="up" title="10. Configurazioni per l&#39;amministratore di sistema" href="index.html">
-    <link rel="next" title="10.3. Configurazione autenticazione LDAP" href="autenticazioneLdap.html">
-    <link rel="prev" title="10.1. Startup dell&#39;applicazione" href="startup.html">
+    <link rel="next" title="10.4. Configurazione autenticazione LDAP" href="autenticazioneLdap.html">
+    <link rel="prev" title="10.2. Configurazione del reverse proxy" href="reverseProxy.html">
 
 
     <!-- Favicons -->
@@ -700,11 +700,12 @@
 </li>
 <li class="toctree-l1 current"><a class="reference internal" href="index.html">10. Configurazioni per l'amministratore di sistema</a><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="startup.html">10.1. Startup dell'applicazione</a></li>
-<li class="toctree-l2 current"><a class="current reference internal" href="#">10.2. Configurazione autenticazione in ePAS</a></li>
-<li class="toctree-l2"><a class="reference internal" href="autenticazioneLdap.html">10.3. Configurazione autenticazione LDAP</a></li>
-<li class="toctree-l2"><a class="reference internal" href="autenticazioneSaml.html">10.4. Configurazione autenticazione SAML</a></li>
-<li class="toctree-l2"><a class="reference internal" href="autenticazioneOidc.html">10.5. Configurazione autenticazione OIDC</a></li>
-<li class="toctree-l2"><a class="reference internal" href="configurazioneLog.html">10.6. Configurazione dei log di ePAS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="reverseProxy.html">10.2. Configurazione del reverse proxy</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">10.3. Configurazione autenticazione in ePAS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticazioneLdap.html">10.4. Configurazione autenticazione LDAP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticazioneSaml.html">10.5. Configurazione autenticazione SAML</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticazioneOidc.html">10.6. Configurazione autenticazione OIDC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="configurazioneLog.html">10.7. Configurazione dei log di ePAS</a></li>
 </ul>
 </li>
 </ul>
@@ -741,7 +742,7 @@
 <div class="navbar-toggler--wrap navbar-toggler--wrap--bottom p-3">
   <div class="navbar-toggler navbar-toggler--open p-0 border-0 ml-auto">
     <div class="navbar-toggler-bottom__chapter align-middle text-truncate">
-      <span class="it-list mr-2"></span><span class="section-number">10.2. </span>Configurazione autenticazione in ePAS
+      <span class="it-list mr-2"></span><span class="section-number">10.3. </span>Configurazione autenticazione in ePAS
     </div>
   </div>
 </div>
@@ -894,11 +895,12 @@
 </li>
 <li class="toctree-l1 current"><a class="reference internal" href="index.html">10. Configurazioni per l'amministratore di sistema</a><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="startup.html">10.1. Startup dell'applicazione</a></li>
-<li class="toctree-l2 current"><a class="current reference internal" href="#">10.2. Configurazione autenticazione in ePAS</a></li>
-<li class="toctree-l2"><a class="reference internal" href="autenticazioneLdap.html">10.3. Configurazione autenticazione LDAP</a></li>
-<li class="toctree-l2"><a class="reference internal" href="autenticazioneSaml.html">10.4. Configurazione autenticazione SAML</a></li>
-<li class="toctree-l2"><a class="reference internal" href="autenticazioneOidc.html">10.5. Configurazione autenticazione OIDC</a></li>
-<li class="toctree-l2"><a class="reference internal" href="configurazioneLog.html">10.6. Configurazione dei log di ePAS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="reverseProxy.html">10.2. Configurazione del reverse proxy</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">10.3. Configurazione autenticazione in ePAS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticazioneLdap.html">10.4. Configurazione autenticazione LDAP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticazioneSaml.html">10.5. Configurazione autenticazione SAML</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticazioneOidc.html">10.6. Configurazione autenticazione OIDC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="configurazioneLog.html">10.7. Configurazione dei log di ePAS</a></li>
 </ul>
 </li>
 </ul>
@@ -937,12 +939,12 @@
           </div>-->
           
             <div class="footer-buttons footer-buttons--prev" role="navigation" aria-label="footer navigation">
-                <a href="startup.html" class="" title="10.1. Startup dell&#39;applicazione" accesskey="p" rel="prev"> Torna a <span class="section-number">10.1. </span>Startup dell'applicazione</a>
+                <a href="reverseProxy.html" class="" title="10.2. Configurazione del reverse proxy" accesskey="p" rel="prev"> Torna a <span class="section-number">10.2. </span>Configurazione del reverse proxy</a>
             </div>
           
           
   <section id="configurazione-autenticazione-in-epas">
-<h1><span class="section-number">10.2. </span>Configurazione autenticazione in ePAS<a class="headerlink" href="#configurazione-autenticazione-in-epas" title="Permalink to this heading">¶</a></h1>
+<h1><span class="section-number">10.3. </span>Configurazione autenticazione in ePAS<a class="headerlink" href="#configurazione-autenticazione-in-epas" title="Permalink to this heading">¶</a></h1>
 <p>ePAS supporta vari tipi di autenticazione che sono stati aggiunti ed aggiornati
 nel tempo per far fronte ad esigenze di integrazione con sistemi informativi
 di varie pubbliche amministrazioni.</p>
@@ -961,7 +963,7 @@ docker-compose ed una documentazione di minima è già presente nel
 <a class="reference external" href="https://github.com/consiglionazionaledellericerche/epas/blob/main/docker-compose.yml">docker-compose.yml</a>
 di esempio fornito su github.</p>
 <section id="autenticazione-locale-ad-epas">
-<h2><span class="section-number">10.2.1. </span>Autenticazione locale ad ePAS<a class="headerlink" href="#autenticazione-locale-ad-epas" title="Permalink to this heading">¶</a></h2>
+<h2><span class="section-number">10.3.1. </span>Autenticazione locale ad ePAS<a class="headerlink" href="#autenticazione-locale-ad-epas" title="Permalink to this heading">¶</a></h2>
 <p>Questa è l'autenticazione predefinita, non è necessario attivarla e non è possibile disattivarla.
 Ogni qual volta viene inserita una nuova persona in ePAS il sistema genera un utente associato
 alla persona che viene inserita.
@@ -991,7 +993,7 @@ La configurazione del STMP server è documentata sempre nel docker-compose.yml d
 
           
             <div class="footer-buttons footer-buttons--next" role="navigation" aria-label="footer navigation">
-                  <a href="autenticazioneLdap.html" class="" title="10.3. Configurazione autenticazione LDAP" accesskey="n" rel="next"><span class="section-number">10.3. </span>Configurazione autenticazione LDAP</a>
+                  <a href="autenticazioneLdap.html" class="" title="10.4. Configurazione autenticazione LDAP" accesskey="n" rel="next"><span class="section-number">10.4. </span>Configurazione autenticazione LDAP</a>
               </div>
             
           </div>

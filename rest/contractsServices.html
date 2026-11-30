@@ -700,11 +700,12 @@
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../sysadmin/index.html">10. Configurazioni per l'amministratore di sistema</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="../sysadmin/startup.html">10.1. Startup dell'applicazione</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../sysadmin/autenticazione.html">10.2. Configurazione autenticazione in ePAS</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../sysadmin/autenticazioneLdap.html">10.3. Configurazione autenticazione LDAP</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../sysadmin/autenticazioneSaml.html">10.4. Configurazione autenticazione SAML</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../sysadmin/autenticazioneOidc.html">10.5. Configurazione autenticazione OIDC</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../sysadmin/configurazioneLog.html">10.6. Configurazione dei log di ePAS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../sysadmin/reverseProxy.html">10.2. Configurazione del reverse proxy</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../sysadmin/autenticazione.html">10.3. Configurazione autenticazione in ePAS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../sysadmin/autenticazioneLdap.html">10.4. Configurazione autenticazione LDAP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../sysadmin/autenticazioneSaml.html">10.5. Configurazione autenticazione SAML</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../sysadmin/autenticazioneOidc.html">10.6. Configurazione autenticazione OIDC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../sysadmin/configurazioneLog.html">10.7. Configurazione dei log di ePAS</a></li>
 </ul>
 </li>
 </ul>
@@ -894,11 +895,12 @@
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../sysadmin/index.html">10. Configurazioni per l'amministratore di sistema</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="../sysadmin/startup.html">10.1. Startup dell'applicazione</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../sysadmin/autenticazione.html">10.2. Configurazione autenticazione in ePAS</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../sysadmin/autenticazioneLdap.html">10.3. Configurazione autenticazione LDAP</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../sysadmin/autenticazioneSaml.html">10.4. Configurazione autenticazione SAML</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../sysadmin/autenticazioneOidc.html">10.5. Configurazione autenticazione OIDC</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../sysadmin/configurazioneLog.html">10.6. Configurazione dei log di ePAS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../sysadmin/reverseProxy.html">10.2. Configurazione del reverse proxy</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../sysadmin/autenticazione.html">10.3. Configurazione autenticazione in ePAS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../sysadmin/autenticazioneLdap.html">10.4. Configurazione autenticazione LDAP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../sysadmin/autenticazioneSaml.html">10.5. Configurazione autenticazione SAML</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../sysadmin/autenticazioneOidc.html">10.6. Configurazione autenticazione OIDC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../sysadmin/configurazioneLog.html">10.7. Configurazione dei log di ePAS</a></li>
 </ul>
 </li>
 </ul>
@@ -981,6 +983,7 @@ può essere creato tra un utente con ruolo di <em>Amministratore</em> di ePAS.</
 <span class="w">      </span><span class="nt">&quot;externalId&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">4284</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">&quot;onCertificate&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">&quot;contractType&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;structured_public_administration&quot;</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">&quot;person&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">         </span><span class="nt">&quot;email&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;galileo.galilei@cnr.it&quot;</span><span class="p">,</span>
 <span class="w">         </span><span class="nt">&quot;eppn&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;galileo.galilei@cnr.it&quot;</span><span class="p">,</span>
@@ -1013,6 +1016,7 @@ può essere creato tra un utente con ruolo di <em>Amministratore</em> di ePAS.</
 <span class="w">   </span><span class="nt">&quot;externalId&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
 <span class="w">   </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">4284</span><span class="p">,</span>
 <span class="w">   </span><span class="nt">&quot;onCertificate&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">   </span><span class="nt">&quot;contractType&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;structured_public_administration&quot;</span><span class="p">,</span>
 <span class="w">   </span><span class="nt">&quot;person&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">       </span><span class="nt">&quot;email&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;galileo.galilei@cnr.it&quot;</span><span class="p">,</span>
 <span class="w">       </span><span class="nt">&quot;eppn&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;galileo.galilei@cnr.it&quot;</span><span class="p">,</span>
@@ -1065,6 +1069,7 @@ può essere creato tra un utente con ruolo di <em>Amministratore</em> di ePAS.</
 <span class="w">   </span><span class="nt">&quot;externalId&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
 <span class="w">   </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">4284</span><span class="p">,</span>
 <span class="w">   </span><span class="nt">&quot;onCertificate&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">   </span><span class="nt">&quot;contractType&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;structured_public_administration&quot;</span><span class="p">,</span>
 <span class="w">   </span><span class="nt">&quot;person&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">       </span><span class="nt">&quot;email&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;galileo.galilei@cnr.it&quot;</span><span class="p">,</span>
 <span class="w">       </span><span class="nt">&quot;eppn&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;galileo.galilei@cnr.it&quot;</span><span class="p">,</span>
@@ -1111,6 +1116,7 @@ può essere creato tra un utente con ruolo di <em>Amministratore</em> di ePAS.</
 <span class="w">   </span><span class="nt">&quot;externalId&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
 <span class="w">   </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">4678</span><span class="p">,</span>
 <span class="w">   </span><span class="nt">&quot;onCertificate&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">   </span><span class="nt">&quot;contractType&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;structured_public_administration&quot;</span><span class="p">,</span>
 <span class="w">   </span><span class="nt">&quot;person&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">       </span><span class="nt">&quot;email&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;galileo.galilei@cnr.it&quot;</span><span class="p">,</span>
 <span class="w">       </span><span class="nt">&quot;eppn&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;galileo.galilei@cnr.it&quot;</span><span class="p">,</span>
@@ -1145,6 +1151,31 @@ di orario di lavoro del dipendente da associare a questo contratto.
 La lista dei tipi di orario di lavoro è ancora disponibile con un apposito servizio REST.
 Se il campo workingTimeTypeId non viene passato il contratto viene creato con tipo orario di
 lavoro &quot;<em>Normale</em>&quot;, quello con 7:12 giornalieri.</p>
+<p>La tipologia del contratto si indica con il campo <em>contractType</em>, che può valere:</p>
+<ul class="simple">
+<li><p><em>structured_public_administration</em>: dipendente strutturato a tempo determinato o indeterminato,
+presente negli attestati di presenza;</p></li>
+<li><p><em>interim</em>: interinale;</p></li>
+<li><p><em>unstructured</em>: non strutturato.</p></li>
+</ul>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>http<span class="w"> </span>-a<span class="w"> </span>istituto_xxx_registry_manager
+<span class="w">    </span>POST<span class="w"> </span>https://epas-demo.devel.iit.cnr.it/rest/v2/contracts/create
+<span class="w">    </span><span class="nv">beginDate</span><span class="o">=</span><span class="m">2020</span>-10-21<span class="w"> </span><span class="nv">personId</span><span class="o">=</span><span class="m">1234</span><span class="w"> </span><span class="nv">contractType</span><span class="o">=</span>interim
+</pre></div>
+</div>
+<p>Se il campo <em>contractType</em> non viene passato il contratto è creato come
+<em>structured_public_administration</em>. Per compatibilità con i client che usano ancora il campo
+<em>onCertificate</em>, se <em>contractType</em> manca e <em>onCertificate</em> è <em>false</em> il contratto è creato come
+<em>unstructured</em>.</p>
+<p>Sono rifiutati con un errore 400 un valore di <em>contractType</em> diverso da quelli elencati e una
+richiesta in cui <em>contractType</em> e <em>onCertificate</em> sono entrambi presenti ma in contraddizione
+(per esempio <em>contractType=interim</em> con <em>onCertificate=true</em>).</p>
+<p>Nell'aggiornamento la tipologia cambia solo se è passato il campo <em>contractType</em>, oppure se è
+passato il solo campo <em>onCertificate</em> con un valore diverso da quello attuale del contratto: in
+questo caso il contratto diventa <em>structured_public_administration</em> (<em>true</em>) o <em>unstructured</em>
+(<em>false</em>).</p>
+<p>Il campo <em>onCertificate</em> delle risposte è ricavato dalla tipologia: è <em>true</em> solo per
+<em>structured_public_administration</em>.</p>
 <p>Sia nella creazione che nell'aggiornamento sono presenti i controlli che le date del contratto non
 si intersechino con quelle di altri contratti già esistenti.</p>
 </section>

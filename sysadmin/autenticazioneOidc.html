@@ -24,7 +24,7 @@
     <meta charset="utf-8">
     <meta http-equiv="x-ua-compatible" content="ie=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Electronic Personnel Attendance System | 10.5. Configurazione autenticazione OIDC</title>
+    <title>Electronic Personnel Attendance System | 10.6. Configurazione autenticazione OIDC</title>
 
     <!-- Styles -->
     <link rel="stylesheet" href="../_static/css/theme.css" type="text/css">
@@ -34,8 +34,8 @@
     <link rel="index" title="Indice" href="../index.html">
     <link rel="top" title="Electronic Personnel Attendance System" href="../index.html">
     <link rel="up" title="10. Configurazioni per l&#39;amministratore di sistema" href="index.html">
-    <link rel="next" title="10.6. Configurazione dei log di ePAS" href="configurazioneLog.html">
-    <link rel="prev" title="10.4. Configurazione autenticazione SAML" href="autenticazioneSaml.html">
+    <link rel="next" title="10.7. Configurazione dei log di ePAS" href="configurazioneLog.html">
+    <link rel="prev" title="10.5. Configurazione autenticazione SAML" href="autenticazioneSaml.html">
 
 
     <!-- Favicons -->
@@ -700,11 +700,12 @@
 </li>
 <li class="toctree-l1 current"><a class="reference internal" href="index.html">10. Configurazioni per l'amministratore di sistema</a><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="startup.html">10.1. Startup dell'applicazione</a></li>
-<li class="toctree-l2"><a class="reference internal" href="autenticazione.html">10.2. Configurazione autenticazione in ePAS</a></li>
-<li class="toctree-l2"><a class="reference internal" href="autenticazioneLdap.html">10.3. Configurazione autenticazione LDAP</a></li>
-<li class="toctree-l2"><a class="reference internal" href="autenticazioneSaml.html">10.4. Configurazione autenticazione SAML</a></li>
-<li class="toctree-l2 current"><a class="current reference internal" href="#">10.5. Configurazione autenticazione OIDC</a></li>
-<li class="toctree-l2"><a class="reference internal" href="configurazioneLog.html">10.6. Configurazione dei log di ePAS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="reverseProxy.html">10.2. Configurazione del reverse proxy</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticazione.html">10.3. Configurazione autenticazione in ePAS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticazioneLdap.html">10.4. Configurazione autenticazione LDAP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticazioneSaml.html">10.5. Configurazione autenticazione SAML</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">10.6. Configurazione autenticazione OIDC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="configurazioneLog.html">10.7. Configurazione dei log di ePAS</a></li>
 </ul>
 </li>
 </ul>
@@ -741,7 +742,7 @@
 <div class="navbar-toggler--wrap navbar-toggler--wrap--bottom p-3">
   <div class="navbar-toggler navbar-toggler--open p-0 border-0 ml-auto">
     <div class="navbar-toggler-bottom__chapter align-middle text-truncate">
-      <span class="it-list mr-2"></span><span class="section-number">10.5. </span>Configurazione autenticazione OIDC
+      <span class="it-list mr-2"></span><span class="section-number">10.6. </span>Configurazione autenticazione OIDC
     </div>
   </div>
 </div>
@@ -894,11 +895,12 @@
 </li>
 <li class="toctree-l1 current"><a class="reference internal" href="index.html">10. Configurazioni per l'amministratore di sistema</a><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="startup.html">10.1. Startup dell'applicazione</a></li>
-<li class="toctree-l2"><a class="reference internal" href="autenticazione.html">10.2. Configurazione autenticazione in ePAS</a></li>
-<li class="toctree-l2"><a class="reference internal" href="autenticazioneLdap.html">10.3. Configurazione autenticazione LDAP</a></li>
-<li class="toctree-l2"><a class="reference internal" href="autenticazioneSaml.html">10.4. Configurazione autenticazione SAML</a></li>
-<li class="toctree-l2 current"><a class="current reference internal" href="#">10.5. Configurazione autenticazione OIDC</a></li>
-<li class="toctree-l2"><a class="reference internal" href="configurazioneLog.html">10.6. Configurazione dei log di ePAS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="reverseProxy.html">10.2. Configurazione del reverse proxy</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticazione.html">10.3. Configurazione autenticazione in ePAS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticazioneLdap.html">10.4. Configurazione autenticazione LDAP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticazioneSaml.html">10.5. Configurazione autenticazione SAML</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">10.6. Configurazione autenticazione OIDC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="configurazioneLog.html">10.7. Configurazione dei log di ePAS</a></li>
 </ul>
 </li>
 </ul>
@@ -937,12 +939,12 @@
           </div>-->
           
             <div class="footer-buttons footer-buttons--prev" role="navigation" aria-label="footer navigation">
-                <a href="autenticazioneSaml.html" class="" title="10.4. Configurazione autenticazione SAML" accesskey="p" rel="prev"> Torna a <span class="section-number">10.4. </span>Configurazione autenticazione SAML</a>
+                <a href="autenticazioneSaml.html" class="" title="10.5. Configurazione autenticazione SAML" accesskey="p" rel="prev"> Torna a <span class="section-number">10.5. </span>Configurazione autenticazione SAML</a>
             </div>
           
           
   <section id="configurazione-autenticazione-oidc">
-<h1><span class="section-number">10.5. </span>Configurazione autenticazione OIDC<a class="headerlink" href="#configurazione-autenticazione-oidc" title="Permalink to this heading">¶</a></h1>
+<h1><span class="section-number">10.6. </span>Configurazione autenticazione OIDC<a class="headerlink" href="#configurazione-autenticazione-oidc" title="Permalink to this heading">¶</a></h1>
 <p>In ePAS è stata integrata l'autenticazione di tipo Open Id Connect (OIDC) per supportare la
 possibilità di utilizzare un Identity Provider OIDC già disponibile nell'amministrazione che
 utilizza ePAS.</p>
@@ -991,7 +993,7 @@ autenticarsi tramite l'IDP OIDC configurato con i parametri di cui sopra.</p>
 </figcaption>
 </figure>
 <section id="match-tra-utenti-keycloak-e-utenti-epas">
-<h2><span class="section-number">10.5.1. </span>Match tra utenti Keycloak e utenti ePAS<a class="headerlink" href="#match-tra-utenti-keycloak-e-utenti-epas" title="Permalink to this heading">¶</a></h2>
+<h2><span class="section-number">10.6.1. </span>Match tra utenti Keycloak e utenti ePAS<a class="headerlink" href="#match-tra-utenti-keycloak-e-utenti-epas" title="Permalink to this heading">¶</a></h2>
 <p>Una volta autenticati tramite OIDC ePAS riceve un token con le informazioni dell'utente.
 Questo token deve contenere anche il campo <em>email</em>, di solito nei profili di default associati
 ai client OIDC il campo <em>email</em> è sempre presente.
@@ -1002,7 +1004,7 @@ la corrispondenza del campo <strong>ePPN</strong> presente nell'anagrafica di eP
 nel token OIDC.</p>
 </section>
 <section id="limitazioni-autenticazione-keycloak-e-multi-istanza-di-epas">
-<h2><span class="section-number">10.5.2. </span>Limitazioni autenticazione Keycloak e multi istanza di ePAS<a class="headerlink" href="#limitazioni-autenticazione-keycloak-e-multi-istanza-di-epas" title="Permalink to this heading">¶</a></h2>
+<h2><span class="section-number">10.6.2. </span>Limitazioni autenticazione Keycloak e multi istanza di ePAS<a class="headerlink" href="#limitazioni-autenticazione-keycloak-e-multi-istanza-di-epas" title="Permalink to this heading">¶</a></h2>
 <p>Le limitazioni alla clusterizzazione su più istanza di ePAS quando viene utilizzata l'autenticazione
 OIDC non sono più presenti a partire dalla versione 2.7.0.
 I token jwt sono salvati sul database e quindi condivisi tra più eventuali istanze.</p>
@@ -1015,7 +1017,7 @@ utilizzare strumenti tipo sticky session.</p>
 
           
             <div class="footer-buttons footer-buttons--next" role="navigation" aria-label="footer navigation">
-                  <a href="configurazioneLog.html" class="" title="10.6. Configurazione dei log di ePAS" accesskey="n" rel="next"><span class="section-number">10.6. </span>Configurazione dei log di ePAS</a>
+                  <a href="configurazioneLog.html" class="" title="10.7. Configurazione dei log di ePAS" accesskey="n" rel="next"><span class="section-number">10.7. </span>Configurazione dei log di ePAS</a>
               </div>
             
           </div>

@@ -699,11 +699,12 @@
 </li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">10. Configurazioni per l'amministratore di sistema</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="startup.html">10.1. Startup dell'applicazione</a></li>
-<li class="toctree-l2"><a class="reference internal" href="autenticazione.html">10.2. Configurazione autenticazione in ePAS</a></li>
-<li class="toctree-l2"><a class="reference internal" href="autenticazioneLdap.html">10.3. Configurazione autenticazione LDAP</a></li>
-<li class="toctree-l2"><a class="reference internal" href="autenticazioneSaml.html">10.4. Configurazione autenticazione SAML</a></li>
-<li class="toctree-l2"><a class="reference internal" href="autenticazioneOidc.html">10.5. Configurazione autenticazione OIDC</a></li>
-<li class="toctree-l2"><a class="reference internal" href="configurazioneLog.html">10.6. Configurazione dei log di ePAS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="reverseProxy.html">10.2. Configurazione del reverse proxy</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticazione.html">10.3. Configurazione autenticazione in ePAS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticazioneLdap.html">10.4. Configurazione autenticazione LDAP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticazioneSaml.html">10.5. Configurazione autenticazione SAML</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticazioneOidc.html">10.6. Configurazione autenticazione OIDC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="configurazioneLog.html">10.7. Configurazione dei log di ePAS</a></li>
 </ul>
 </li>
 </ul>
@@ -893,11 +894,12 @@
 </li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">10. Configurazioni per l'amministratore di sistema</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="startup.html">10.1. Startup dell'applicazione</a></li>
-<li class="toctree-l2"><a class="reference internal" href="autenticazione.html">10.2. Configurazione autenticazione in ePAS</a></li>
-<li class="toctree-l2"><a class="reference internal" href="autenticazioneLdap.html">10.3. Configurazione autenticazione LDAP</a></li>
-<li class="toctree-l2"><a class="reference internal" href="autenticazioneSaml.html">10.4. Configurazione autenticazione SAML</a></li>
-<li class="toctree-l2"><a class="reference internal" href="autenticazioneOidc.html">10.5. Configurazione autenticazione OIDC</a></li>
-<li class="toctree-l2"><a class="reference internal" href="configurazioneLog.html">10.6. Configurazione dei log di ePAS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="reverseProxy.html">10.2. Configurazione del reverse proxy</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticazione.html">10.3. Configurazione autenticazione in ePAS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticazioneLdap.html">10.4. Configurazione autenticazione LDAP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticazioneSaml.html">10.5. Configurazione autenticazione SAML</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticazioneOidc.html">10.6. Configurazione autenticazione OIDC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="configurazioneLog.html">10.7. Configurazione dei log di ePAS</a></li>
 </ul>
 </li>
 </ul>
@@ -953,24 +955,33 @@
 <li class="toctree-l2"><a class="reference internal" href="startup.html#configurazione-application-secret">10.1.5. Configurazione Application Secret</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="autenticazione.html">10.2. Configurazione autenticazione in ePAS</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="autenticazione.html#autenticazione-locale-ad-epas">10.2.1. Autenticazione locale ad ePAS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reverseProxy.html">10.2. Configurazione del reverse proxy</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="reverseProxy.html#requisiti">10.2.1. Requisiti</a></li>
+<li class="toctree-l2"><a class="reference internal" href="reverseProxy.html#header-di-sicurezza">10.2.2. Header di sicurezza</a></li>
+<li class="toctree-l2"><a class="reference internal" href="reverseProxy.html#apache">10.2.3. Apache</a></li>
+<li class="toctree-l2"><a class="reference internal" href="reverseProxy.html#nginx">10.2.4. nginx</a></li>
+<li class="toctree-l2"><a class="reference internal" href="reverseProxy.html#traefik">10.2.5. Traefik</a></li>
+<li class="toctree-l2"><a class="reference internal" href="reverseProxy.html#verifica-della-configurazione">10.2.6. Verifica della configurazione</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="autenticazioneLdap.html">10.3. Configurazione autenticazione LDAP</a></li>
-<li class="toctree-l1"><a class="reference internal" href="autenticazioneSaml.html">10.4. Configurazione autenticazione SAML</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="autenticazioneSaml.html#logout-shibboleth-non-supportata">10.4.1. Logout Shibboleth non supportata</a></li>
+<li class="toctree-l1"><a class="reference internal" href="autenticazione.html">10.3. Configurazione autenticazione in ePAS</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="autenticazione.html#autenticazione-locale-ad-epas">10.3.1. Autenticazione locale ad ePAS</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="autenticazioneOidc.html">10.5. Configurazione autenticazione OIDC</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="autenticazioneOidc.html#match-tra-utenti-keycloak-e-utenti-epas">10.5.1. Match tra utenti Keycloak e utenti ePAS</a></li>
-<li class="toctree-l2"><a class="reference internal" href="autenticazioneOidc.html#limitazioni-autenticazione-keycloak-e-multi-istanza-di-epas">10.5.2. Limitazioni autenticazione Keycloak e multi istanza di ePAS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="autenticazioneLdap.html">10.4. Configurazione autenticazione LDAP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="autenticazioneSaml.html">10.5. Configurazione autenticazione SAML</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="autenticazioneSaml.html#logout-shibboleth-non-supportata">10.5.1. Logout Shibboleth non supportata</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="configurazioneLog.html">10.6. Configurazione dei log di ePAS</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="configurazioneLog.html#appender-di-tipo-stdout-e-stderr">10.6.1. Appender di tipo stdout e stderr</a></li>
-<li class="toctree-l2"><a class="reference internal" href="configurazioneLog.html#appender-di-tipo-file">10.6.2. Appender di tipo file</a></li>
-<li class="toctree-l2"><a class="reference internal" href="configurazioneLog.html#appender-di-tipo-graylog">10.6.3. Appender di tipo Graylog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="autenticazioneOidc.html">10.6. Configurazione autenticazione OIDC</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="autenticazioneOidc.html#match-tra-utenti-keycloak-e-utenti-epas">10.6.1. Match tra utenti Keycloak e utenti ePAS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticazioneOidc.html#limitazioni-autenticazione-keycloak-e-multi-istanza-di-epas">10.6.2. Limitazioni autenticazione Keycloak e multi istanza di ePAS</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="configurazioneLog.html">10.7. Configurazione dei log di ePAS</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="configurazioneLog.html#appender-di-tipo-stdout-e-stderr">10.7.1. Appender di tipo stdout e stderr</a></li>
+<li class="toctree-l2"><a class="reference internal" href="configurazioneLog.html#appender-di-tipo-file">10.7.2. Appender di tipo file</a></li>
+<li class="toctree-l2"><a class="reference internal" href="configurazioneLog.html#appender-di-tipo-graylog">10.7.3. Appender di tipo Graylog</a></li>
 </ul>
 </li>
 </ul>
