@@ -94,7 +94,6 @@ import models.ShiftTimeTable;
 import models.ShiftType;
 import models.TotalOvertime;
 import models.User;
-import models.dto.HolydaysWorkingTimeSituation;
 import models.dto.OrganizationTimeTable;
 import models.dto.PersonOvertimeSummary;
 import models.dto.TimeTableDto;
@@ -593,23 +592,29 @@ public class Competences extends Controller {
     }
 
     Office office = person.getOffice();
-    if (code.getCode().equals("S1") || code.getCode().equals("S2") || code.getCode().equals("S3")) {
-      PersonStampingRecap psDto = null;
-      boolean check = (Boolean) configurationManager
-          .configValue(person, EpasParam.DISABLE_OVERTIME_LIMIT);
-      if (code.getCode().equals("S1")) {
-        psDto = stampingsRecapFactory.create(person,
-            year, month, true);
-        render(person, code, year, month, psDto, office, competence, check);
-      }
-      if (code.getCode().equals("S2")) {
-        HolydaysWorkingTimeSituation dto = 
-            competenceManager.holidaysMinutesWorked(person, year, month);
-        render(person, code, year, month, psDto, office, competence, check, dto);
-      }      
-    }
-
+    prepareEditCompetenceData(person, code, year, month);
     render(person, code, year, month, office, competence);
+  }
+
+  /**
+   * Prepara nei renderArgs i dati usati dalla form di editCompetence per gli straordinari:
+   * il parametro che disabilita il limite annuale (S1 e S2), il riepilogo del cartellino
+   * (S1) e il tempo lavorato nei giorni festivi (S2).
+   * Serve sia alla visualizzazione della form sia alla sua ripresentazione quando il
+   * salvataggio non supera la validazione.
+   */
+  private static void prepareEditCompetenceData(
+      Person person, CompetenceCode code, int year, int month) {
+    if (code.getCode().equals("S1") || code.getCode().equals("S2")) {
+      renderArgs.put("check", configurationManager
+          .configValue(person, EpasParam.DISABLE_OVERTIME_LIMIT));
+    }
+    if (code.getCode().equals("S1")) {
+      renderArgs.put("psDto", stampingsRecapFactory.create(person, year, month, true));
+    }
+    if (code.getCode().equals("S2")) {
+      renderArgs.put("dto", competenceManager.holidaysMinutesWorked(person, year, month));
+    }
   }
 
   /**
@@ -626,6 +631,8 @@ public class Competences extends Controller {
     rules.checkIfPermitted(office);
 
     String result = "";
+    int month = competence.getMonth();
+    int year = competence.getYear();
 
     if (!Validation.hasErrors() && valueApproved != null && valueApproved > 0) {
       result = competenceManager.canAddCompetence(competence, valueApproved);
@@ -638,7 +645,8 @@ public class Competences extends Controller {
       response.status = 400;
       Person person = competence.getPerson();
       CompetenceCode code = competence.getCompetenceCode();
-      render("@editCompetence", competence, office, person, code);
+      prepareEditCompetenceData(person, code, year, month);
+      render("@editCompetence", competence, office, person, code, year, month);
     }
 
     competenceManager.saveCompetence(competence, valueApproved);
@@ -649,8 +657,6 @@ public class Competences extends Controller {
       consistencyManager.updatePersonSituation(competence.getPerson().id,
           new LocalDate(competence.getYear(), competence.getMonth(), 1));
     }
-    int month = competence.getMonth();
-    int year = competence.getYear();
 
     flash.success("Competenza %s di %s aggiornata correttamente", 
         competence.getCompetenceCode().getCode(), 
