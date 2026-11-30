@@ -190,37 +190,45 @@ public class PersonDayInTroubleManager {
         continue;
       }
 
-      try {
-        markEmailSent(pdList);
-      } catch (Exception ex) {
-        log.warn("Inviata mail a {} ma non è stato possibile segnare come inviate "
-            + "le segnalazioni {}", person.getFullname(), pdList, ex);
-      }
+      markEmailSent(person, pdList);
     }
   }
 
   /**
-   * Segna come inviate le segnalazioni, in una transazione breve e separata da quella del
-   * chiamante.
+   * Segna come inviate le segnalazioni, ciascuna in una transazione breve e separata da quella
+   * del chiamante.
    *
    * <p>I job che inviano le mail durano diversi minuti: aggiornando le righe nella propria
    * transazione le terrebbero bloccate fino alla fine del job, e chi nel frattempo deve
    * modificarle o cancellarle (per esempio inserendo un'assenza) resterebbe in attesa per
-   * poi fallire per lock ottimistico (issue #756). Il chiamante non deve avere modifiche non
-   * salvate su queste righe, altrimenti questa transazione resterebbe in attesa della sua.</p>
+   * poi fallire per lock ottimistico (issue #756). Con una transazione per segnalazione un
+   * conflitto con una modifica concorrente fa perdere solo quella.</p>
    *
+   * <p>Il chiamante non deve avere modifiche non salvate su queste righe, altrimenti la
+   * transazione separata resterebbe in attesa di quella del chiamante, nello stesso
+   * thread.</p>
+   *
+   * @param person la persona a cui è stata inviata la mail
    * @param troubles le segnalazioni da segnare come inviate
    */
-  void markEmailSent(List<PersonDayInTrouble> troubles) {
+  void markEmailSent(Person person, List<PersonDayInTrouble> troubles) {
+    for (PersonDayInTrouble trouble : troubles) {
+      try {
+        markEmailSent(trouble.id);
+      } catch (RuntimeException ex) {
+        log.warn("Inviata mail a {} ma non è stato possibile segnare come inviata "
+            + "la segnalazione {}", person.getFullname(), trouble.id, ex);
+      }
+    }
+  }
+
+  private void markEmailSent(Long troubleId) {
     final EntityManager em = JPA.newEntityManager();
     try {
       em.getTransaction().begin();
-      for (PersonDayInTrouble trouble : troubles) {
-        final PersonDayInTrouble current = em.find(PersonDayInTrouble.class, trouble.id);
-        if (current == null) {
-          // Cancellata nel frattempo: il problema è già stato risolto.
-          continue;
-        }
+      final PersonDayInTrouble current = em.find(PersonDayInTrouble.class, troubleId);
+      // Se è stata cancellata nel frattempo il problema è già stato risolto.
+      if (current != null) {
         current.setEmailSent(true);
         // L'interceptor di Play aggiorna solo le entità salvate esplicitamente, e save()
         // userebbe l'EntityManager del thread invece di questo.
@@ -228,10 +236,13 @@ public class PersonDayInTroubleManager {
       }
       em.getTransaction().commit();
     } finally {
-      if (em.getTransaction().isActive()) {
-        em.getTransaction().rollback();
+      try {
+        if (em.getTransaction().isActive()) {
+          em.getTransaction().rollback();
+        }
+      } finally {
+        em.close();
       }
-      em.close();
     }
   }
 
