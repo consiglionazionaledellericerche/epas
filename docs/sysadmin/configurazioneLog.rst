@@ -48,7 +48,8 @@ Fino alla versione con Play 1.5.3 i log erano gestiti da Log4j 1 e configurati n
   *GRAYLOG_ORIGIN_HOST* restano le stesse, ma i valori sono controllati all'avvio:
   *APPENDERS* accetta solo *stdout*, *stderr*, *file* e *graylog2*; con *graylog2*
   *GRAYLOG_HOST* deve essere un nome host o un indirizzo IP, *GRAYLOG_PORT* un numero e
-  *GRAYLOG_ORIGIN_HOST* non può contenere i caratteri ``" ' < > & # \``;
+  *GRAYLOG_ORIGIN_HOST* non può contenere i caratteri ``" ' < > & # \`` né caratteri di
+  controllo (es. a capo);
 - un template **docker_conf/log4j.prod.properties** personalizzato non è più letto: va
   riscritto nel formato xml di Log4j 2 come **docker_conf/log4j2.prod.xml**, mantenendo i
   segnaposto ``{{...}}``, i commenti ``<!-- appender:nome -->`` che delimitano gli appender

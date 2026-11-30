@@ -107,10 +107,10 @@ case " ${SELECTED_APPENDERS} " in
         ;;
     esac
     # etichetta dell'origine dei messaggi: qualsiasi testo senza i caratteri speciali di
-    # xml e di sed
+    # xml e di sed e senza caratteri di controllo (a capo compreso)
     case "${GRAYLOG_ORIGIN_HOST}" in
-      *[\"\'\<\>\&\#\\]*)
-        echo "ERROR: GRAYLOG_ORIGIN_HOST non può contenere i caratteri \" ' < > & # \\"
+      *[\"\'\<\>\&\#\\]*|*[[:cntrl:]]*)
+        echo "ERROR: GRAYLOG_ORIGIN_HOST non può contenere i caratteri \" ' < > & # \\ e caratteri di controllo"
         exit 1
         ;;
     esac
@@ -128,12 +128,18 @@ for appender in stdout stderr file graylog2; do
 done
 sed 's#{{LOG_LEVEL}}#'"${LOG_LEVEL}"'#g' -i ${LOG_CONF}
 sed 's#{{APPENDER_REFS}}#'"${APPENDER_REFS}"'#' -i ${LOG_CONF}
-sed 's#{{GRAYLOG_HOST}}#'"${GRAYLOG_HOST}"'#' -i ${LOG_CONF}
-sed 's#{{GRAYLOG_PORT}}#'"${GRAYLOG_PORT}"'#' -i ${LOG_CONF}
-sed 's#{{GRAYLOG_PROTOCOL}}#'"${GRAYLOG_PROTOCOL}"'#' -i ${LOG_CONF}
-sed 's#{{GRAYLOG_ORIGIN_HOST}}#'"${GRAYLOG_ORIGIN_HOST}"'#' -i ${LOG_CONF}
-sed 's#{{GRAYLOG_COMPRESSION}}#'"${GRAYLOG_COMPRESSION}"'#' -i ${LOG_CONF}
-sed 's#{{GRAYLOG_NULL_DELIMITER}}#'"${GRAYLOG_NULL_DELIMITER}"'#' -i ${LOG_CONF}
+# I segnaposto di graylog sono solo nel blocco dell'appender graylog2: senza l'appender
+# il blocco è già stato tolto e le variabili, non controllate, non vanno usate
+case " ${SELECTED_APPENDERS} " in
+  *" graylog2 "*)
+    sed 's#{{GRAYLOG_HOST}}#'"${GRAYLOG_HOST}"'#' -i ${LOG_CONF}
+    sed 's#{{GRAYLOG_PORT}}#'"${GRAYLOG_PORT}"'#' -i ${LOG_CONF}
+    sed 's#{{GRAYLOG_PROTOCOL}}#'"${GRAYLOG_PROTOCOL}"'#' -i ${LOG_CONF}
+    sed 's#{{GRAYLOG_ORIGIN_HOST}}#'"${GRAYLOG_ORIGIN_HOST}"'#' -i ${LOG_CONF}
+    sed 's#{{GRAYLOG_COMPRESSION}}#'"${GRAYLOG_COMPRESSION}"'#' -i ${LOG_CONF}
+    sed 's#{{GRAYLOG_NULL_DELIMITER}}#'"${GRAYLOG_NULL_DELIMITER}"'#' -i ${LOG_CONF}
+    ;;
+esac
 
 # Backup db
 cp ${APP_HOME}/docker_conf/backupdb.sh ${APP_HOME}/tools/backupdb.sh
