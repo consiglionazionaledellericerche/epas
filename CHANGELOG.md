@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     vulnerabilità mitigate dal proxy (CVE-2019-20444, CVE-2019-16869) e i limiti di Netty
     sulle richieste (request line fino a 4096 byte, circa 8192 byte di header in tutto):
     oltre i limiti ePAS chiude la connessione e il client riceve un 502 dal proxy.
-    Nell'esempio di Apache LimitRequestLine passa da 8190 a 4096, così una request line
+    Nell'esempio di Apache LimitRequestLine passa da 8190 a 4095 (Apache accetta un byte in
+    più quando la riga termina con CRLF), così una request line
     troppo lunga riceve un 414 da Apache; per gli header e con nginx e Traefik il limite è
     documentato (#751).
   - La documentazione è generata e pubblicata su GitHub Pages da un workflow GitHub Actions
