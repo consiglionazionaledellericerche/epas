@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import javax.inject.Inject;
+import javax.persistence.EntityManager;
 import lombok.extern.slf4j.Slf4j;
 import manager.configurations.ConfigurationManager;
 import manager.configurations.EpasParam;
@@ -46,6 +47,7 @@ import models.enumerate.Troubles;
 import org.apache.commons.mail.EmailException;
 import org.apache.commons.mail.SimpleEmail;
 import org.joda.time.LocalDate;
+import play.db.jpa.JPA;
 import play.jobs.Job;
 import play.libs.Mail;
 
@@ -182,16 +184,54 @@ public class PersonDayInTroubleManager {
         log.info("Inviata mail a {} (matricola = {})  per segnalare i problemi {}",
             person, person.getNumber(), troubleCausesToSend);
 
-        // Imposto il campo e-mails inviate ...
-        for (PersonDayInTrouble pd : pdList) {
-          pd.setEmailSent(true);
-          pd.save();
-        }
-
       } catch (Exception ex) {
         log.error("sendEmailToPerson({}, {}, {}): fallito invio email per {}",
             pdList, person, troubleCausesToSend, person.getFullname(), ex);
+        continue;
       }
+
+      try {
+        markEmailSent(pdList);
+      } catch (Exception ex) {
+        log.warn("Inviata mail a {} ma non è stato possibile segnare come inviate "
+            + "le segnalazioni {}", person.getFullname(), pdList, ex);
+      }
+    }
+  }
+
+  /**
+   * Segna come inviate le segnalazioni, in una transazione breve e separata da quella del
+   * chiamante.
+   *
+   * <p>I job che inviano le mail durano diversi minuti: aggiornando le righe nella propria
+   * transazione le terrebbero bloccate fino alla fine del job, e chi nel frattempo deve
+   * modificarle o cancellarle (per esempio inserendo un'assenza) resterebbe in attesa per
+   * poi fallire per lock ottimistico (issue #756). Il chiamante non deve avere modifiche non
+   * salvate su queste righe, altrimenti questa transazione resterebbe in attesa della sua.</p>
+   *
+   * @param troubles le segnalazioni da segnare come inviate
+   */
+  void markEmailSent(List<PersonDayInTrouble> troubles) {
+    final EntityManager em = JPA.newEntityManager();
+    try {
+      em.getTransaction().begin();
+      for (PersonDayInTrouble trouble : troubles) {
+        final PersonDayInTrouble current = em.find(PersonDayInTrouble.class, trouble.id);
+        if (current == null) {
+          // Cancellata nel frattempo: il problema è già stato risolto.
+          continue;
+        }
+        current.setEmailSent(true);
+        // L'interceptor di Play aggiorna solo le entità salvate esplicitamente, e save()
+        // userebbe l'EntityManager del thread invece di questo.
+        current.willBeSaved = true;
+      }
+      em.getTransaction().commit();
+    } finally {
+      if (em.getTransaction().isActive()) {
+        em.getTransaction().rollback();
+      }
+      em.close();
     }
   }
 
