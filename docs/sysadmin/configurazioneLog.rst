@@ -38,6 +38,23 @@ elencati in *APPENDERS* sono tolti dalla configurazione. Un valore non valido di
 *GRAYLOG_HOST*, impedisce l'avvio del container.
 
 
+Aggiornamento dalle versioni con Play 1.5.3
+-------------------------------------------
+
+Fino alla versione con Play 1.5.3 i log erano gestiti da Log4j 1 e configurati nel file
+**log4j.prod.properties**. Dalla versione con Play 1.9.0 (#758):
+
+- le variabili *LOG_LEVEL*, *APPENDERS*, *GRAYLOG_HOST*, *GRAYLOG_PORT* e
+  *GRAYLOG_ORIGIN_HOST* restano le stesse e non serve modificarle;
+- un file **log4j.prod.properties** personalizzato (montato nel container o modificato
+  nell'immagine) non è più letto: va riscritto nel formato xml di Log4j 2 come
+  **log4j2.prod.xml**, partendo da **docker_conf/log4j2.prod.xml**;
+- l'appender *graylog2* non usa più la libreria gelfj ma il *GelfLayout* di Log4j 2: i
+  messaggi hanno i campi standard GELF più *_environment*, *_tag*, *_logger* e *_thread*,
+  quindi stream, ricerche e dashboard di graylog basati su campi specifici di gelfj (es.
+  *facility*) vanno verificati; i messaggi UDP non sono più suddivisi in *chunk* (vedi
+  sotto).
+
 Appender di tipo stdout e stderr
 --------------------------------
 

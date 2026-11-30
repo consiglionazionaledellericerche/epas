@@ -5,6 +5,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+  - Aggiornato Play Framework dalla 1.5.3 alla 1.9.0 (Hibernate 5.6.5, log4j2, Groovy 3, script
+    in python3), sempre su Java 11. La nuova immagine docker di base è
+    ghcr.io/criluc/play1:1.9.0-temurin-11-patched, con le patch per l'attributo SameSite dei
+    cookie e per la copia dei moduli di play deps --forProd: chi sviluppa con un play locale
+    deve usare il play-1.9.0.jar dell'immagine (README_DEVELOPERS.md). Il modulo fastergt,
+    non più mantenuto, è corretto per Play 1.9 e incluso nel repository (jars/fastergt-patch)
+    (#758).
+  - La configurazione dei log passa a log4j2 (conf/log4j2.dev.xml, conf/log4j2.prod.xml e il
+    template docker_conf/log4j2.prod.xml): le variabili del docker (LOG_LEVEL, APPENDERS,
+    GRAYLOG_*) restano le stesse, ma chi usava un file log4j.prod.properties personalizzato
+    deve riscriverlo in formato log4j2. L'appender graylog2 usa il GelfLayout di log4j2 al
+    posto di gelfj: la nuova variabile GRAYLOG_PROTOCOL sceglie UDP (default) o TCP; su UDP i
+    messaggi oltre la dimensione di un pacchetto vengono scartati, per gli stack trace lunghi
+    conviene TCP. Valori non validi delle variabili dei log impediscono l'avvio (#758).
 ### Added
   - Statistiche delle query per ogni richiesta e job: alla chiusura della sessione Hibernate
     vengono registrati nel log l'azione, il numero di statement JDBC, il tempo speso a eseguirli

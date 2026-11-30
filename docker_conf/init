@@ -93,6 +93,22 @@ case " ${SELECTED_APPENDERS} " in
     fi
     ;;
 esac
+# I valori finiscono in un file xml tramite sed: sono ammessi solo nomi host o indirizzi
+# (lettere, cifre, '.', '-', '_' e ':' per IPv6) e una porta numerica.
+for value in "${GRAYLOG_HOST}" "${GRAYLOG_ORIGIN_HOST}"; do
+  case "${value}" in
+    *[!A-Za-z0-9._:-]*)
+      echo "ERROR: GRAYLOG_HOST e GRAYLOG_ORIGIN_HOST devono essere nomi host o indirizzi IP (${value} non valido)."
+      exit 1
+      ;;
+  esac
+done
+case "${GRAYLOG_PORT}" in
+  ''|*[!0-9]*)
+    echo "ERROR: GRAYLOG_PORT=${GRAYLOG_PORT} non valido: deve essere un numero."
+    exit 1
+    ;;
+esac
 
 LOG_CONF=${APP_HOME}/conf/log4j2.prod.xml
 cp ${APP_HOME}/docker_conf/log4j2.prod.xml ${LOG_CONF}

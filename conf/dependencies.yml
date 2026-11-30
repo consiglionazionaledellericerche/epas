@@ -202,6 +202,11 @@ require:
     # dell'applicazione (lib/) precedono quelle del framework nel classpath.
     # mxparser è il parser XML di xstream (quella di play), non incluso in play
     - io.github.x-stream -> mxparser 1.2.2
+    # cache di play (play.cache.EhCacheImpl): l'ehcache 2.10.9.2 di play contiene versioni
+    # vulnerabili di jackson e jetty (gestione REST, non usata) ed è rimosso dall'immagine
+    # docker; ehcache-core 2.6 ha le stesse API usate da play
+    - net.sf.ehcache -> ehcache-core 2.6.11:
+       transitive: false
     - org.yaml -> snakeyaml 2.7:
        force: true
     # richieste da commons-compress, commons-fileupload e tika-core (helpers.ImageUtils)
