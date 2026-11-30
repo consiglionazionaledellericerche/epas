@@ -166,11 +166,6 @@ require:
     - org.apache.poi -> poi 4.1.2:
        exclude:
         - log4j -> log4j
-    # amqp-client serve solo per l'invio via AMQP, non usato (si usa UDP/TCP)
-    - org.graylog2 -> gelfj 1.1.16:
-       exclude:
-        - com.rabbitmq -> amqp-client
-        - log4j -> log4j
     - org.apache.commons -> commons-csv 1.8
     - org.apache.commons -> commons-compress 1.28.0
     - io.micrometer -> micrometer-registry-prometheus 1.15.12

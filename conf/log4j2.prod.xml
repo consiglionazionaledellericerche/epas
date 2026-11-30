@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Configurazione log4j2 per la produzione fuori dal docker (%prod.application.log.path in
+  application.conf). Nell'immagine docker è sostituita da docker_conf/log4j2.prod.xml,
+  configurabile con le variabili LOG_LEVEL, APPENDERS e GRAYLOG_*.
+-->
+<Configuration status="WARN">
+  <Properties>
+    <Property name="pattern">%d{yyyy-MM-dd HH:mm:ss,SSS} [%p](%c) - %m%n</Property>
+  </Properties>
+
+  <Appenders>
+    <Console name="stdout" target="SYSTEM_OUT">
+      <PatternLayout pattern="${pattern}"/>
+      <ThresholdFilter level="ERROR" onMatch="DENY" onMismatch="ACCEPT"/>
+    </Console>
+    <Console name="stderr" target="SYSTEM_ERR">
+      <PatternLayout pattern="${pattern}"/>
+      <ThresholdFilter level="ERROR" onMatch="ACCEPT" onMismatch="DENY"/>
+    </Console>
+    <RollingFile name="file" fileName="logs/epas.log" filePattern="logs/epas.log.%d{yyyy-MM-dd}">
+      <PatternLayout pattern="${pattern}"/>
+      <TimeBasedTriggeringPolicy/>
+    </RollingFile>
+  </Appenders>
+
+  <Loggers>
+    <Logger name="play" level="INFO"/>
+    <Logger name="net" level="WARN"/>
+    <Logger name="injection" level="WARN"/>
+    <Logger name="com" level="WARN"/>
+    <Logger name="org" level="WARN"/>
+    <Logger name="org.hibernate" level="ERROR"/>
+
+    <Root level="INFO">
+      <AppenderRef ref="stdout"/>
+      <AppenderRef ref="stderr"/>
+      <AppenderRef ref="file"/>
+    </Root>
+  </Loggers>
+</Configuration>

@@ -49,13 +49,68 @@ APPENDERS=${APPENDERS:-"stdout, stderr"}
 GRAYLOG_HOST=${GRAYLOG_HOST}
 GRAYLOG_PORT=${GRAYLOG_PORT:-3514}
 GRAYLOG_ORIGIN_HOST=${GRAYLOG_ORIGIN_HOST:-$VIRTUAL_HOST}
+GRAYLOG_PROTOCOL=$(printf '%s' "${GRAYLOG_PROTOCOL:-UDP}" | tr '[:lower:]' '[:upper:]')
 
-cp ${APP_HOME}/docker_conf/log4j.prod.properties ${APP_HOME}/conf/
-sed 's#{{LOG_LEVEL}}#'"${LOG_LEVEL}"'#' -i ${APP_HOME}/conf/log4j.prod.properties
-sed 's#{{APPENDERS}}#'"${APPENDERS}"'#' -i ${APP_HOME}/conf/log4j.prod.properties
-sed 's#{{GRAYLOG_HOST}}#'"${GRAYLOG_HOST}"'#' -i ${APP_HOME}/conf/log4j.prod.properties
-sed 's#{{GRAYLOG_PORT}}#'"${GRAYLOG_PORT}"'#' -i ${APP_HOME}/conf/log4j.prod.properties
-sed 's#{{GRAYLOG_ORIGIN_HOST}}#'"${GRAYLOG_ORIGIN_HOST}"'#' -i ${APP_HOME}/conf/log4j.prod.properties
+LOG_LEVEL=$(printf '%s' "${LOG_LEVEL}" | tr '[:lower:]' '[:upper:]')
+case "${LOG_LEVEL}" in
+  OFF|FATAL|ERROR|WARN|INFO|DEBUG|TRACE|ALL) ;;
+  *)
+    echo "ERROR: LOG_LEVEL=${LOG_LEVEL} non valido: usare OFF, FATAL, ERROR, WARN, INFO, DEBUG, TRACE o ALL."
+    exit 1
+    ;;
+esac
+
+# Riferimenti agli appender richiesti in APPENDERS (nomi separati da virgole o spazi)
+APPENDER_REFS=""
+SELECTED_APPENDERS=""
+for appender in $(printf '%s' "${APPENDERS}" | tr ',' ' '); do
+  case "${appender}" in
+    stdout|stderr|file|graylog2) ;;
+    *)
+      echo "ERROR: appender ${appender} non valido in APPENDERS: usare stdout, stderr, file o graylog2."
+      exit 1
+      ;;
+  esac
+  APPENDER_REFS="${APPENDER_REFS}<AppenderRef ref=\"${appender}\"/>"
+  SELECTED_APPENDERS="${SELECTED_APPENDERS} ${appender}"
+done
+
+# GELF su UDP: messaggi compressi (log4j2 non spezza in chunk i messaggi UDP); su TCP: non
+# compressi e terminati dal carattere nullo, come richiesto da graylog.
+case "${GRAYLOG_PROTOCOL}" in
+  UDP) GRAYLOG_COMPRESSION=GZIP; GRAYLOG_NULL_DELIMITER=false ;;
+  TCP) GRAYLOG_COMPRESSION=OFF; GRAYLOG_NULL_DELIMITER=true ;;
+  *)
+    echo "ERROR: GRAYLOG_PROTOCOL=${GRAYLOG_PROTOCOL} non valido: usare UDP o TCP."
+    exit 1
+    ;;
+esac
+case " ${SELECTED_APPENDERS} " in
+  *" graylog2 "*)
+    if [ -z "${GRAYLOG_HOST}" ]; then
+      echo "ERROR: con l'appender graylog2 la variabile GRAYLOG_HOST è obbligatoria."
+      exit 1
+    fi
+    ;;
+esac
+
+LOG_CONF=${APP_HOME}/conf/log4j2.prod.xml
+cp ${APP_HOME}/docker_conf/log4j2.prod.xml ${LOG_CONF}
+# Toglie gli appender non richiesti, delimitati dai commenti <!-- appender:nome -->
+for appender in stdout stderr file graylog2; do
+  case " ${SELECTED_APPENDERS} " in
+    *" ${appender} "*) ;;
+    *) sed '/<!-- appender:'"${appender}"' -->/,/<!-- \/appender:'"${appender}"' -->/d' -i ${LOG_CONF} ;;
+  esac
+done
+sed 's#{{LOG_LEVEL}}#'"${LOG_LEVEL}"'#g' -i ${LOG_CONF}
+sed 's#{{APPENDER_REFS}}#'"${APPENDER_REFS}"'#' -i ${LOG_CONF}
+sed 's#{{GRAYLOG_HOST}}#'"${GRAYLOG_HOST}"'#' -i ${LOG_CONF}
+sed 's#{{GRAYLOG_PORT}}#'"${GRAYLOG_PORT}"'#' -i ${LOG_CONF}
+sed 's#{{GRAYLOG_PROTOCOL}}#'"${GRAYLOG_PROTOCOL}"'#' -i ${LOG_CONF}
+sed 's#{{GRAYLOG_ORIGIN_HOST}}#'"${GRAYLOG_ORIGIN_HOST}"'#' -i ${LOG_CONF}
+sed 's#{{GRAYLOG_COMPRESSION}}#'"${GRAYLOG_COMPRESSION}"'#' -i ${LOG_CONF}
+sed 's#{{GRAYLOG_NULL_DELIMITER}}#'"${GRAYLOG_NULL_DELIMITER}"'#' -i ${LOG_CONF}
 
 # Backup db
 cp ${APP_HOME}/docker_conf/backupdb.sh ${APP_HOME}/tools/backupdb.sh

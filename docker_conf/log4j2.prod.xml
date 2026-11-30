@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Template della configurazione log4j2 dell'immagine docker: docker_conf/init lo copia in
+  conf/log4j2.prod.xml sostituendo i segnaposto {{...}} con le variabili LOG_LEVEL, APPENDERS
+  e GRAYLOG_*. Gli appender non elencati in APPENDERS sono tolti (i blocchi fra i commenti
+  appender:nome), così non vengono creati il file di log o la connessione verso graylog.
+-->
+<Configuration status="WARN">
+  <Properties>
+    <Property name="pattern">%d{yyyy-MM-dd HH:mm:ss,SSS} [%p](%c) - %m%n</Property>
+  </Properties>
+
+  <Appenders>
+    <!-- appender:stdout -->
+    <Console name="stdout" target="SYSTEM_OUT">
+      <PatternLayout pattern="${pattern}"/>
+      <ThresholdFilter level="ERROR" onMatch="DENY" onMismatch="ACCEPT"/>
+    </Console>
+    <!-- /appender:stdout -->
+    <!-- appender:stderr -->
+    <Console name="stderr" target="SYSTEM_ERR">
+      <PatternLayout pattern="${pattern}"/>
+      <ThresholdFilter level="ERROR" onMatch="ACCEPT" onMismatch="DENY"/>
+    </Console>
+    <!-- /appender:stderr -->
+    <!-- appender:file -->
+    <RollingFile name="file" fileName="logs/epas.log" filePattern="logs/epas.log.%d{yyyy-MM-dd}">
+      <PatternLayout pattern="${pattern}"/>
+      <TimeBasedTriggeringPolicy/>
+    </RollingFile>
+    <!-- /appender:file -->
+    <!-- appender:graylog2 -->
+    <Socket name="graylog2" host="{{GRAYLOG_HOST}}" port="{{GRAYLOG_PORT}}"
+        protocol="{{GRAYLOG_PROTOCOL}}" immediateFail="false" ignoreExceptions="true">
+      <GelfLayout host="{{GRAYLOG_ORIGIN_HOST}}" compressionType="{{GRAYLOG_COMPRESSION}}"
+          includeNullDelimiter="{{GRAYLOG_NULL_DELIMITER}}" includeStacktrace="true">
+        <KeyValuePair key="environment" value="PROD"/>
+        <KeyValuePair key="tag" value="epas"/>
+      </GelfLayout>
+    </Socket>
+    <!-- /appender:graylog2 -->
+  </Appenders>
+
+  <Loggers>
+    <Logger name="play" level="{{LOG_LEVEL}}"/>
+    <Logger name="net" level="WARN"/>
+    <Logger name="injection" level="WARN"/>
+    <Logger name="com" level="WARN"/>
+    <Logger name="org" level="WARN"/>
+    <Logger name="org.hibernate" level="ERROR"/>
+
+    <Root level="{{LOG_LEVEL}}">
+      {{APPENDER_REFS}}
+    </Root>
+  </Loggers>
+</Configuration>

@@ -85,6 +85,7 @@ services:
       #- GRAYLOG_HOST=                         # Obbligatorio se attivato log sull'appender graylog2. default: null
       #- GRAYLOG_PORT=                         # Opzionale. default: 3514
       #- GRAYLOG_ORIGIN_HOST=                  # Opzionale. default: valore in VIRTUAL_HOST
+      #- GRAYLOG_PROTOCOL=                     # Opzionale. default: UDP -- (UDP, TCP). Protocollo dell'input GELF di graylog
       ###### Container ########
       #- BACKUP_CRON=                          # default: disattivato. (utilizzare il format del crontab. Es. 0 0 * * *)
       #- CERT_NAME=                            # default: valore specificato in VIRTUAL_HOST -- Specifica un nome diverso per i file del certificato SSL
