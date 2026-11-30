@@ -34,7 +34,6 @@ import java.util.stream.Collectors;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import lombok.var;
 import manager.NotificationManager;
 import models.Contract;
 import models.Person;

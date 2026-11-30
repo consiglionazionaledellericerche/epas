@@ -58,7 +58,7 @@ import models.User;
 import models.UsersRolesOffices;
 import models.VacationPeriod;
 import models.WorkingTimeType;
-import org.apache.commons.lang.WordUtils;
+import org.apache.commons.text.WordUtils;
 import org.joda.time.LocalDate;
 import play.data.validation.Equals;
 import play.data.validation.MinSize;
