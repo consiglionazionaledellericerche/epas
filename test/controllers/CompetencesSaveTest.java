@@ -87,6 +87,15 @@ public class CompetencesSaveTest extends FunctionalTest {
   }
 
   /**
+   * Un anno non valido nella richiesta dà 400 e non un errore 500 nella preparazione
+   * dei dati della form.
+   */
+  @Test
+  public void invalidYearIsBadRequest() {
+    assertStatus(400, saveNotEnabledCompetence("S1", Integer.MAX_VALUE, 3));
+  }
+
+  /**
    * Un mese non valido nella richiesta dà 400 e non un errore 500 nella preparazione
    * dei dati della form.
    */

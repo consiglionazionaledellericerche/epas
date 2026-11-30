@@ -633,6 +633,9 @@ public class Competences extends Controller {
     if (competence.getMonth() < 1 || competence.getMonth() > 12) {
       badRequest("Mese non valido");
     }
+    if (competence.getYear() < 1900 || competence.getYear() > 9999) {
+      badRequest("Anno non valido");
+    }
 
     String result = "";
     int month = competence.getMonth();
