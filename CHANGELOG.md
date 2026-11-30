@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.44.0] - 2026-11-30
 ### Added
   - Statistiche delle query per ogni richiesta e job: alla chiusura della sessione Hibernate
     vengono registrati nel log l'azione, il numero di statement JDBC, il tempo speso a eseguirli
