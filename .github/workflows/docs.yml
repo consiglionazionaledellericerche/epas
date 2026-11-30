@@ -107,10 +107,12 @@ jobs:
           git add -A
           if git diff --cached --quiet; then
             echo "Nessuna modifica da pubblicare"
-            exit 0
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -q -m "Documentazione da ${GITHUB_SHA::9}"
+            git push origin HEAD:gh-pages
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -q -m "Documentazione da ${GITHUB_SHA::9}"
-          git push origin HEAD:gh-pages
+          # Anche senza modifiche: se in una run precedente il push è riuscito e la
+          # richiesta no, il re-run deve comunque far ricostruire il sito.
           gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" --jq .status
