@@ -75,6 +75,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      pages: write
     # Una pubblicazione alla volta, senza annullare quella in corso.
     concurrency:
       group: docs-deploy
@@ -94,9 +95,12 @@ jobs:
           path: html
       -
         # Il contenuto di gh-pages è sostituito da quello della build: i file non più
-        # generati vengono cancellati. Il push con il token del workflow avvia la
-        # pubblicazione di GitHub Pages dal branch.
+        # generati vengono cancellati. I push fatti con il token del workflow non
+        # avviano la build di GitHub Pages dal branch, quindi dopo il push la build
+        # è richiesta esplicitamente con l'API (permesso pages: write).
         name: Pubblicazione su gh-pages
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           rsync -a --delete --exclude .git html/ site/
           cd site
@@ -109,3 +113,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -q -m "Documentazione da ${GITHUB_SHA::9}"
           git push origin HEAD:gh-pages
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" --jq .status
