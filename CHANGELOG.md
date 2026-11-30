@@ -20,11 +20,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     posto di gelfj: la nuova variabile GRAYLOG_PROTOCOL sceglie UDP (default) o TCP; su UDP i
     messaggi oltre la dimensione di un pacchetto vengono scartati, per gli stack trace lunghi
     conviene TCP. Valori non validi delle variabili dei log impediscono l'avvio (#758).
+
+## [2.44.0] - 2026-11-30
 ### Added
   - Statistiche delle query per ogni richiesta e job: alla chiusura della sessione Hibernate
     vengono registrati nel log l'azione, il numero di statement JDBC, il tempo speso a eseguirli
     e la durata. Le sessioni con almeno `jpa.queryStats.threshold` statement (default 100)
     sono registrate a INFO, le altre a DEBUG (#707).
+  - Documentazione del reverse proxy: sezione sul server HTTP di ePAS (Netty 3), con le
+    vulnerabilità mitigate dal proxy (CVE-2019-20444, CVE-2019-16869) e i limiti di Netty
+    sulle richieste (request line fino a 4096 byte, circa 8192 byte di header in tutto):
+    oltre i limiti ePAS chiude la connessione e il client riceve un 502 dal proxy.
+    Nell'esempio di Apache LimitRequestLine passa da 8190 a 4095 (Apache accetta un byte in
+    più quando la riga termina con CRLF), così una request line
+    troppo lunga riceve un 414 da Apache; per gli header e con nginx e Traefik il limite è
+    documentato (#751).
+  - La documentazione è generata e pubblicata su GitHub Pages da un workflow GitHub Actions
+    al posto di CircleCI, che non la aggiornava più da settembre (#750).
 ### Changed
   - Caricamento a blocchi (`@BatchSize`) delle associazioni che generavano una query per
     elemento: anomalie delle assenze, gruppi e comportamenti dei tipi assenza, contratti e
