@@ -1,4 +1,4 @@
-FROM ghcr.io/criluc/play1:1.5.3-temurin-11-patched-2@sha256:2ae02f3e5a9ca41bd28cacf43c3bca06aef400de0ea8af6c4ee2a38899e315ef
+FROM ghcr.io/criluc/play1:1.9.0-temurin-11-patched
 
 ENV user=epas
 ENV APP=ePas
@@ -30,21 +30,16 @@ RUN touch conf/dev.conf && \
     # librerie di play sostituite da versioni aggiornate in lib/ (conf/dependencies.yml)
     # e librerie non usate a runtime: driver mysql, h2 (solo test e console /@db
     # in dev) e c3p0 (il pool di connessioni di play e' HikariCP, db.factory non e'
-    # impostato). Di ehcache resta ehcache-core 2.6.11, sufficiente per la cache di play
-    # (la cache di secondo livello di hibernate non e' usata, hibernate-ehcache e' rimosso):
-    # la 2.10.6 contiene al suo interno versioni vulnerabili di jackson e jetty (per la
-    # gestione REST, non usata). ivy non si può togliere perché play la usa all'avvio per
-    # caricare i moduli: la 2.4.0 è sostituita dalla 2.5.2 in lib/. lib-test (mockito, ant,
+    # impostato). ehcache resta perche' e' la cache di play; la cache di secondo livello
+    # di hibernate non e' usata e hibernate-ehcache e' rimosso. lib-test (mockito, ant,
     # ...) serve solo alla compilazione di play e non è nel classpath dell'applicazione
     (cd /opt/play/play-${PLAY_VERSION}/framework/lib && \
-      rm -f log4j-1.2.17.jar commons-fileupload-1.3.2.jar xstream-1.4.9.jar snakeyaml-1.17.jar \
-        dom4j-1.6.1.jar commons-io-2.5.jar commons-codec-1.10.jar postgresql-42.2.4.jar \
-        commons-beanutils-1.9.2.jar commons-email-1.4.jar mail-1.4.7.jar gson-2.8.5.jar \
-        c3p0-0.9.5.2.jar c3p0-oracle-thin-extras-0.9.5.jar mchange-commons-java-0.2.12.jar \
-        hibernate-c3p0-5.4.1.Final.jar hibernate-ehcache-5.4.1.Final.jar \
-        mysql-connector-java-5.1.46.jar h2-1.4.196.jar ehcache-2.10.6.jar ivy-2.4.0.jar) && \
+      rm -f snakeyaml-2.4.jar commons-io-2.19.0.jar commons-codec-1.18.0.jar \
+        postgresql-42.7.7.jar c3p0-0.10.2.jar c3p0-oracle-thin-extras-0.9.5.jar \
+        mchange-commons-java-0.3.2.jar hibernate-c3p0-5.6.15.Final.jar \
+        hibernate-ehcache-5.6.15.Final.jar mysql-connector-j-9.3.0.jar h2-1.4.200.jar) && \
     rm -rf /opt/play/play-${PLAY_VERSION}/framework/lib-test && \
-    # log4j del modulo pdf: c'e' gia' reload4j in lib/
+    # log4j del modulo pdf: l'API di log4j 1 e' in lib/ (log4j-1.2-api, sopra log4j2)
     rm -f modules/pdf-0.9/lib/log4j-1.2.16.jar && \
     mkdir attachments logs tools backups && \
     chown -R $user:$user ${APP_HOME}

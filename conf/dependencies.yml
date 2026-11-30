@@ -1,18 +1,29 @@
 # Application dependencies
 
+# Per ogni dipendenza solo la configurazione default di ivy (scope compile e runtime di
+# maven): con il default di play (tutte le configurazioni) ivy 2.5 di play 1.9 includerebbe
+# anche le dipendenze di test e opzionali dei pom (junit, powermock, spring, driver jdbc, ...)
+configurations:
+    - default
+
 require:
     - play
     - play -> secure
     - play -> shibboleth 1.2
-    - play-codeborne -> fastergt 1.10
+    # fastergt 1.10 di codeborne corretto per Play 1.9 (jars/fastergt-patch/README.md)
+    - it.cnr.iit -> fastergt 1.10-epas1
     # envers allineato all'hibernate-core 5.6.5 di play: dalla 5.6.x successive usa classi
     # (org.hibernate.collection.spi.LazyInitializable) assenti nella 5.6.5
     - org.hibernate -> hibernate-envers 5.6.5.Final:
        transitive: false
-    # spring-core serve solo all'integrazione con spring di jadira bindings, non usata
+    # spring-core serve solo all'integrazione con spring di jadira bindings, non usata;
+    # i driver oracle (dbunit di jadira) non sono pubblicati e play deps fallirebbe;
     - org.jadira.usertype -> usertype.core 6.0.1.GA:
        exclude:
         - org.springframework -> spring-core
+        - com.oracle -> *
+        # hibernate (e con lui dom4j 1.6.1) è quello di play
+        - org.hibernate -> *
     - com.google.guava -> guava 33.7.2-jre
     - com.google.inject -> guice 5.0.1:
        exclude:
@@ -20,6 +31,10 @@ require:
     - com.google.inject.extensions -> guice-assistedinject 5.0.1:
        exclude:
         - org.ow2.asm -> asm *
+    # API di log4j 1 sopra log4j2 (quella di play): la usa il modulo pdf, il cui
+    # log4j-1.2.16 è rimosso dall'immagine docker
+    - org.apache.logging.log4j -> log4j-1.2-api 2.23.1:
+       transitive: false
     - play -> pdf 0.9:
        exclude:
         - jaxen -> jaxen *
@@ -29,6 +44,7 @@ require:
     - org.dbunit -> dbunit 2.5.1:
        exclude:
         - commons-collections -> commons-collections
+        - com.oracle -> *
         - ant -> *
         - org.apache.poi -> poi-ooxml
         - log4j -> log4j
@@ -108,6 +124,8 @@ require:
     - org.glassfish.jaxb -> txw2 2.3.1:
        transitive: false
     - net.lingala.zip4j -> zip4j 2.8.0
+    # @Generated delle Q-class di querydsl: tolta dal JDK dalla versione 11
+    - javax.annotation -> javax.annotation-api 1.3.2
     - com.querydsl -> querydsl-codegen 4.2.2:
         exclude:
           - asm -> asm *
@@ -123,6 +141,8 @@ require:
           - org.slf4j -> slf4j-log4j12 *
     - com.querydsl -> querydsl-jpa 4.2.2:
        exclude:
+        # driver oracle di querydsl-sql: non pubblicato, play deps fallirebbe
+        - com.oracle -> *
         - asm -> asm *
         - cglib -> cglib *
         - org.apache.geronimo.specs -> geronimo-jpa_3.0_spec *
@@ -200,7 +220,11 @@ require:
     - io.jsonwebtoken -> jjwt-jackson 0.11.5
     - io.github.openfeign -> feign-core 12.4
     - io.github.openfeign -> feign-gson 12.4
-    - io.github.openfeign -> feign-micrometer 12.4
+    # feign-mock e micrometer-test (con wiremock, spring, ...) servono solo ai test di feign
+    - io.github.openfeign -> feign-micrometer 12.4:
+       exclude:
+        - io.github.openfeign -> feign-mock
+        - io.micrometer -> micrometer-test
     - com.auth0 -> jwks-rsa 0.19.0
 
 # My custom repository
@@ -221,3 +245,8 @@ repositories:
         artifact: ${application.path}/jars/[module]-[revision].jar
         contains:
           - it.cnr.iit -> play-qmodel 1.5.3
+    - localModules:
+        type: local
+        artifact: ${application.path}/jars/[module]-[revision].zip
+        contains:
+          - it.cnr.iit -> fastergt
