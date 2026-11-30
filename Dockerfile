@@ -1,4 +1,4 @@
-FROM ghcr.io/criluc/play1:1.9.0-temurin-11-patched
+FROM ghcr.io/criluc/play1:1.9.0-temurin-11-patched@sha256:d7c837e42de27fa1f4914855bcae6b5d8eb0bcb4a2e43e9c057e513a044accfb
 
 ENV user=epas
 ENV APP=ePas
