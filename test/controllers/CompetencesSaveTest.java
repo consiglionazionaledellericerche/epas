@@ -17,19 +17,19 @@
 
 package controllers;
 
+import com.google.common.base.Optional;
 import common.injection.StaticInject;
 import dao.CompetenceCodeDao;
 import db.h2support.H2Examples;
 import java.util.HashMap;
 import java.util.Map;
 import javax.inject.Inject;
+import manager.configurations.ConfigurationManager;
+import manager.configurations.EpasParam;
 import models.Competence;
 import models.CompetenceCode;
-import models.CompetenceCodeGroup;
 import models.Person;
 import models.Role;
-import models.enumerate.LimitType;
-import models.enumerate.LimitUnit;
 import org.joda.time.LocalDate;
 import org.junit.Test;
 import play.db.jpa.JPA;
@@ -46,11 +46,14 @@ import play.test.FunctionalTest;
 public class CompetencesSaveTest extends FunctionalTest {
 
   private static final LocalDate BEGIN_2026 = new LocalDate(2026, 1, 1);
+  private static final LocalDate MONTH = new LocalDate(2026, 3, 1);
 
   @Inject
   private static H2Examples h2Examples;
   @Inject
   private static CompetenceCodeDao competenceCodeDao;
+  @Inject
+  private static ConfigurationManager configurationManager;
 
   /**
    * Salvataggio di una S2 non abilitata per la persona: risposta 400 con il messaggio di
@@ -58,11 +61,12 @@ public class CompetencesSaveTest extends FunctionalTest {
    */
   @Test
   public void invalidS2CompetenceShowsValidationError() {
-    Response response = saveNotEnabledCompetence("S2");
+    Response response = saveNotEnabledCompetence("S2", MONTH);
     assertStatus(400, response);
     String content = getContent(response);
     assertTrue(content.contains("Competenza non abilitata nell"));
     assertTrue(content.contains("Tempo per straordinari festivi abilitabile"));
+    assertTrue(content.contains("disabilitato il limite delle 200 ore"));
   }
 
   /**
@@ -71,63 +75,54 @@ public class CompetencesSaveTest extends FunctionalTest {
    */
   @Test
   public void invalidS1CompetenceShowsValidationError() {
-    Response response = saveNotEnabledCompetence("S1");
+    Response response = saveNotEnabledCompetence("S1", MONTH);
     assertStatus(400, response);
     String content = getContent(response);
     assertTrue(content.contains("Competenza non abilitata nell"));
-    assertTrue(content.contains("Massimo annuale per persona"));
+    assertTrue(content.contains("disabilitato il limite delle 200 ore"));
     assertTrue(content.contains(
-        "value=\"" + LocalDate.now().getMonthOfYear() + "\" name=\"competence.month\""));
+        "value=\"" + MONTH.getMonthOfYear() + "\" name=\"competence.month\""));
     assertTrue(content.contains(
-        "value=\"" + LocalDate.now().getYear() + "\" name=\"competence.year\""));
+        "value=\"" + MONTH.getYear() + "\" name=\"competence.year\""));
   }
 
-  private Response saveNotEnabledCompetence(String code) {
-    CompetenceCode competenceCode = overtimeCode(code);
+  /**
+   * Un mese non valido nella richiesta dà 400 e non un errore 500 nella preparazione
+   * dei dati della form.
+   */
+  @Test
+  public void invalidMonthIsBadRequest() {
+    assertStatus(400, saveNotEnabledCompetence("S1", MONTH.getYear(), 13));
+  }
+
+  private Response saveNotEnabledCompetence(String code, LocalDate month) {
+    return saveNotEnabledCompetence(code, month.getYear(), month.getMonthOfYear());
+  }
+
+  private Response saveNotEnabledCompetence(String code, int year, int month) {
+    CompetenceCode competenceCode = competenceCodeDao.getCompetenceCodeByCode(code);
     Person person = h2Examples.activeNormalEmployee(BEGIN_2026);
+    // Con il limite annuale disabilitato la form non legge il gruppo del codice, che nei
+    // dati di test non è valorizzato, e mostra il messaggio che dipende da "check".
+    configurationManager.updateBoolean(EpasParam.DISABLE_OVERTIME_LIMIT, person, true,
+        Optional.absent(), Optional.absent(), true);
     String username = h2Examples
         .userWithOfficeRole(person.getOffice(), Role.PERSONNEL_ADMIN).getUsername();
     commit();
 
     login(username);
-    LocalDate today = LocalDate.now();
     Map<String, String> params = new HashMap<>();
     params.put("officeId", person.getOffice().id.toString());
     params.put("personId", person.id.toString());
     params.put("valueApproved", "5");
-    params.put("competence.month", String.valueOf(today.getMonthOfYear()));
-    params.put("competence.year", String.valueOf(today.getYear()));
+    params.put("competence.month", String.valueOf(month));
+    params.put("competence.year", String.valueOf(year));
     params.put("competence.person.id", person.id.toString());
     params.put("competence.competenceCode.id", competenceCode.id.toString());
     Response response = POST(Router.reverse("Competences.saveCompetence").url, params);
     JPA.em().clear();
     assertEquals(0, Competence.count("person.id = ?1", person.id));
     return response;
-  }
-
-  /**
-   * Il codice di straordinario dei dati di test, associato al gruppo degli straordinari
-   * con il limite annuale mostrato dalla form.
-   */
-  private CompetenceCode overtimeCode(String code) {
-    CompetenceCode competenceCode = competenceCodeDao.getCompetenceCodeByCode(code);
-    if (competenceCode.getCompetenceCodeGroup() == null) {
-      CompetenceCodeGroup group = CompetenceCodeGroup.find("byLabel", "Straordinari").first();
-      if (group == null) {
-        group = new CompetenceCodeGroup();
-        group.setLabel("Straordinari");
-        group.setLimitType(LimitType.yearly);
-        group.setLimitValue(200);
-        group.setLimitUnit(LimitUnit.hours);
-        group.save();
-      }
-      competenceCode.setCompetenceCodeGroup(group);
-      competenceCode.setLimitType(LimitType.yearly);
-      competenceCode.setLimitValue(200);
-      competenceCode.setLimitUnit(LimitUnit.hours);
-      competenceCode.save();
-    }
-    return competenceCode;
   }
 
   private void commit() {

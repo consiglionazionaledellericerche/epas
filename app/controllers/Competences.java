@@ -630,6 +630,10 @@ public class Competences extends Controller {
     notFoundIfNull(office);
     rules.checkIfPermitted(office);
 
+    if (competence.getMonth() < 1 || competence.getMonth() > 12) {
+      badRequest("Mese non valido");
+    }
+
     String result = "";
     int month = competence.getMonth();
     int year = competence.getYear();
