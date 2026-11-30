@@ -12,10 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     sono registrate a INFO, le altre a DEBUG (#707).
   - Documentazione del reverse proxy: sezione sul server HTTP di ePAS (Netty 3), con le
     vulnerabilità mitigate dal proxy (CVE-2019-20444, CVE-2019-16869) e i limiti di Netty
-    sulle richieste (request line fino a 4096 byte, circa 8192 byte di header in tutto). Negli
-    esempi i limiti del proxy sono allineati: LimitRequestLine 4094 per Apache,
-    large_client_header_buffers 2 4k per nginx, maxHeaderBytes 4096 per Traefik. Così le
-    richieste troppo grandi ricevono un 414/400/431 dal proxy invece di un 502 (#751).
+    sulle richieste (request line fino a 4096 byte, circa 8192 byte di header in tutto):
+    oltre i limiti ePAS chiude la connessione e il client riceve un 502 dal proxy.
+    Nell'esempio di Apache LimitRequestLine passa da 8190 a 4096, così una request line
+    troppo lunga riceve un 414 da Apache; per gli header e con nginx e Traefik il limite è
+    documentato (#751).
   - La documentazione è generata e pubblicata su GitHub Pages da un workflow GitHub Actions
     al posto di CircleCI, che non la aggiornava più da settembre (#750).
 ### Changed
