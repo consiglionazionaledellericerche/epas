@@ -1,0 +1,111 @@
+name: Documentazione
+
+# Build della documentazione Sphinx (docs/) in HTML, epub e PDF. Sulle PR serve solo a
+# vedere gli errori prima del merge; su main il risultato è pubblicato sul branch
+# gh-pages, da cui GitHub Pages serve https://consiglionazionaledellericerche.github.io/epas/
+
+on:
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'requirements.txt'
+      - 'Makefile'
+      - '.github/workflows/docs.yml'
+  push:
+    branches: [ main ]
+    paths:
+      - 'docs/**'
+      - 'requirements.txt'
+      - 'Makefile'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Immagine con Sphinx e LaTeX (Debian 10, Python 3.7), fissata per digest: un tag
+  # può essere spostato.
+  SPHINX_IMAGE: consiglionazionalericerche/sphinx-latex@sha256:43e53c050234c56da3735ab314262560dd9a80df59a09b6cee9f6d2b6279a01f
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      -
+        name: Checkout
+        uses: actions/checkout@v4
+      -
+        # La build gira con docker run e non con "container:": le action JavaScript
+        # (checkout, upload-artifact) restano sul runner e non dipendono dalla glibc
+        # dell'immagine. Debian 10 è archiviata, quindi apt usa archive.debian.org.
+        name: Build HTML, epub e PDF
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work "$SPHINX_IMAGE" sh -euc '
+            sed -i "s/deb.debian.org/archive.debian.org/g" /etc/apt/sources.list
+            sed -i "s/security.debian.org/archive.debian.org/g" /etc/apt/sources.list
+            apt-get update -qq
+            apt-get install -y -qq tex-gyre
+            pip install -q -r requirements.txt
+            make html
+            make epub
+            make latexpdf
+            cp _build/epub/*.epub _build/html/
+            cp _build/latex/*.pdf _build/html/
+            touch _build/html/.nojekyll
+          '
+      -
+        name: Archivio del sito
+        uses: actions/upload-artifact@v4
+        with:
+          name: docs-html
+          path: _build/html
+          include-hidden-files: true
+          retention-days: 7
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    # Una pubblicazione alla volta, senza annullare quella in corso.
+    concurrency:
+      group: docs-deploy
+      cancel-in-progress: false
+    steps:
+      -
+        name: Checkout di gh-pages
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: site
+      -
+        name: Download del sito
+        uses: actions/download-artifact@v4
+        with:
+          name: docs-html
+          path: html
+      -
+        # Il contenuto di gh-pages è sostituito da quello della build: i file non più
+        # generati vengono cancellati. Il push con il token del workflow avvia la
+        # pubblicazione di GitHub Pages dal branch.
+        name: Pubblicazione su gh-pages
+        run: |
+          rsync -a --delete --exclude .git html/ site/
+          cd site
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nessuna modifica da pubblicare"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "Documentazione da ${GITHUB_SHA::9}"
+          git push origin HEAD:gh-pages
