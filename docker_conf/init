@@ -85,28 +85,35 @@ case "${GRAYLOG_PROTOCOL}" in
     exit 1
     ;;
 esac
+# Le variabili di graylog si controllano solo se l'appender graylog2 è richiesto: i valori
+# finiscono nel file xml tramite sed.
 case " ${SELECTED_APPENDERS} " in
   *" graylog2 "*)
     if [ -z "${GRAYLOG_HOST}" ]; then
       echo "ERROR: con l'appender graylog2 la variabile GRAYLOG_HOST è obbligatoria."
       exit 1
     fi
-    ;;
-esac
-# I valori finiscono in un file xml tramite sed: sono ammessi solo nomi host o indirizzi
-# (lettere, cifre, '.', '-', '_' e ':' per IPv6) e una porta numerica.
-for value in "${GRAYLOG_HOST}" "${GRAYLOG_ORIGIN_HOST}"; do
-  case "${value}" in
-    *[!A-Za-z0-9._:-]*)
-      echo "ERROR: GRAYLOG_HOST e GRAYLOG_ORIGIN_HOST devono essere nomi host o indirizzi IP (${value} non valido)."
-      exit 1
-      ;;
-  esac
-done
-case "${GRAYLOG_PORT}" in
-  ''|*[!0-9]*)
-    echo "ERROR: GRAYLOG_PORT=${GRAYLOG_PORT} non valido: deve essere un numero."
-    exit 1
+    # indirizzo di rete: nome host o indirizzo IP (':' per IPv6)
+    case "${GRAYLOG_HOST}" in
+      *[!A-Za-z0-9._:-]*)
+        echo "ERROR: GRAYLOG_HOST=${GRAYLOG_HOST} non valido: deve essere un nome host o un indirizzo IP."
+        exit 1
+        ;;
+    esac
+    case "${GRAYLOG_PORT}" in
+      ''|*[!0-9]*)
+        echo "ERROR: GRAYLOG_PORT=${GRAYLOG_PORT} non valido: deve essere un numero."
+        exit 1
+        ;;
+    esac
+    # etichetta dell'origine dei messaggi: qualsiasi testo senza i caratteri speciali di
+    # xml e di sed
+    case "${GRAYLOG_ORIGIN_HOST}" in
+      *[\"\'\<\>\&\#\\]*)
+        echo "ERROR: GRAYLOG_ORIGIN_HOST non può contenere i caratteri \" ' < > & # \\"
+        exit 1
+        ;;
+    esac
     ;;
 esac
 

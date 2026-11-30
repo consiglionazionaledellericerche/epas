@@ -45,10 +45,15 @@ Fino alla versione con Play 1.5.3 i log erano gestiti da Log4j 1 e configurati n
 **log4j.prod.properties**. Dalla versione con Play 1.9.0 (#758):
 
 - le variabili *LOG_LEVEL*, *APPENDERS*, *GRAYLOG_HOST*, *GRAYLOG_PORT* e
-  *GRAYLOG_ORIGIN_HOST* restano le stesse e non serve modificarle;
-- un file **log4j.prod.properties** personalizzato (montato nel container o modificato
-  nell'immagine) non è più letto: va riscritto nel formato xml di Log4j 2 come
-  **log4j2.prod.xml**, partendo da **docker_conf/log4j2.prod.xml**;
+  *GRAYLOG_ORIGIN_HOST* restano le stesse, ma i valori sono controllati all'avvio:
+  *APPENDERS* accetta solo *stdout*, *stderr*, *file* e *graylog2*; con *graylog2*
+  *GRAYLOG_HOST* deve essere un nome host o un indirizzo IP, *GRAYLOG_PORT* un numero e
+  *GRAYLOG_ORIGIN_HOST* non può contenere i caratteri ``" ' < > & # \``;
+- un template **docker_conf/log4j.prod.properties** personalizzato non è più letto: va
+  riscritto nel formato xml di Log4j 2 come **docker_conf/log4j2.prod.xml**, mantenendo i
+  segnaposto ``{{...}}``, i commenti ``<!-- appender:nome -->`` che delimitano gli appender
+  e i loro quattro nomi. Il file **conf/log4j2.prod.xml** è rigenerato dal template a ogni
+  avvio del container: non va modificato né montato al suo posto;
 - l'appender *graylog2* non usa più la libreria gelfj ma il *GelfLayout* di Log4j 2: i
   messaggi hanno i campi standard GELF più *_environment*, *_tag*, *_logger* e *_thread*,
   quindi stream, ricerche e dashboard di graylog basati su campi specifici di gelfj (es.
