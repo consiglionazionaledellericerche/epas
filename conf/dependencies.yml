@@ -207,6 +207,17 @@ require:
     # docker; ehcache-core 2.6 ha le stesse API usate da play
     - net.sf.ehcache -> ehcache-core 2.6.11:
        transitive: false
+    # bouncycastle 1.81 di play (usato solo dal server https di play, non da ePAS) ha CVE
+    # corrette dalla 1.85: le versioni aggiornate in lib/ lo sostituiscono e quelle di play
+    # sono rimosse dall'immagine docker
+    - org.bouncycastle -> bcprov-jdk18on 1.87:
+       force: true
+       transitive: false
+    - org.bouncycastle -> bcpkix-jdk18on 1.87:
+       force: true
+       transitive: false
+    - org.bouncycastle -> bcutil-jdk18on 1.87:
+       transitive: false
     - org.yaml -> snakeyaml 2.7:
        force: true
     # richieste da commons-compress, commons-fileupload e tika-core (helpers.ImageUtils)
