@@ -159,10 +159,14 @@ I proxy non hanno limiti equivalenti a quelli di Netty, quindi non possono ferma
 queste richieste prima che arrivino a ePAS:
 
 * **request line**: Apache può applicare lo stesso limite di Netty con
-  ``LimitRequestLine 4095`` (vedi l'esempio) e rispondere ``414``. Il limite coincide per
-  gli indirizzi già codificati, come quelli inviati dai browser: se il client invia
-  caratteri non codificati (es. byte UTF-8), Apache li codifica prima di inoltrare la
-  richiesta e la request line che arriva a ePAS può superare comunque i 4096 byte. nginx
+  ``LimitRequestLine 4095`` (vedi l'esempio) e rispondere ``414``. Il limite coincide
+  solo con le richieste HTTP/1.1, con ``ProxyPass`` che inoltra ``/`` su ``/`` come
+  nell'esempio e con gli indirizzi già codificati, come quelli inviati dai browser. Con
+  HTTP/2 (``Protocols h2``) Apache controlla solo la lunghezza del percorso, senza metodo
+  e versione; un ``ProxyPass`` che cambia il prefisso cambia la lunghezza della richiesta
+  inoltrata; se il client invia caratteri non codificati (es. byte UTF-8) Apache li
+  codifica prima di inoltrarli. In questi casi la request line che arriva a ePAS può
+  superare comunque i 4096 byte e il client riceve un ``502``. nginx
   e Traefik non hanno un limite separato sulla request line che non riduca anche quello
   sugli header: con i loro valori di default una request line tra 4 e 8 KB arriva a ePAS.
 * **header**: nessuno dei proxy ha un limite sul totale degli header uguale a quello di
@@ -234,7 +238,8 @@ potrebbero non avere effetto. Creare il file
    # Netty accetta request line fino a 4096 byte (CRLF escluso). Apache con la riga
    # terminata da CRLF accetta un byte oltre il limite, quindi 4095 corrisponde a 4096:
    # oltre risponde Apache con 414 invece di inoltrare una richiesta che ePAS scarterebbe
-   # (vedi "Il server HTTP di ePAS")
+   # (vedi "Il server HTTP di ePAS"). Vale per tutti i siti di questo Apache: anche gli
+   # altri VirtualHost risponderanno 414 alle request line oltre i 4 KB
    LimitRequestLine        4095
 
 e abilitarlo con ``sudo a2enconf epas-hardening``.
@@ -515,7 +520,8 @@ Le richieste con header non validi devono essere rifiutate dal proxy con
      | openssl s_client -quiet -connect epas.example.it:443 -servername epas.example.it 2>/dev/null | head -1
 
 Con Apache una request line più lunga del limite di Netty deve essere rifiutata con
-``414``. Un ``502`` indica che la richiesta è arrivata a ePAS ed è stata scartata da
+``414``. Il comando invia una request line di 4097 byte (``GET /login?x=``, 4075
+caratteri e `` HTTP/1.1``), la più corta che Netty scarta. Un ``502`` indica che la richiesta è arrivata a ePAS ed è stata scartata da
 Netty, cioè che manca ``LimitRequestLine 4095``. Con nginx e Traefik il ``502`` è il
 risultato atteso (vedi "Il server HTTP di ePAS"). Il controllo usa HTTP/1.1 perché con
 HTTP/2 i limiti sulla request line sono applicati in modo diverso:
@@ -523,7 +529,7 @@ HTTP/2 i limiti sulla request line sono applicati in modo diverso:
 .. code-block:: bash
 
    curl --http1.1 -s -o /dev/null -w '%{http_code}\n' \
-     "https://epas.example.it/login?x=$(head -c 5000 /dev/zero | tr '\0' a)"
+     "https://epas.example.it/login?x=$(head -c 4075 /dev/zero | tr '\0' a)"
 
 Le risposte non devono riportare l'header ``Server`` di ePAS (``Play! Framework`` e la
 versione); nginx lo rimuove di default, con Apache e Traefik va configurato come negli
