@@ -1051,8 +1051,66 @@ l'indirizzo completo della pagina con i parametri.</p></li>
 <p>Una <em>Content-Security-Policy</em> per ora non è indicata: le pagine usano script inline e
 diverse CDN, e la policy va preparata insieme all'applicazione.</p>
 </section>
+<section id="il-server-http-di-epas-netty-3">
+<h2><span class="section-number">10.2.3. </span>Il server HTTP di ePAS (Netty 3)<a class="headerlink" href="#il-server-http-di-epas-netty-3" title="Permalink to this heading">¶</a></h2>
+<p>Le richieste HTTP le riceve Netty 3.10.6, il server integrato in Play 1.5.3. Netty 3 non è
+più mantenuto e ha vulnerabilità note che non saranno corrette: si eliminano solo cambiando
+versione di Play. Le più rilevanti permettono l'<em>HTTP request smuggling</em>, cioè di far
+interpretare una richiesta in modo diverso al proxy e a ePAS:</p>
+<ul class="simple">
+<li><p><a class="reference external" href="https://nvd.nist.gov/vuln/detail/CVE-2019-20444">CVE-2019-20444</a>: righe di header
+senza i due punti;</p></li>
+<li><p><a class="reference external" href="https://nvd.nist.gov/vuln/detail/CVE-2019-16869">CVE-2019-16869</a>: spazi tra il nome
+dell'header e i due punti.</p></li>
+</ul>
+<p>Sono mitigate dal proxy, a due condizioni:</p>
+<ul class="simple">
+<li><p>la porta 9000 è raggiungibile solo dal proxy (vedi i <a class="reference internal" href="#requisiti">Requisiti</a>);</p></li>
+<li><p>il proxy non inoltra a ePAS gli header malformati: Apache rifiuta la richiesta con
+<code class="docutils literal notranslate"><span class="pre">HttpProtocolOptions</span> <span class="pre">Strict</span></code>, nginx scarta gli header non validi
+(<code class="docutils literal notranslate"><span class="pre">ignore_invalid_headers</span></code>, attivo di default), Traefik rifiuta la richiesta di
+default.</p></li>
+</ul>
+<p>Per questo il proxy non è facoltativo. Le eccezioni accettate nell'analisi delle
+vulnerabilità dell'immagine docker, con il motivo e la scadenza, sono in
+<code class="docutils literal notranslate"><span class="pre">.trivyignore.yaml</span></code>.</p>
+<p>Netty ha inoltre limiti fissi sulla dimensione delle richieste:</p>
+<ul class="simple">
+<li><p><strong>request line</strong> (metodo, indirizzo con i parametri, versione HTTP): al massimo 4096 byte;</p></li>
+<li><p><strong>header</strong>: circa 8192 byte in tutto, sommando tutti gli header della richiesta.</p></li>
+</ul>
+<p>Una richiesta oltre questi limiti viene scartata: ePAS registra nel log
+<code class="docutils literal notranslate"><span class="pre">Request</span> <span class="pre">exceeds</span> <span class="pre">8192</span> <span class="pre">bytes</span></code> (anche quando a superare il limite è la request line) e
+chiude la connessione senza rispondere. Il client riceve l'errore generico del proxy, ad
+esempio <code class="docutils literal notranslate"><span class="pre">502</span> <span class="pre">Proxy</span> <span class="pre">Error</span></code> da Apache.</p>
+<p>I proxy non hanno limiti equivalenti a quelli di Netty, quindi non possono fermare tutte
+queste richieste prima che arrivino a ePAS:</p>
+<ul class="simple">
+<li><p><strong>request line</strong>: Apache può applicare lo stesso limite di Netty con
+<code class="docutils literal notranslate"><span class="pre">LimitRequestLine</span> <span class="pre">4095</span></code> (vedi l'esempio) e rispondere <code class="docutils literal notranslate"><span class="pre">414</span></code>. Il limite coincide
+solo con le richieste HTTP/1.1, con <code class="docutils literal notranslate"><span class="pre">ProxyPass</span></code> che inoltra <code class="docutils literal notranslate"><span class="pre">/</span></code> su <code class="docutils literal notranslate"><span class="pre">/</span></code> come
+nell'esempio e con gli indirizzi già codificati, come quelli inviati dai browser. Con
+HTTP/2 (<code class="docutils literal notranslate"><span class="pre">Protocols</span> <span class="pre">h2</span></code>) Apache controlla solo la lunghezza del percorso, senza metodo
+e versione; un <code class="docutils literal notranslate"><span class="pre">ProxyPass</span></code> che cambia il prefisso cambia la lunghezza della richiesta
+inoltrata; se il client invia caratteri non codificati (es. byte UTF-8) Apache li
+codifica prima di inoltrarli. In questi casi la request line che arriva a ePAS può
+superare comunque i 4096 byte e il client riceve un <code class="docutils literal notranslate"><span class="pre">502</span></code>. nginx
+e Traefik non hanno un limite separato sulla request line che non riduca anche quello
+sugli header: con i loro valori di default una request line tra 4 e 8 KB arriva a ePAS.</p></li>
+<li><p><strong>header</strong>: nessuno dei proxy ha un limite sul totale degli header uguale a quello di
+Netty. Ridurre i limiti del proxy (es. <code class="docutils literal notranslate"><span class="pre">large_client_header_buffers</span></code> di nginx o
+<code class="docutils literal notranslate"><span class="pre">maxHeaderBytes</span></code> di Traefik, che con HTTP/2 conta anche un costo fisso per ogni
+header) respingerebbe richieste che Netty accetta, ad esempio un unico cookie di 5 KB. In
+più il proxy aggiunge i suoi header (<code class="docutils literal notranslate"><span class="pre">X-Forwarded-*</span></code>) prima di inoltrare la richiesta.</p></li>
+</ul>
+<p>Il limite sul totale degli header si raggiunge più facilmente con molti cookie. Il browser
+invia a ePAS anche i cookie impostati da altre applicazioni sul dominio padre (es. su
+<code class="docutils literal notranslate"><span class="pre">.example.it</span></code> per <code class="docutils literal notranslate"><span class="pre">epas.example.it</span></code>). Se nel log di ePAS compare
+<code class="docutils literal notranslate"><span class="pre">Request</span> <span class="pre">exceeds</span> <span class="pre">8192</span> <span class="pre">bytes</span></code>, la causa va cercata nel log di accesso del proxy, tra le
+richieste con risposta <code class="docutils literal notranslate"><span class="pre">502</span></code> nello stesso momento.</p>
+</section>
 <section id="apache">
-<h2><span class="section-number">10.2.3. </span>Apache<a class="headerlink" href="#apache" title="Permalink to this heading">¶</a></h2>
+<h2><span class="section-number">10.2.4. </span>Apache<a class="headerlink" href="#apache" title="Permalink to this heading">¶</a></h2>
 <p>Gli esempi sono per Ubuntu/Debian. Su RHEL e derivate (AlmaLinux, Rocky Linux) i percorsi e
 i comandi cambiano così:</p>
 <table class="colwidths-given docutils align-default">
@@ -1098,7 +1156,7 @@ in <code class="docutils literal notranslate"><span class="pre">epas-hardening.c
 </pre></div>
 </div>
 <section id="impostazioni-globali">
-<h3><span class="section-number">10.2.3.1. </span>Impostazioni globali<a class="headerlink" href="#impostazioni-globali" title="Permalink to this heading">¶</a></h3>
+<h3><span class="section-number">10.2.4.1. </span>Impostazioni globali<a class="headerlink" href="#impostazioni-globali" title="Permalink to this heading">¶</a></h3>
 <p>Queste direttive vanno a livello di server e non nel VirtualHost: la request line e gli
 header vengono letti prima che Apache scelga il virtual host, quindi dentro il VirtualHost
 potrebbero non avere effetto. Creare il file
@@ -1110,7 +1168,12 @@ potrebbero non avere effetto. Creare il file
 <span class="c"># Limiti sugli header</span>
 <span class="nb">LimitRequestFields</span><span class="w">      </span><span class="m">50</span>
 <span class="nb">LimitRequestFieldSize</span><span class="w">   </span><span class="m">8190</span>
-<span class="nb">LimitRequestLine</span><span class="w">        </span><span class="m">8190</span>
+<span class="c"># Netty accetta request line fino a 4096 byte (CRLF escluso). Apache con la riga</span>
+<span class="c"># terminata da CRLF accetta un byte oltre il limite, quindi 4095 corrisponde a 4096:</span>
+<span class="c"># oltre risponde Apache con 414 invece di inoltrare una richiesta che ePAS scarterebbe</span>
+<span class="c"># (vedi &quot;Il server HTTP di ePAS&quot;). Vale per tutti i siti di questo Apache: anche gli</span>
+<span class="c"># altri VirtualHost risponderanno 414 alle request line oltre i 4 KB</span>
+<span class="nb">LimitRequestLine</span><span class="w">        </span><span class="m">4095</span>
 </pre></div>
 </div>
 <p>e abilitarlo con <code class="docutils literal notranslate"><span class="pre">sudo</span> <span class="pre">a2enconf</span> <span class="pre">epas-hardening</span></code>.</p>
@@ -1128,7 +1191,7 @@ altre distribuzioni aggiungere al file:</p>
 </div>
 </section>
 <section id="una-sola-istanza-di-epas">
-<h3><span class="section-number">10.2.3.2. </span>Una sola istanza di ePAS<a class="headerlink" href="#una-sola-istanza-di-epas" title="Permalink to this heading">¶</a></h3>
+<h3><span class="section-number">10.2.4.2. </span>Una sola istanza di ePAS<a class="headerlink" href="#una-sola-istanza-di-epas" title="Permalink to this heading">¶</a></h3>
 <p>È la configurazione più comune: ePAS gira in docker sullo stesso server di Apache, con la
 porta pubblicata su <code class="docutils literal notranslate"><span class="pre">127.0.0.1:9000</span></code>. File <code class="docutils literal notranslate"><span class="pre">/etc/apache2/sites-available/epas.conf</span></code>:</p>
 <div class="highlight-apache notranslate"><div class="highlight"><pre><span></span><span class="nt">&lt;VirtualHost</span><span class="w"> </span><span class="s">*:80</span><span class="nt">&gt;</span>
@@ -1196,7 +1259,7 @@ sudo<span class="w"> </span>apache2ctl<span class="w"> </span>configtest<span cl
 </div>
 </section>
 <section id="piu-istanze-di-epas-bilanciamento">
-<h3><span class="section-number">10.2.3.3. </span>Più istanze di ePAS (bilanciamento)<a class="headerlink" href="#piu-istanze-di-epas-bilanciamento" title="Permalink to this heading">¶</a></h3>
+<h3><span class="section-number">10.2.4.3. </span>Più istanze di ePAS (bilanciamento)<a class="headerlink" href="#piu-istanze-di-epas-bilanciamento" title="Permalink to this heading">¶</a></h3>
 <p>Per le installazioni in alta affidabilità (vedi <a class="reference internal" href="startup.html"><span class="doc">Startup dell'applicazione</span></a>) Apache può bilanciare le
 richieste su più istanze con <em>mod_proxy_balancer</em>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>sudo<span class="w"> </span>a2enmod<span class="w"> </span>proxy_balancer<span class="w"> </span>lbmethod_bybusyness
@@ -1240,7 +1303,7 @@ dal proxy (prima del <code class="docutils literal notranslate"><span class="pre
 </section>
 </section>
 <section id="nginx">
-<h2><span class="section-number">10.2.4. </span>nginx<a class="headerlink" href="#nginx" title="Permalink to this heading">¶</a></h2>
+<h2><span class="section-number">10.2.5. </span>nginx<a class="headerlink" href="#nginx" title="Permalink to this heading">¶</a></h2>
 <p>nginx di default rifiuta gli header non validi (<code class="docutils literal notranslate"><span class="pre">ignore_invalid_headers</span> <span class="pre">on</span></code>) e verso il
 backend usa HTTP/1.0 senza riutilizzare le connessioni: non è necessario cambiare questi
 valori.</p>
@@ -1288,7 +1351,7 @@ quindi mantenere <code class="docutils literal notranslate"><span class="pre">$r
 client riconosciuto tramite il proxy fidato, senza propagare valori non verificati.</p>
 </section>
 <section id="traefik">
-<h2><span class="section-number">10.2.5. </span>Traefik<a class="headerlink" href="#traefik" title="Permalink to this heading">¶</a></h2>
+<h2><span class="section-number">10.2.6. </span>Traefik<a class="headerlink" href="#traefik" title="Permalink to this heading">¶</a></h2>
 <p>Con Traefik 3.7 in un container nella stessa rete di ePAS la porta 9000 non va
 pubblicata. Traefik scarta gli header X-Forwarded-* inviati dai client non fidati e li
 riscrive.</p>
@@ -1348,7 +1411,7 @@ così li aggiunge ePAS.</p>
 riportata.</p>
 </section>
 <section id="verifica-della-configurazione">
-<h2><span class="section-number">10.2.6. </span>Verifica della configurazione<a class="headerlink" href="#verifica-della-configurazione" title="Permalink to this heading">¶</a></h2>
+<h2><span class="section-number">10.2.7. </span>Verifica della configurazione<a class="headerlink" href="#verifica-della-configurazione" title="Permalink to this heading">¶</a></h2>
 <p>Da una macchina non autorizzata a raggiungere direttamente ePAS, la porta 9000 non deve
 rispondere (timeout o connessione rifiutata):</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>curl<span class="w"> </span>-m5<span class="w"> </span>-sI<span class="w"> </span>http://epas.example.it:9000/<span class="w"> </span><span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span>
@@ -1358,6 +1421,16 @@ rispondere (timeout o connessione rifiutata):</p>
 <code class="docutils literal notranslate"><span class="pre">400</span> <span class="pre">Bad</span> <span class="pre">Request</span></code>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">printf</span><span class="w"> </span><span class="s1">&#39;GET / HTTP/1.1\r\nHost: epas.example.it\r\nFoo : bar\r\nConnection: close\r\n\r\n&#39;</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span><span class="p">|</span><span class="w"> </span>openssl<span class="w"> </span>s_client<span class="w"> </span>-quiet<span class="w"> </span>-connect<span class="w"> </span>epas.example.it:443<span class="w"> </span>-servername<span class="w"> </span>epas.example.it<span class="w"> </span><span class="m">2</span>&gt;/dev/null<span class="w"> </span><span class="p">|</span><span class="w"> </span>head<span class="w"> </span>-1
+</pre></div>
+</div>
+<p>Con Apache una request line più lunga del limite di Netty deve essere rifiutata con
+<code class="docutils literal notranslate"><span class="pre">414</span></code>. Il comando invia una request line di 4097 byte (<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/login?x=</span></code>, 4075
+caratteri e `` HTTP/1.1``), la più corta che Netty scarta. Un <code class="docutils literal notranslate"><span class="pre">502</span></code> indica che la richiesta è arrivata a ePAS ed è stata scartata da
+Netty, cioè che manca <code class="docutils literal notranslate"><span class="pre">LimitRequestLine</span> <span class="pre">4095</span></code>. Con nginx e Traefik il <code class="docutils literal notranslate"><span class="pre">502</span></code> è il
+risultato atteso (vedi &quot;Il server HTTP di ePAS&quot;). Il controllo usa HTTP/1.1 perché con
+HTTP/2 i limiti sulla request line sono applicati in modo diverso:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>curl<span class="w"> </span>--http1.1<span class="w"> </span>-s<span class="w"> </span>-o<span class="w"> </span>/dev/null<span class="w"> </span>-w<span class="w"> </span><span class="s1">&#39;%{http_code}\n&#39;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span><span class="s2">&quot;https://epas.example.it/login?x=</span><span class="k">$(</span>head<span class="w"> </span>-c<span class="w"> </span><span class="m">4075</span><span class="w"> </span>/dev/zero<span class="w"> </span><span class="p">|</span><span class="w"> </span>tr<span class="w"> </span><span class="s1">&#39;\0&#39;</span><span class="w"> </span>a<span class="k">)</span><span class="s2">&quot;</span>
 </pre></div>
 </div>
 <p>Le risposte non devono riportare l'header <code class="docutils literal notranslate"><span class="pre">Server</span></code> di ePAS (<code class="docutils literal notranslate"><span class="pre">Play!</span> <span class="pre">Framework</span></code> e la
