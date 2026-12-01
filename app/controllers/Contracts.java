@@ -986,6 +986,9 @@ public class Contracts extends Controller {
         contractManager.recomputeContract(contract,
             Optional.fromNullable(recomputeRecap.recomputeFrom), false, false);
       }
+      // Il ricalcolo parte al più presto dall'inizializzazione (e non avviene per periodi
+      // futuri), ma il piano ferie cambia i riepiloghi di tutti gli anni del periodo.
+      absenceService.emptyVacationCache(contract);
 
       flash.success(Web.msgSaved(VacationPeriod.class));
 

@@ -206,7 +206,7 @@ public class Stampings extends Controller {
     val person = stamping.getPersonDay().getPerson();
     rules.checkIfPermitted(person.getOffice());
 
-    stamping.delete();
+    stampingManager.deleteStamping(stamping);
     consistencyManager.updatePersonSituation(
         person.id, stamping.getPersonDay().getDate());
 
