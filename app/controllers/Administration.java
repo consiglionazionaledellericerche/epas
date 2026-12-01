@@ -84,6 +84,7 @@ import manager.PersonDayInTroubleManager;
 import manager.PersonDayManager;
 import manager.PersonManager;
 import manager.SecureManager;
+import manager.StampingManager;
 import manager.TeleworkMealTicketManager;
 import manager.TeleworkRtMealTicketManager;
 import manager.UserManager;
@@ -169,6 +170,8 @@ public class Administration extends Controller {
   static PersonDayDao personDayDao;
   @Inject
   static PersonDayManager personDayManager;
+  @Inject
+  static StampingManager stampingManager;
   @Inject
   static PersonDayInTroubleManager personDayInTroubleManager;
   @Inject
@@ -440,9 +443,10 @@ public class Administration extends Controller {
       for (PersonDay pd : persondays) {
         personDayManager.setValidPairStampings(pd.getStampings());
 
-        for (Stamping stamping : pd.getStampings()) {
+        // Copia della lista: deleteStamping toglie la timbratura dalla collezione del giorno.
+        for (Stamping stamping : Lists.newArrayList(pd.getStampings())) {
           if (!stamping.valid) {
-            stamping.delete();
+            stampingManager.deleteStamping(stamping);
             count++;
           }
         }
