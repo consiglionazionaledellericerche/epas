@@ -37,15 +37,17 @@ I test sul token anti-CSRF si aspettano ePAS con `CSRF_MODE=enforce`, il default
 falliscono. Se `CSRF_MODE` è impostata anche per Playwright con un valore diverso da
 `enforce`, il test sulle richieste rifiutate è saltato.
 
-Non lanciare i test contro un ePAS con dati reali: `global-setup.ts` crea due persone e i
-test modificano la nota di un giorno del suo cartellino (poi ripristinano il valore precedente).
+Non lanciare i test contro un ePAS con dati reali: `global-setup.ts` crea tre persone e i
+test modificano la nota di un giorno del cartellino e gli straordinari di un mese (poi
+ripristinano i valori precedenti).
 
 ## Struttura
 
 - `stack.sh` avvia e ferma i container.
 - `global-setup.ts` gira una volta prima dei test: con l'utente admin crea il dipendente
-  di prova e un amministratore del personale della sede, entrambi con un contratto, e salva
-  in `.auth/` le sessioni dell'admin e dei due dipendenti.
+  di prova, un amministratore del personale della sede e un dipendente con l'apostrofo nel
+  cognome usato nei grafici, tutti con un contratto, e salva in `.auth/` le sessioni
+  dell'admin e dei primi due dipendenti.
 - `support/fixtures.ts` è il `test` da importare nei test: fa fallire il test se la
   pagina solleva un errore javascript.
 - `tests/` contiene i test. Partono autenticati come il dipendente; per usare l'admin:
