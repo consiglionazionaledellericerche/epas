@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../support/fixtures';
-import { CHART_EMPLOYEE, PERSONNEL_ADMIN_STATE, employeeData } from '../support/env';
+import {
+  CHART_EMPLOYEE, PERSONNEL_ADMIN_STATE, employeeData, epasCurrentMonth,
+} from '../support/env';
 
 /**
  * Grafici delle ore di straordinario in relazione alle ore in più (Charts/
@@ -20,10 +22,9 @@ test.describe('grafici sugli straordinari', () => {
   const OVERTIME_HOURS = 3;
   const PERSON_LABEL = `${CHART_EMPLOYEE.surname} ${CHART_EMPLOYEE.name}`;
 
-  // il mese corrente: il contratto della persona, creato da global-setup.ts, inizia il primo
-  // gennaio e i riepiloghi mensili arrivano al mese corrente
-  const year = new Date().getFullYear();
-  const month = new Date().getMonth() + 1;
+  // il mese corrente per ePAS: il contratto della persona, creato da global-setup.ts, inizia
+  // il primo gennaio e i riepiloghi mensili arrivano al mese corrente
+  const { year, month } = epasCurrentMonth();
 
   const STUB = `
     window.__e2eCharts = [];
@@ -141,12 +142,17 @@ test.describe('grafici sugli straordinari', () => {
       url: () => `/charts/overtimeOnPositiveResidual?year=${year}&month=${month}`
         + `&officeId=${employeeData().officeId}`,
       title: 'Ore di straordinario in relazione alle ore in più su base mensile',
+      // le ore assegnate dal test nel mese
+      overtime: (hours: number) => expect(hours).toBe(OVERTIME_HOURS),
     },
     {
       name: 'annuale',
       url: () => `/charts/overtimeOnPositiveResidualInYear?year=${year}`
         + `&officeId=${employeeData().officeId}`,
       title: `Ore di straordinario in relazione alle ore in più per il ${year}`,
+      // la somma dell'anno: comprende le ore di altri mesi rimaste da un'esecuzione
+      // interrotta prima di afterEach sullo stesso stack
+      overtime: (hours: number) => expect(hours).toBeGreaterThanOrEqual(OVERTIME_HOURS),
     },
   ];
 
@@ -163,7 +169,7 @@ test.describe('grafici sugli straordinari', () => {
         expect(rows[0]).toEqual(['Dipendente', 'Ore di straordinario', 'Ore in più']);
         const row = rows.find((r: unknown[]) => r[0] === PERSON_LABEL);
         expect(row, `riga di ${PERSON_LABEL} tra ${JSON.stringify(rows)}`).toBeTruthy();
-        expect(row[1]).toBe(OVERTIME_HOURS);
+        chartPage.overtime(row[1]);
         expect(typeof row[2]).toBe('number');
         expect(options.title).toBe(chartPage.title);
 

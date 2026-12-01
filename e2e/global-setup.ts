@@ -3,7 +3,7 @@ import { request, type APIRequestContext } from '@playwright/test';
 import {
   ADMIN_STATE, ADMIN_USERNAME, AUTH_DIR, BASE_URL, CHART_EMPLOYEE, EMPLOYEE, EMPLOYEE_DATA, EMPLOYEE_STATE,
   PERSONNEL_ADMIN, PERSONNEL_ADMIN_ROLE, PERSONNEL_ADMIN_ROLE_SECTION, PERSONNEL_ADMIN_STATE,
-  adminPassword,
+  adminPassword, epasCurrentMonth,
 } from './support/env';
 
 /**
@@ -47,7 +47,7 @@ async function prepare(rest: APIRequestContext, web: APIRequestContext, password
   // dell'anno precedente): senza inizializzazione il contratto non ha riepiloghi.
   const chartEmployee = await findEmployee(rest, CHART_EMPLOYEE.number)
     ?? await createEmployee(rest, CHART_EMPLOYEE, office.id);
-  await ensureContract(rest, chartEmployee.id, `${new Date().getFullYear()}-01-01`);
+  await ensureContract(rest, chartEmployee.id, `${epasCurrentMonth().year}-01-01`);
 
   fs.writeFileSync(EMPLOYEE_DATA, JSON.stringify({
     personId: employee.id, officeId: office.id, chartPersonId: chartEmployee.id,
