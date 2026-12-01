@@ -23,16 +23,22 @@ import db.h2support.H2Examples;
 import java.util.HashMap;
 import java.util.Map;
 import javax.inject.Inject;
+import manager.PersonDayManager;
 import manager.configurations.ConfigurationManager;
 import manager.configurations.EpasParam;
 import manager.services.absences.AbsenceService;
 import models.Configuration;
 import models.Office;
 import models.Person;
+import models.PersonDay;
 import models.Role;
+import models.Stamping;
+import models.Stamping.WayType;
 import models.User;
 import models.enumerate.AccountRole;
 import org.joda.time.LocalDate;
+import org.joda.time.LocalDateTime;
+import org.joda.time.LocalTime;
 import org.junit.Test;
 import play.db.jpa.JPA;
 import play.mvc.Http.Response;
@@ -54,6 +60,7 @@ public class OfficeConfigurationsTest extends FunctionalTest {
   private static final LocalDate OFFICE_BEGIN = new LocalDate(2020, 1, 1);
   private static final String DEFAULT_LUNCH_INTERVAL = "12:00-15:00";
   private static final String NEW_LUNCH_INTERVAL = "12:30-15:00";
+  private static final int STALE_TIME_AT_WORK = 999;
 
   @Inject
   private static H2Examples h2Examples;
@@ -61,6 +68,8 @@ public class OfficeConfigurationsTest extends FunctionalTest {
   private static ConfigurationManager configurationManager;
   @Inject
   private static AbsenceService absenceService;
+  @Inject
+  private static PersonDayManager personDayManager;
 
   /**
    * Per il periodo in corso, iniziato con la sede, si propone come inizio il primo giorno
@@ -182,13 +191,21 @@ public class OfficeConfigurationsTest extends FunctionalTest {
    */
   @Test
   public void updateFromTodayRecomputesToday() {
-    Office office = officeWithEmployee();
+    absenceService.enumInitializator();
+    Person person = h2Examples.activeNormalEmployee(OFFICE_BEGIN);
+    Office office = person.getOffice();
     String username = personnelAdmin(office);
     Configuration lunchInterval = lunchInterval(office);
+    LocalDate today = LocalDate.now();
+    // giornata di oggi con timbrature e un tempo a lavoro che solo il ricalcolo può correggere
+    PersonDay personDay = personDayManager.getOrCreateAndPersistPersonDay(person, today);
+    stamping(personDay, new LocalTime(0, 1), WayType.in);
+    stamping(personDay, new LocalTime(0, 2), WayType.out);
+    personDay.setTimeAtWork(STALE_TIME_AT_WORK);
+    personDay.save();
     commit();
 
     login(username);
-    LocalDate today = LocalDate.now();
     Response response = POST(updateUrl(), updateParams(lunchInterval, today, false));
     assertStatus(400, response);
     String content = getContent(response);
@@ -197,6 +214,25 @@ public class OfficeConfigurationsTest extends FunctionalTest {
     assertTrue(content.contains("al <strong>" + format(today) + "</strong>"));
     assertTrue(content.contains("per un totale di <strong>1</strong> giorni"));
     assertTrue(content.contains("Persone coinvolte: <strong>1</strong>"));
+
+    response = POST(updateUrl(), updateParams(lunchInterval, today, true));
+    assertStatus(302, response);
+
+    JPA.em().clear();
+    PersonDay recomputed = PersonDay.findById(personDay.id);
+    assertTrue("la giornata di oggi non è stata ricalcolata",
+        recomputed.getTimeAtWork() != STALE_TIME_AT_WORK);
+    assertEquals(NEW_LUNCH_INTERVAL, EpasParam.EpasParamValueType.formatValue(
+        configurationManager.configValue(Office.findById(office.id), EpasParam.LUNCH_INTERVAL,
+            today)));
+  }
+
+  private void stamping(PersonDay personDay, LocalTime time, WayType way) {
+    Stamping stamping = new Stamping(personDay,
+        new LocalDateTime(personDay.getDate().toDateTime(time)));
+    stamping.setWay(way);
+    stamping.save();
+    personDay.getStampings().add(stamping);
   }
 
   /**
