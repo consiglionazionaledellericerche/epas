@@ -448,9 +448,6 @@ public class Administration extends Controller {
       }
 
       log.info("... rimosse {} timbrature disaccoppiate.", count);
-      if (count > 0) {
-        consistencyManager.updatePersonSituation(person.id, begin);
-      }
     }
 
     flash.success("Esecuzione terminata");

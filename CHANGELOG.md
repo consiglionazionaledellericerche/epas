@@ -8,9 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
   - Cancellazione delle timbrature: la timbratura cancellata viene tolta anche dalla lista
     delle timbrature del giorno già caricata, che viene poi salvata. Prima il ricalcolo
-    successivo poteva fallire con "detached entity passed to persist". La rimozione delle
-    timbrature disaccoppiate dagli strumenti di amministrazione ora ricalcola anche la
-    situazione delle persone coinvolte (#669).
+    successivo poteva fallire con "detached entity passed to persist" (#669).
 ### Removed
   - `RemoveInvalidStampingsJob`, mai usato: non calcolava la validità delle timbrature e
     avrebbe cancellato tutte quelle del periodo (#669).
