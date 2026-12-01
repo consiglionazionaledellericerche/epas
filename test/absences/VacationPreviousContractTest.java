@@ -201,7 +201,7 @@ public class VacationPreviousContractTest extends UnitTest {
   @Test
   public void previousContractLinkEmptiesVacationCache() {
     Contract current = buildUnlinkedCurrentContract();
-    final String key = current.id + "-" + CURRENT_BEGIN.getYear() + "-VACATION";
+    final String key = AbsenceService.vacationCacheKey(current, CURRENT_BEGIN.getYear());
     try {
       Cache.set(key, "cached");
       assertTrue(contractManager.applyPreviousContractLink(current, true));
