@@ -103,6 +103,10 @@ jobs:
         if: failure()
         run: e2e/stack.sh logs 2>&1 | tail -n 500
       -
+        name: Log del server di Attestati finto
+        if: failure()
+        run: e2e/stack.sh attestati-logs 2>&1 | tail -n 200
+      -
         name: Archivia il report di Playwright
         if: always()
         uses: actions/upload-artifact@v4
