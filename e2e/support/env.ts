@@ -14,12 +14,13 @@ export const PERSONNEL_ADMIN_STATE = path.join(AUTH_DIR, 'personnel-admin.json')
 export const EMPLOYEE_DATA = path.join(AUTH_DIR, 'employee-data.json');
 
 /**
- * Fuso orario di ePAS nello stack dei test (TZ in stack.sh, come nel docker-compose.yml).
+ * Fuso orario di ePAS: Europe/Rome nello stack dei test (TZ in stack.sh, come nel
+ * docker-compose.yml), da indicare con E2E_TIME_ZONE per un ePAS in un altro fuso.
  * Le date che dipendono da "oggi" vanno calcolate in questo fuso e non in quello del
  * runner: a cavallo della mezzanotte il giorno, e il primo del mese anche il mese, sarebbero
  * diversi da quelli del server.
  */
-export const EPAS_TIME_ZONE = 'Europe/Rome';
+export const EPAS_TIME_ZONE = process.env.E2E_TIME_ZONE || 'Europe/Rome';
 
 /** Anno e mese correnti per ePAS (nel fuso EPAS_TIME_ZONE). */
 export function epasCurrentMonth(): { year: number; month: number } {

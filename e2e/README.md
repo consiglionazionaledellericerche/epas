@@ -28,6 +28,9 @@ Variabili opzionali:
   stack imposta `SESSION_SECURE=true` e i browser accettano i cookie con l'attributo Secure
   in http solo su `localhost`: con un altro host (es. un docker remoto) serve https,
   oppure ePAS avviato con `SESSION_SECURE=false`, altrimenti il login del setup fallisce;
+- `E2E_TIME_ZONE`: fuso orario di ePAS, default `Europe/Rome` come in `stack.sh`. I test
+  calcolano in questo fuso le date che dipendono da oggi (es. il mese corrente): con un
+  ePAS in un altro fuso va indicato il suo;
 - `E2E_ADMIN_USERNAME`, `E2E_ADMIN_PASSWORD`: utente con ruolo DEVELOPER usato per
   preparare i dati. Il default è l'utente `admin` creato dal job di bootstrap su un
   database vuoto.
