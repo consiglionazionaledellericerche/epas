@@ -1078,9 +1078,9 @@ public class AbsenceService {
   }
 
   /**
-   * Elimina i riepiloghi ferie in cache del contratto della persona che contiene la data from,
-   * a partire dall'anno precedente quello di from: un'assenza nell'anno di from può consumare
-   * le ferie dell'anno precedente, mentre i riepiloghi degli anni ancora prima non cambiano.
+   * Elimina i riepiloghi ferie in cache del contratto della persona che contiene la data from.
+   * Vengono svuotati tutti gli anni del contratto: le modifiche al contratto (date, piani ferie,
+   * contratto precedente) cambiano anche gli anni precedenti la data da cui parte il ricalcolo.
    *
    * @param person persona
    * @param from from
@@ -1088,30 +1088,23 @@ public class AbsenceService {
   public void emptyVacationCache(Person person, LocalDate from) {
     for (Contract contract : person.getContracts()) {
       if (DateUtility.isDateIntoInterval(from, contract.periodInterval())) {
-        emptyVacationCache(contract, from.getYear() - 1);
+        emptyVacationCache(contract);
       }
     }
   }
 
   /**
-   * Elimina tutti i riepiloghi ferie in cache per quel contratto.
+   * Elimina tutti i riepiloghi ferie in cache per quel contratto, dall'anno precedente l'inizio
+   * del contratto (la vista del primo anno ha in cache anche il riepilogo dell'anno precedente;
+   * la data di inizializzazione non è mai prima dell'inizio) fino a quello successivo l'attuale.
+   * Le chiavi vengono cancellate e non impostate a null: in EhCache un valore null occupa
+   * comunque un elemento della cache e fa uscire i riepiloghi validi.
    *
    * @param contract cotratto
    */
   public void emptyVacationCache(Contract contract) {
-    // dall'anno precedente l'inizio del contratto: la vista del primo anno ha in cache anche il
-    // riepilogo dell'anno precedente (e la data di inizializzazione non è mai prima dell'inizio)
-    emptyVacationCache(contract, contract.getBeginDate().getYear() - 1);
-  }
-
-  /**
-   * Elimina i riepiloghi ferie in cache del contratto dall'anno fromYear fino a quello successivo
-   * l'attuale. Le chiavi vengono cancellate e non impostate a null: in EhCache un valore null
-   * occupa comunque un elemento della cache e fa uscire i riepiloghi validi.
-   */
-  private void emptyVacationCache(Contract contract, int fromYear) {
     final int lastYear = LocalDate.now().getYear() + 1;
-    for (int year = fromYear; year <= lastYear; year++) {
+    for (int year = contract.getBeginDate().getYear() - 1; year <= lastYear; year++) {
       Cache.delete(vacationCacheKey(contract, year, TypeSummary.VACATION));
       Cache.delete(vacationCacheKey(contract, year, TypeSummary.PERMISSION));
     }

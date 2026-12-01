@@ -91,7 +91,7 @@ public class VacationCacheTest extends UnitTest {
   }
 
   @Test
-  public void emptyFromPreviousYearOfModifiedDate() throws Exception {
+  public void emptyWholeContractOfModifiedDate() throws Exception {
     final int nextYear = LocalDate.now().getYear() + 1;
     Person person = h2Examples.normalEmployee(new LocalDate(2009, 2, 1), Optional.absent());
     Contract contract = person.getContracts().get(0);
@@ -103,13 +103,9 @@ public class VacationCacheTest extends UnitTest {
     for (int year = 2008; year <= nextYear; year++) {
       for (String type : TYPES) {
         final String key = key(contract, year, type);
-        if (year < 2019) {
-          assertEquals("anno " + year + " non va svuotato", "cached", Cache.get(key));
-        } else {
-          assertNull("anno " + year + " va svuotato", Cache.get(key));
-          assertFalse("la chiave " + key + " va cancellata, non impostata a null",
-              keys.contains(key));
-        }
+        assertNull("anno " + year + " va svuotato", Cache.get(key));
+        assertFalse("la chiave " + key + " va cancellata, non impostata a null",
+            keys.contains(key));
       }
     }
   }
@@ -165,5 +161,20 @@ public class VacationCacheTest extends UnitTest {
     assertTrue(contractManager.updateContractVacationPeriod(vp));
 
     assertNull(Cache.get(key(contract, 2021, "VACATION")));
+  }
+
+  /**
+   * Il collegamento al contratto precedente svuota la cache anche quando il contratto precedente
+   * non c'è (fixPreviousContract toglie un collegamento sbagliato e poi non trova il precedente).
+   */
+  @Test
+  public void previousContractLinkWithoutPreviousEmptiesCache() {
+    Person person = h2Examples.normalEmployee(new LocalDate(2019, 1, 1), Optional.absent());
+    Contract contract = person.getContracts().get(0);
+    put(key(contract, 2020, "VACATION"));
+
+    assertFalse(contractManager.applyPreviousContractLink(contract, true));
+
+    assertNull(Cache.get(key(contract, 2020, "VACATION")));
   }
 }
