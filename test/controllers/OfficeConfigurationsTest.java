@@ -37,7 +37,6 @@ import models.Stamping.WayType;
 import models.User;
 import models.enumerate.AccountRole;
 import org.joda.time.LocalDate;
-import org.joda.time.LocalDateTime;
 import org.joda.time.LocalTime;
 import org.junit.Test;
 import play.db.jpa.JPA;
@@ -228,11 +227,11 @@ public class OfficeConfigurationsTest extends FunctionalTest {
   }
 
   private void stamping(PersonDay personDay, LocalTime time, WayType way) {
-    Stamping stamping = new Stamping(personDay,
-        new LocalDateTime(personDay.getDate().toDateTime(time)));
+    // senza passare dal fuso orario: alcune ore non esistono nei giorni del cambio dell'ora
+    // il costruttore aggiunge già la timbratura alle timbrature della giornata
+    Stamping stamping = new Stamping(personDay, personDay.getDate().toLocalDateTime(time));
     stamping.setWay(way);
     stamping.save();
-    personDay.getStampings().add(stamping);
   }
 
   /**
