@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Fixed
+  - Invio attestati: il riepilogo delle persone senza blocchetti di buoni pasto consegnati
+    falliva ("Errore nel caricamento delle informazioni da Attestati") nelle sedi create dopo
+    gennaio 2023, che avevano "false" come tipo di blocchetto predefinito. Il valore
+    predefinito del parametro è ora `electronic`, un valore non valido è trattato come
+    `electronic` e l'evoluzione 232 corregge quelli salvati (#771).
+
 ## [2.44.0] - 2026-11-30
 ### Added
   - Statistiche delle query per ogni richiesta e job: alla chiusura della sessione Hibernate
