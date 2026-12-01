@@ -11,13 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     successivo poteva fallire con "detached entity passed to persist" (#669).
   - Invio attestati: il riepilogo delle persone senza blocchetti di buoni pasto consegnati
     falliva ("Errore nel caricamento delle informazioni da Attestati") nelle sedi create dopo
-    gennaio 2023, che avevano "false" come tipo di blocchetto predefinito. Il valore
-    predefinito del parametro è ora `electronic`, un valore non valido è trattato come
-    `electronic` e l'evoluzione 232 corregge quelli salvati, registrando la modifica nello
-    storico (#771). Nelle sedi che avevano "false" la gestione dei buoni pasto passa
-    all'interfaccia dei buoni elettronici (report Repas, schede dei buoni elettronici), come
-    già avveniva per i buoni inviati ad Attestati; le sedi con buoni cartacei devono
-    impostare il parametro "Tipologia blocchetti buoni pasto" della sede.
+    gennaio 2023, che avevano "false" come tipo di blocchetto predefinito. Un valore non
+    valido è ora trattato come `electronic`, come già avveniva negli altri calcoli dei buoni
+    da inviare ad Attestati, e le nuove sedi hanno `electronic` come valore predefinito
+    (#771). I valori "false" già salvati non sono modificati.
 ### Removed
   - `RemoveInvalidStampingsJob`, mai usato: non calcolava la validità delle timbrature e
     avrebbe cancellato tutte quelle del periodo (#669).
