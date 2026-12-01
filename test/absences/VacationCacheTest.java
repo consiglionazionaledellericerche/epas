@@ -22,11 +22,15 @@ import com.google.inject.Inject;
 import common.injection.StaticInject;
 import db.h2support.H2Examples;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.List;
+import manager.ContractManager;
 import manager.services.absences.AbsenceService;
 import models.Contract;
 import models.Person;
+import models.VacationPeriod;
 import org.joda.time.LocalDate;
+import org.junit.After;
 import org.junit.Test;
 import play.cache.Cache;
 import play.cache.EhCacheImpl;
@@ -42,17 +46,35 @@ public class VacationCacheTest extends UnitTest {
   private static H2Examples h2Examples;
   @Inject
   private static AbsenceService absenceService;
+  @Inject
+  private static ContractManager contractManager;
 
   private static final String[] TYPES = {"VACATION", "PERMISSION"};
+
+  /**
+   * Le chiavi scritte dal test, cancellate alla fine: contengono stringhe e non riepiloghi.
+   */
+  private final List<String> written = new ArrayList<>();
 
   private static String key(Contract contract, int year, String type) {
     return contract.id + "-" + year + "-" + type;
   }
 
-  private static void fill(Contract contract, int fromYear, int toYear) {
+  private void put(String key) {
+    written.add(key);
+    Cache.set(key, "cached");
+  }
+
+  @After
+  public void cleanCache() {
+    written.forEach(Cache::delete);
+    written.clear();
+  }
+
+  private void fill(Contract contract, int fromYear, int toYear) {
     for (int year = fromYear; year <= toYear; year++) {
       for (String type : TYPES) {
-        Cache.set(key(contract, year, type), "cached");
+        put(key(contract, year, type));
       }
     }
   }
@@ -114,11 +136,34 @@ public class VacationCacheTest extends UnitTest {
   public void otherContractsUntouched() {
     Person person = h2Examples.normalEmployee(new LocalDate(2009, 2, 1), Optional.absent());
     Contract contract = person.getContracts().get(0);
-    Cache.set(key(contract, 2020, "VACATION"), "cached");
+    put(key(contract, 2020, "VACATION"));
 
     // data fuori da ogni contratto della persona
     absenceService.emptyVacationCache(person, new LocalDate(2000, 1, 1));
 
     assertEquals("cached", Cache.get(key(contract, 2020, "VACATION")));
+  }
+
+  /**
+   * Il piano ferie cambia i riepiloghi di tutti gli anni del periodo, anche quelli precedenti
+   * l'inizializzazione da cui parte il ricalcolo.
+   */
+  @Test
+  public void vacationPeriodChangeEmptiesYearsBeforeInitialization() {
+    Person person = h2Examples.normalEmployee(new LocalDate(2019, 1, 1), Optional.absent());
+    Contract contract = person.getContracts().get(0);
+    contract.setSourceDateResidual(new LocalDate(2024, 1, 1));
+    contract.setSourceRemainingMinutesLastYear(0);
+    contract.setSourceRemainingMinutesCurrentYear(0);
+    contract.save();
+    put(key(contract, 2021, "VACATION"));
+
+    VacationPeriod vp = new VacationPeriod();
+    vp.setContract(contract);
+    vp.setBeginDate(new LocalDate(2021, 1, 1));
+    vp.setVacationCode(contract.getVacationPeriods().get(0).getVacationCode());
+    assertTrue(contractManager.updateContractVacationPeriod(vp));
+
+    assertNull(Cache.get(key(contract, 2021, "VACATION")));
   }
 }
