@@ -323,6 +323,62 @@ $(function($) {
       $this.initepas();
     });
   });
+  /*
+   * Contenuto di una scheda caricato alla sua prima apertura:
+   *   <div data-load-on-show="url">...spinner...</div> dentro il tab-pane.
+   * La risposta deve contenere un elemento [data-load-on-show-content]: se manca (es. la
+   * pagina di login dopo la scadenza della sessione) la pagina viene ricaricata.
+   * Le form con l'attributo data-reload-in-place al suo interno ricaricano solo quel contenuto.
+   */
+  function loadInPlace($container, url) {
+    var previous = $container.data('loadRequest');
+    if (previous) {
+      // vale solo l'ultima richiesta: quella precedente non sostituisce più il contenuto
+      previous.abort();
+    }
+    var request = $.ajax({ url: url, dataType: 'html' });
+    $container.data('loadRequest', request);
+    request.done(function(html) {
+      var $content = $('<div>').append($.parseHTML(html));
+      if ($content.find('[data-load-on-show-content]').length === 0) {
+        window.location.reload();
+        return;
+      }
+      $container.find('table.dataTable').each(function() {
+        $(this).DataTable().destroy();
+      });
+      $container.empty().append($content.children());
+      $container.initepas();
+    }).fail(function(xhr, status) {
+      if (status === 'abort') {
+        return;
+      }
+      // alla prossima apertura della scheda il caricamento viene ripetuto
+      $container.data('loadStarted', false);
+      $container.empty().append($('<div class="alert alert-danger">')
+          .text('Errore nel caricamento (' + (xhr.status || status) + '): '
+              + 'riaprire la scheda o ricaricare la pagina.'));
+    }).always(function() {
+      if ($container.data('loadRequest') === request) {
+        $container.removeData('loadRequest');
+      }
+    });
+  }
+  $(document.body).on('shown.bs.tab', 'a[data-toggle="tab"]', function(e) {
+    $($(e.target).attr('href')).find('[data-load-on-show]').each(function() {
+      var $this = $(this);
+      if (!$this.data('loadStarted')) {
+        $this.data('loadStarted', true);
+        loadInPlace($this, $this.data('loadOnShow'));
+      }
+    });
+  });
+  $(document.body).on('submit', '[data-load-on-show] form[data-reload-in-place]', function(e) {
+    var $form = $(this);
+    loadInPlace($form.closest('[data-load-on-show]'),
+        $form.attr('action') + '?' + $form.serialize());
+    e.preventDefault();
+  });
   $.fn.initepas = function() {
 	  
    this.find('textarea[wysiwyg!="false"]').trumbowyg({

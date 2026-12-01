@@ -36,7 +36,9 @@
   		#{include './tableElements/_allFlowsTable.html' /}
   	#{/tabContentItem}
   	#{tabContentItem id:'nonAttivo'}
-  		#{include './tableElements/_approvedTable.html' /}
+  		<div data-load-on-show="@{AbsenceRequests.listApproved(type)}">
+  		  <i class="fa fa-spin fa-spinner fa-2x"></i> Caricamento dei flussi terminati in corso...
+  		</div>
   	#{/tabContentItem}
  
   	#{/tabContent}
