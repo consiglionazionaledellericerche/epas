@@ -38,6 +38,8 @@ services:
       #- PROTOCOL=https                         # default: http  -- (http,https) -- impostare https se il proxy serve ePAS in https
       #- SESSION_SECURE=false                   # default: true con PROTOCOL=https, altrimenti false -- (true,false) -- con true i cookie
                                                 # di sessione sono inviati solo in https: impostare false solo se ePAS è raggiunto anche in http
+      #- SESSION_SAMESITE=                      # default: Lax -- (Lax,Strict,None) -- attributo SameSite dei cookie di sessione: con Lax il browser
+                                                # non li invia nelle richieste che partono da altri siti, tranne quando l'utente arriva da un link
       #- HTTP_PATH=${HTTP_PATH}                 # default: / -- da utilizzare per non servire l'applicazione come root path ( / )
                                                 # se è specificata la variabile HTTP_PATH questa deve cominciare con uno slash ( / ), es.: HTTP_PATH=/epas
       #- EPAS_SHIB_LOGIN=                       # default: false  -- (true,false)
@@ -64,6 +66,9 @@ services:
                                                 # subnet (10.0.0.0/24) e nomi host non sono riconosciuti.
       #- LOGIN_MAX_FAILURES=                    # default: 10 -- tentativi di login ammessi per username e indirizzo
       #- LOGIN_LOCK_MINUTES=                    # default: 15 -- durata in minuti della finestra dei tentativi
+      #- SECURITY_CHECKS_CACHE_SECONDS=         # default: 60 -- secondi per cui gli esiti dei controlli dei permessi senza
+                                                # target (voci dei menu) sono condivisi tra le richieste dello stesso utente;
+                                                # 0 disattiva la cache
       - FLOWS_ACTIVE=true
       #- KEEP_MD5_PASSWORD=                     # default: false -- (true,false) -- Mantiene anche l'hash MD5 delle password,
                                                 # solo per le istanze che lo forniscono ad altri sistemi (es. LDAP)

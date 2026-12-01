@@ -4,12 +4,159 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.44.0] - 2026-11-30
+### Added
+  - Statistiche delle query per ogni richiesta e job: alla chiusura della sessione Hibernate
+    vengono registrati nel log l'azione, il numero di statement JDBC, il tempo speso a eseguirli
+    e la durata. Le sessioni con almeno `jpa.queryStats.threshold` statement (default 100)
+    sono registrate a INFO, le altre a DEBUG (#707).
+  - Documentazione del reverse proxy: sezione sul server HTTP di ePAS (Netty 3), con le
+    vulnerabilità mitigate dal proxy (CVE-2019-20444, CVE-2019-16869) e i limiti di Netty
+    sulle richieste (request line fino a 4096 byte, circa 8192 byte di header in tutto):
+    oltre i limiti ePAS chiude la connessione e il client riceve un 502 dal proxy.
+    Nell'esempio di Apache LimitRequestLine passa da 8190 a 4095 (Apache accetta un byte in
+    più quando la riga termina con CRLF), così una request line
+    troppo lunga riceve un 414 da Apache; per gli header e con nginx e Traefik il limite è
+    documentato (#751).
+  - La documentazione è generata e pubblicata su GitHub Pages da un workflow GitHub Actions
+    al posto di CircleCI, che non la aggiornava più da settembre (#750).
+### Changed
+  - Caricamento a blocchi (`@BatchSize`) delle associazioni che generavano una query per
+    elemento: anomalie delle assenze, gruppi e comportamenti dei tipi assenza, contratti e
+    periodi ferie delle persone, utenti, tipi di giustificazione, tab delle categorie, giorni
+    dei tipi orario. Le query diminuiscono da 112 a 67 nel cartellino del dipendente, da 111
+    a 64 in quello visto dall'amministratore, da 172 a 70 nella presenza giornaliera e da 349
+    a 75 nella lista delle persone. Non si usa `hibernate.default_batch_fetch_size` globale:
+    caricava anche configurazioni, ruoli e riepiloghi di altre sedi e rallentava fino a 2
+    volte le pagine dell'amministratore (#707).
+  - I cookie di Play (sessione, flash, errori) hanno l'attributo SameSite=Lax: il browser non
+    li invia nelle richieste che partono da un altro sito, tranne quando l'utente arriva su
+    ePAS da un link o da un redirect (come al ritorno dal login OIDC o Shibboleth). Il valore
+    si configura con application.session.sameSite (SESSION_SAMESITE nel docker: Lax, Strict o
+    None, con le maiuscole; Lax se non è impostata). L'attributo è gestito dalla nuova immagine
+    docker di base (ghcr.io/criluc/play1:1.5.3-temurin-11-patched-2): chi sviluppa con un play
+    locale deve sostituire il play-1.5.3.jar con quello dell'immagine, altrimenti il parametro
+    è ignorato (#700).
+  - Il cookie del "Remember me" del login (rememberme) ha gli stessi attributi HttpOnly e Secure
+    del cookie di sessione: il modulo secure di Play lo emetteva senza, quindi era leggibile da
+    JavaScript, viaggiava anche in http e con SESSION_SAMESITE=None il browser lo rifiutava
+    (#700).
+  - Aggiornato Drools, il motore delle regole dei permessi, dalla 5.6.0 alla 9.44.0. Insieme a
+    Drools 5.6 escono dal classpath antlr 3.3, janino, mvel2 2.1.8 e jaxb-impl 2.2.5; entrano
+    istack-commons-runtime e txw2, richieste da jaxb-runtime di Play. In permissions.drl due
+    regole sulla cancellazione delle richieste di assenza e di informazioni usano
+    isManagerApproved() e simili al posto del confronto della data con null, non più accettato
+    (#698).
+  - Nei controlli dei permessi un diniego (revoke) prevale sempre sulle concessioni, qualunque
+    sia l'ordine in cui il motore esegue le regole: con Drools 9 l'ordine è cambiato e alcune
+    concessioni annullavano i dinieghi. Di conseguenza ricercatori e tecnologi (qualifica fino
+    al III livello) non vedono più la pagina delle richieste di straordinario: la regola che lo
+    prevedeva non aveva mai avuto effetto. Allo stesso modo le azioni negate all'account ADMIN
+    non possono più essere concesse da un ruolo di sede (#698).
+  - Le segnalazioni di violazione della Content Security Policy (/csp/report) non aprono più
+    una transazione e non prendono una connessione dal pool del database. Il loro numero è
+    nella metrica csp_reports_total, distinta per esito (logged, duplicate, rate_limited,
+    invalid) (#733).
+  - Una violazione è scritta nel log una sola volta all'ora anche se arriva da pagine che
+    differiscono solo per gli id nel percorso o, per gli script inline, per il numero di riga.
+    La policy chiede ai browser l'inizio dello script che viola la policy (report-sample),
+    riportato nel log senza cifre per trovare più facilmente il punto da correggere (#733).
+### Fixed
+  - Gli esiti dei controlli dei permessi condivisi tra le richieste vengono invalidati dopo il
+    salvataggio dei dati letti dalle regole (persona, qualifica, sede, utente, configurazioni
+    della sede e della persona, impostazioni generali, categorie di turno, turnisti, tipi di
+    reperibilità e reperibilità) e al ricaricamento delle regole: prima, ad esempio, chi
+    veniva tolto da un turno poteva gestirlo ancora per 60 secondi. Con più istanze
+    dell'applicazione le altre vedono la modifica entro la durata della cache. Gli esiti
+    calcolati con dati modificati e non ancora salvati restano della sola richiesta, e dopo un
+    salvataggio la richiesta stessa ricalcola i controlli già fatti. Un valore non
+    numerico di security.checks.cacheSeconds non blocca più tutte le richieste: viene
+    ignorato e vale 60 secondi (#737).
+  - I dipendenti abilitati a inserirsi i congedi parentali possono inserire anche i codici
+    provvisori all'80% (24PROV, 242PROV, 243PROV, 244PROV, 245PROV), quelli del quinto figlio
+    (235, 255, 255A, malattia quinto figlio) e del genitore unico (25S, 252S): la form li
+    proponeva ma selezionarli dava errore. Con il congedo di paternità abilitato possono
+    inserire anche 212P e 213P (#740).
+  - La form di inserimento assenze propone solo le tipologie che l'utente può inserire per la
+    persona, invece di tutte quelle della tab (es. congedi prenatali o matrimoniali per i
+    dipendenti), e aprendo una tab seleziona la prima tipologia permessa (#740).
+
+## [2.43.1] - 2026-11-27
+### Changed
+  - Modificando un parametro periodico della sede o di una persona, il form propone come inizio
+    della validità il primo giorno del mese corrente invece dell'inizio del periodo in corso,
+    che spesso coincide con l'attivazione della sede e faceva ricalcolare anni di dati. Una data
+    passata resta possibile se scelta esplicitamente (#731).
+  - L'inizio della validità di un parametro periodico della sede non può essere precedente al
+    primo gennaio dell'anno precedente, salvo per gli amministratori di sistema (#731).
+  - La conferma della modifica di un parametro della sede mostra le persone coinvolte e le
+    giornate da ricalcolare; se il ricalcolo riguarda più di un anno è evidenziato con un avviso
+    e si può applicare il nuovo valore dal mese corrente senza reinserirlo (#731).
+  - I controlli dei permessi costano meno e tengono meno a lungo il lock di Drools, condiviso da
+    tutte le richieste, che sotto carico rallentava tutte le pagine fino a esaurire il pool di
+    connessioni al database (#735):
+    - le entità confrontano id e classe in equals/hashCode invece di cercare il campo chiave
+      per reflection a ogni chiamata, come faceva JPABase: le regole dei permessi eseguono
+      di continuo questi confronti (circa 3 volte meno tempo per controllo in un benchmark);
+    - gli esiti dei controlli senza target (le voci dei menu, circa il 90% dei controlli di una
+      pagina) sono condivisi tra le richieste dello stesso utente per 60 secondi, configurabili
+      con security.checks.cacheSeconds (variabile SECURITY_CHECKS_CACHE_SECONDS nel Docker,
+      0 per disattivare). Un cambio di ruoli vale subito; le modifiche alle configurazioni
+      della sede o della persona e alle impostazioni generali che abilitano voci di menu
+      valgono entro questo tempo.
+
+## [2.43.0] - 2026-11-19
+### Changed
+  - Gli allegati delle assenze si scaricano con un nome composto da anno, mese, giorno, codice
+    di assenza, cognome e nome del dipendente (es. 2026-11-18-111-Rossi-Mario.pdf), sia
+    singolarmente sia nello zip mensile per codice, che prima conteneva file senza nome
+    leggibile e senza estensione (#703).
+  - L'endpoint REST /rest/absences/attachment restituisce l'allegato con lo stesso nome
+    (prima era assenza-Nome-Cognome-data.ext): le integrazioni che usano il nome del file
+    indicato nel Content-Disposition devono adeguarsi (#703).
+  - Il menu dei flussi di lavoro, presente in tutte le pagine, calcola i conteggi delle
+    richieste da approvare una sola volta per richiesta HTTP, leggendo una sola volta i ruoli
+    dell'utente e i gruppi della sede: per un responsabile di sede sono circa 27 query in meno
+    per pagina. Il badge delle richieste di congedo parentale da approvare, prima mai
+    valorizzato, mostra il numero di richieste ed è incluso nel totale del menu (#708).
+  - Salvando un'assenza (per esempio ferie programmate) a due o più mesi da oggi non vengono più
+    ricalcolati tutti i riepiloghi mensili del contratto dall'inizio: i riepiloghi arrivano al
+    mese corrente e per i mesi successivi non c'è nulla da costruire (#710).
+
+### Fixed
+  - Chiudendo o accorciando un contratto i giorni del cartellino successivi alla fine del
+    contratto vengono azzerati e non maturano più residuo. L'evoluzione 231 azzera i giorni
+    già presenti fuori da ogni contratto (#693).
+  - Le assenze orarie non impediscono più la reperibilità: nel calendario di reperibilità,
+    nell'avviso mostrato inserendo un'assenza in un giorno di reperibilità e nel riepilogo
+    delle incongruenze sono considerate solo le assenze giornaliere con codice non compatibile
+    con la reperibilità (#702).
+  - Ricalcolando i riepiloghi mensili da un mese di cui manca il riepilogo precedente, dopo la
+    ricostruzione completa il mese richiesto e i successivi venivano ricalcolati di nuovo senza
+    riepilogo precedente, azzerando i residui portati avanti (#710).
+
+### Fixed
+  - Inserimento delle ferie con errore TwoPeriods per i contratti collegati al precedente
+    quando i piani ferie del contratto precedente vanno oltre la sua data di fine: nel calcolo
+    sono considerati solo fino alla fine del contratto precedente (#719).
+  - Collegando un contratto al precedente, i piani ferie del precedente oltre la sua data di
+    fine non sono più considerati: prima un 28+4 rimasto oltre la fine faceva partire il nuovo
+    contratto col 28+4 dal primo giorno, invece che dopo tre anni dall'inizio del 26+4 (#719).
+  - All'avvio un job limita alla data di fine i piani ferie dei contratti terminati che vanno
+    oltre e segnala nel log (WARN) i contratti collegati al precedente senza il piano 28+4 che
+    dovrebbero avere per la continuità. Per le persone interessate il riepilogo di ferie e
+    permessi può cambiare, perché prima i periodi sovrapposti entravano nel calcolo (#719).
+
 ## [2.42.0] - 2026-11-18
 ### Added
   - Content Security Policy in modalità di sola segnalazione: le pagine sono inviate con
     l'header Content-Security-Policy-Report-Only e le violazioni segnalate dai browser sono
     scritte nel log (WARN), senza bloccare nulla. Il comportamento si configura con csp.mode
     (CSP_MODE nel docker: off, report, enforce) e la policy con csp.policy (#687).
+  - Workflow GitHub Actions che analizza con Trivy l'immagine docker (pacchetti del sistema
+    operativo e jar) a ogni pull request, su main e ogni settimana. Fallisce con vulnerabilità
+    CRITICAL o HIGH non elencate in .trivyignore.yaml, dove ogni eccezione è motivata e ha una
+    scadenza (#705).
 
 ### Changed
   - Le azioni del vecchio calendario di reperibilità e turni (/reperibility/{type}/... e
@@ -25,6 +172,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - ivy 2.4.0 di play è sostituita dalla 2.5.2, usata da play all'avvio per caricare i
     moduli. ant non è più inclusa nell'immagine docker, così come la cartella lib-test di play,
     che serve solo alla sua compilazione (#684).
+  - La presenza giornaliera legge in blocco giorni, timbrature, assenze e contratti di tutte
+    le persone della sede, invece di qualche query per ogni persona, e per il giorno corrente
+    non rilegge più il mese di ogni persona in servizio per calcolare un progressivo che la
+    pagina non mostra. Vale anche per la presenza giornaliera del responsabile di gruppo e per
+    il sorteggio del controllo green pass (#709).
 
 ## [2.41.0] - 2026-11-16
 ### Added

@@ -27,12 +27,13 @@ import java.util.Map;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import models.User;
-import org.drools.KnowledgeBase;
-import org.drools.command.Command;
-import org.drools.command.CommandFactory;
-import org.drools.event.rule.AfterActivationFiredEvent;
-import org.drools.event.rule.DefaultAgendaEventListener;
-import org.drools.runtime.StatelessKnowledgeSession;
+import org.kie.api.KieBase;
+import org.kie.api.command.Command;
+import org.kie.api.event.rule.AfterMatchFiredEvent;
+import org.kie.api.event.rule.DefaultAgendaEventListener;
+import org.kie.api.runtime.StatelessKieSession;
+import org.kie.internal.command.CommandFactory;
+import play.Play;
 import play.mvc.results.Forbidden;
 
 /**
@@ -52,19 +53,25 @@ public class SecurityRules {
    */
   private final Provider<Optional<User>> currentUser;
   private final Provider<String> currentAction;
-  private final Provider<KnowledgeBase> knowledge;
+  private final Provider<KieBase> knowledge;
   private final Provider<Map<PermissionCheckKey, Boolean>> checks;
+  /**
+   * Esiti dei controlli senza target condivisi tra le richieste dello stesso utente.
+   */
+  private final SharedChecksCache sharedChecks;
 
   @Inject
   SecurityRules(Provider<Optional<User>> user,
       @Named("request.action") Provider<String> action,
-      Provider<KnowledgeBase> knowledgeBase,
+      Provider<KieBase> knowledgeBase,
       @Named(SecurityModule.REQUESTS_CHECKS)
           Provider<Map<PermissionCheckKey, Boolean>> checks) {
     currentUser = user;
     currentAction = action;
     knowledge = knowledgeBase;
     this.checks = checks;
+    this.sharedChecks = new SharedChecksCache(SharedChecksCache.ttlSeconds(
+        Play.configuration.getProperty(SharedChecksCache.TTL_SECONDS)));
   }
 
   /**
@@ -130,8 +137,9 @@ public class SecurityRules {
    * Se il check fornito è già stato verificato, viene restituito il precedente già valorizzato,
    * altrimenti viene creato e valorizzato il nuovo check, salvandolo per le successive iterazioni.
    *
-   * <p>Ovviamente il risultato della verifica è valida soltanto per la richiesta in corso
-   * (ThreadLocal).</p>
+   * <p>Il risultato della verifica è valido per la richiesta in corso (ThreadLocal). Gli esiti
+   * dei controlli senza target sono anche condivisi tra le richieste dello stesso utente per un
+   * tempo limitato, vedi {@link SharedChecksCache}.</p>
    *
    * <p>Questa funzione ha l'effetto collaterale di impostare il check.granted.</p>
    *
@@ -142,7 +150,27 @@ public class SecurityRules {
       return checks.get().get(check.getKey());
     }
 
-    doCheck(check, currentUser.get().orNull());
+    final User user = currentUser.get().orNull();
+    // chi ha modificato dati letti dalle regole non usa e non condivide esiti fino al commit
+    final boolean shareable =
+        check.getTarget() == null && !SharedChecksCache.hasPendingChanges();
+    // letta all'inizio della richiesta, prima che carichi i dati: un esito calcolato con dati
+    // poi modificati resta nella generazione precedente e non viene riusato.
+    final long generation = SharedChecksCache.invocationGeneration();
+    final Boolean shared =
+        shareable ? sharedChecks.get(generation, user, check.getAction()) : null;
+    if (shared != null) {
+      if (shared) {
+        check.grant();
+      }
+    } else {
+      doCheck(check, user);
+      // gli esiti calcolati con dati modificati in memoria e non salvati restano della richiesta
+      if (shareable && sharedChecks.isEnabled() && user != null
+          && !PermissionsDataListener.hasUnsavedChanges()) {
+        sharedChecks.put(generation, user, check.getAction(), check.isGranted());
+      }
+    }
     // salviamo il risultato per le iterazioni successive.
     // Nota bene: il risultato viene salvato per l'utente corrente.
     checks.get().put(check.getKey(), check.isGranted());
@@ -151,7 +179,7 @@ public class SecurityRules {
 
   private void doCheck(final PermissionCheck check, final User user) {
 
-    final StatelessKnowledgeSession session = knowledge.get().newStatelessKnowledgeSession();
+    final StatelessKieSession session = knowledge.get().newStatelessKieSession();
     session.addEventListener(new AgendaLogger());
 
     log.debug("SecurityRules: currentUser = " + user);
@@ -172,9 +200,9 @@ public class SecurityRules {
 
   private static class AgendaLogger extends DefaultAgendaEventListener {
     @Override
-    public void afterActivationFired(AfterActivationFiredEvent event) {
+    public void afterMatchFired(AfterMatchFiredEvent event) {
       log.debug("RULE {} {}",
-          event.getActivation().getRule().getName(), event.getActivation().getFactHandles());
+          event.getMatch().getRule().getName(), event.getMatch().getFactHandles());
     }
   }
 }

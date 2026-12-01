@@ -24,6 +24,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import com.google.common.hash.Hashing;
 import common.security.PasswordHasher;
+import common.security.PermissionsDataListener;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -33,6 +34,7 @@ import javax.persistence.CascadeType;
 import javax.persistence.Column;
 import javax.persistence.ElementCollection;
 import javax.persistence.Entity;
+import javax.persistence.EntityListeners;
 import javax.persistence.EnumType;
 import javax.persistence.Enumerated;
 import javax.persistence.FetchType;
@@ -48,6 +50,7 @@ import lombok.Getter;
 import lombok.Setter;
 import models.base.BaseModel;
 import models.enumerate.AccountRole;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.envers.Audited;
 import org.hibernate.envers.NotAudited;
 import org.joda.time.LocalDate;
@@ -60,8 +63,10 @@ import play.libs.Codec;
 /**
  * Un utente di ePAS.
  */
+@BatchSize(size = 16)
 @Getter
 @Setter
+@EntityListeners(PermissionsDataListener.class)
 @Entity
 @Audited
 @Table(name = "users", uniqueConstraints = {@UniqueConstraint(columnNames = {"username"})})
