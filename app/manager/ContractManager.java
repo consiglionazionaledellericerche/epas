@@ -597,6 +597,9 @@ public class ContractManager {
         }
       }
     }
+    // Il collegamento al contratto precedente cambia i piani ferie e la maturazione del primo
+    // anno, anche negli anni prima dell'inizializzazione da cui parte il ricalcolo.
+    absenceService.emptyVacationCache(contract);
     return true;
   }
 
