@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
+  - Buoni pasto: l'evoluzione 232 riporta a `electronic` il tipo di blocchetto predefinito
+    delle sedi che avevano "false", il vecchio valore predefinito del parametro (#775),
+    registrando la modifica nello storico delle configurazioni. In queste sedi la gestione dei
+    buoni pasto passa all'interfaccia dei buoni elettronici (report Repas, schede dei buoni
+    elettronici), come già avveniva per i buoni inviati ad Attestati; le sedi con buoni
+    cartacei devono impostare il parametro "Tipologia blocchetti buoni pasto" della sede.
   - Cancellazione delle timbrature: la timbratura cancellata viene tolta anche dalla lista
     delle timbrature del giorno già caricata, che viene poi salvata. Prima il ricalcolo
     successivo poteva fallire con "detached entity passed to persist" (#669).
