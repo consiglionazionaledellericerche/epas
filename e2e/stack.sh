@@ -60,6 +60,8 @@ up() {
   # JOBS_ACTIVE=true serve al job di bootstrap, che crea l'utente admin e la sede
   # iniziale su un database vuoto. CSRF_MODE=enforce: le richieste senza token
   # anti-CSRF sono rifiutate, così i test verificano che il javascript lo invii.
+  # TZ=Europe/Rome come nel docker-compose.yml: i test calcolano "oggi" in questo fuso
+  # (epasCurrentMonth in support/env.ts), indipendentemente da quello del runner.
   log "avvio di $image su http://localhost:$E2E_PORT"
   docker run -d --name "$APP" --network "$NETWORK" -p "127.0.0.1:$E2E_PORT:9000" \
     -e VIRTUAL_HOST=localhost \
@@ -69,6 +71,7 @@ up() {
     -e JOBS_ACTIVE=true \
     -e SKIP_IP_CHECK=true \
     -e CSRF_MODE="$CSRF_MODE" \
+    -e TZ=Europe/Rome \
     "$image" >/dev/null
 
   log "attesa dell'avvio di ePAS (massimo ${E2E_TIMEOUT}s)"
