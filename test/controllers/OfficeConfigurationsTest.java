@@ -177,6 +177,29 @@ public class OfficeConfigurationsTest extends FunctionalTest {
   }
 
   /**
+   * Un nuovo valore valido da oggi richiede il ricalcolo della giornata di oggi (issue #767):
+   * prima il periodo che inizia oggi era ignorato e la conferma non ricalcolava nulla.
+   */
+  @Test
+  public void updateFromTodayRecomputesToday() {
+    Office office = officeWithEmployee();
+    String username = personnelAdmin(office);
+    Configuration lunchInterval = lunchInterval(office);
+    commit();
+
+    login(username);
+    LocalDate today = LocalDate.now();
+    Response response = POST(updateUrl(), updateParams(lunchInterval, today, false));
+    assertStatus(400, response);
+    String content = getContent(response);
+    assertFalse(content.contains("non sono necessari ricalcoli"));
+    assertTrue(content.contains("dal <strong>" + format(today) + "</strong>"));
+    assertTrue(content.contains("al <strong>" + format(today) + "</strong>"));
+    assertTrue(content.contains("per un totale di <strong>1</strong> giorni"));
+    assertTrue(content.contains("Persone coinvolte: <strong>1</strong>"));
+  }
+
+  /**
    * Inizio della validità proposto per periodi in corso, futuri e conclusi.
    */
   @Test
