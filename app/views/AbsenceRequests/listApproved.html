@@ -1,0 +1,28 @@
+*{ Frammento caricato dalla scheda dei flussi terminati di listToApprove. }*
+%{
+	approvalsRequired = 0;
+	if (config.officeHeadApprovalRequired) {
+	 approvalsRequired++;
+	}
+	if (config.managerApprovalRequired) {
+	 approvalsRequired++;
+	}
+	if (config.administrativeApprovalRequired) {
+	  approvalsRequired++;
+	}
+	approvalRequired = approvalsRequired > 0
+}%
+<form class="form-inline" method="get" action="@{AbsenceRequests.listApproved()}" data-reload-in-place>
+  <input type="hidden" name="type" value="${type}">
+  <div class="form-group">
+    <label for="approvedMonths">Richieste con inizio negli ultimi</label>
+    <select id="approvedMonths" name="months" class="form-control input-sm">
+      #{list items:approvedMonths, as:'m'}
+        <option value="${m}" #{if m == months}selected#{/if}>${m} #{if m == 1}mese#{/if}#{else}mesi#{/else}</option>
+      #{/list}
+    </select>
+  </div>
+  <button type="submit" class="btn btn-default btn-sm">Aggiorna</button>
+</form>
+<br>
+#{include './tableElements/_approvedTable.html' /}

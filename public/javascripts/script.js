@@ -323,6 +323,31 @@ $(function($) {
       $this.initepas();
     });
   });
+  /*
+   * Contenuto di una scheda caricato alla sua prima apertura:
+   *   <div data-load-on-show="url">...spinner...</div> dentro il tab-pane.
+   * Le form con l'attributo data-reload-in-place al suo interno ricaricano solo quel contenuto.
+   */
+  function loadInPlace($container, url) {
+    $container.load(url, function() {
+      $container.initepas();
+    });
+  }
+  $(document.body).on('shown.bs.tab', 'a[data-toggle="tab"]', function(e) {
+    $($(e.target).attr('href')).find('[data-load-on-show]').each(function() {
+      var $this = $(this);
+      if (!$this.data('loadStarted')) {
+        $this.data('loadStarted', true);
+        loadInPlace($this, $this.data('loadOnShow'));
+      }
+    });
+  });
+  $(document.body).on('submit', '[data-load-on-show] form[data-reload-in-place]', function(e) {
+    var $form = $(this);
+    loadInPlace($form.closest('[data-load-on-show]'),
+        $form.attr('action') + '?' + $form.serialize());
+    e.preventDefault();
+  });
   $.fn.initepas = function() {
 	  
    this.find('textarea[wysiwyg!="false"]').trumbowyg({

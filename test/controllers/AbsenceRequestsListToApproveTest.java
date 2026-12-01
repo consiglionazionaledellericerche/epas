@@ -50,13 +50,16 @@ import play.test.FunctionalTest;
 
 /**
  * Pagina delle richieste di ferie da approvare (issue #713): ogni richiesta compare una volta
- * sola in ciascuna scheda e il numero di query non cresce con il numero di richieste.
+ * sola in ciascuna scheda, il numero di query non cresce con il numero di richieste e i flussi
+ * terminati sono caricati a parte, solo per gli ultimi mesi.
  */
 @StaticInject
 public class AbsenceRequestsListToApproveTest extends FunctionalTest {
 
   private static final LocalDate BEGIN_2026 = new LocalDate(2026, 1, 1);
   private static final String URL = "/absencerequests/listtoapprove?type=VACATION_REQUEST";
+  private static final String APPROVED_URL =
+      "/absencerequests/listapproved?type=VACATION_REQUEST";
 
   @Inject
   private static H2Examples h2Examples;
@@ -83,12 +86,13 @@ public class AbsenceRequestsListToApproveTest extends FunctionalTest {
     String body = getContent(response);
 
     String name = colleague.getFullname();
-    Logger.info("AbsenceRequests.listToApprove: righe da approvare = %s, attive = %s, "
-        + "terminate = %s", occurrences(tab(body, "approvandi"), name),
-        occurrences(tab(body, "attivo"), name), occurrences(tab(body, "nonAttivo"), name));
     assertEquals("da approvare", 1, occurrences(tab(body, "approvandi"), name));
     assertEquals("attivi", 1, occurrences(tab(body, "attivo"), name));
-    assertEquals("terminati", 1, occurrences(tab(body, "nonAttivo"), name));
+    assertEquals("terminati non caricati con la pagina", 0,
+        occurrences(tab(body, "nonAttivo"), name));
+    assertTrue(tab(body, "nonAttivo").contains("data-load-on-show=\"/absencerequests/"
+        + "listapproved?type=VACATION_REQUEST\""));
+    assertEquals("terminati", 1, occurrences(approved(APPROVED_URL), name));
     // lo stato attuale è l'ultimo evento della richiesta
     assertEquals("stato attuale da approvare", 1, occurrences(tab(body, "approvandi"),
         "Richiesta approvata dal responsabile del gruppo di lavoro"));
@@ -135,7 +139,37 @@ public class AbsenceRequestsListToApproveTest extends FunctionalTest {
     String name = colleague.getFullname();
     assertEquals("da approvare", 1, occurrences(tab(body, "approvandi"), name));
     assertEquals("attivi", 1, occurrences(tab(body, "attivo"), name));
-    assertEquals("terminati", 1, occurrences(tab(body, "nonAttivo"), name));
+    assertEquals("terminati", 1, occurrences(approved(APPROVED_URL), name));
+  }
+
+  /**
+   * I flussi terminati sono quelli iniziati negli ultimi 3 mesi, oppure nel numero di mesi
+   * scelto tra quelli previsti.
+   */
+  @Test
+  public void approvedRequestsOfTheSelectedMonths() {
+    Person recent = h2Examples.activeNormalEmployee(BEGIN_2026);
+    Office office = recent.getOffice();
+    enableFlows(office);
+    Person old = h2Examples.activeNormalEmployee(office, BEGIN_2026);
+    User supervisor = supervisorAndAdmin(office);
+    closedRequest(recent, supervisor);
+    closedRequest(old, supervisor, LocalDateTime.now().minusMonths(5));
+    commit();
+
+    login(supervisor.getUsername());
+    String threeMonths = approved(APPROVED_URL);
+    assertEquals(1, occurrences(threeMonths, recent.getFullname()));
+    assertEquals(0, occurrences(threeMonths, old.getFullname()));
+    assertTrue(threeMonths.contains("<option value=\"3\" selected>"));
+
+    String sixMonths = approved(APPROVED_URL + "&months=6");
+    assertEquals(1, occurrences(sixMonths, recent.getFullname()));
+    assertEquals(1, occurrences(sixMonths, old.getFullname()));
+
+    // un numero di mesi non previsto vale come il default
+    String invalid = approved(APPROVED_URL + "&months=120");
+    assertEquals(0, occurrences(invalid, old.getFullname()));
   }
 
   /**
@@ -143,15 +177,19 @@ public class AbsenceRequestsListToApproveTest extends FunctionalTest {
    */
   @Test
   public void queriesDoNotGrowWithRequests() {
-    long three = queriesForOfficeWith(3);
-    long nine = queriesForOfficeWith(9);
+    long[] three = queriesForOfficeWith(3);
+    long[] nine = queriesForOfficeWith(9);
     Logger.info("AbsenceRequests.listToApprove: query con 3 persone = %s, con 9 persone = %s",
-        three, nine);
-    assertTrue("query con 3 persone: " + three + ", con 9 persone: " + nine,
-        nine - three <= 2);
+        three[0], nine[0]);
+    Logger.info("AbsenceRequests.listApproved: query con 3 persone = %s, con 9 persone = %s",
+        three[1], nine[1]);
+    assertTrue("listToApprove, query con 3 persone: " + three[0] + ", con 9 persone: " + nine[0],
+        nine[0] - three[0] <= 2);
+    assertTrue("listApproved, query con 3 persone: " + three[1] + ", con 9 persone: " + nine[1],
+        nine[1] - three[1] <= 2);
   }
 
-  private long queriesForOfficeWith(int count) {
+  private long[] queriesForOfficeWith(int count) {
     Person first = h2Examples.activeNormalEmployee(BEGIN_2026);
     Office office = first.getOffice();
     enableFlows(office);
@@ -169,12 +207,25 @@ public class AbsenceRequestsListToApproveTest extends FunctionalTest {
     commit();
 
     login(supervisor.getUsername());
-    assertIsOk(GET(URL));
+    return new long[] {queries(URL), queries(APPROVED_URL)};
+  }
+
+  /**
+   * Query eseguite dalla seconda richiesta della pagina, la prima carica le cache.
+   */
+  private long queries(String url) {
+    assertIsOk(GET(url));
     Statistics statistics = ((Session) JPA.em().getDelegate()).getSessionFactory()
         .getStatistics();
     statistics.clear();
-    assertIsOk(GET(URL));
+    assertIsOk(GET(url));
     return statistics.getPrepareStatementCount();
+  }
+
+  private String approved(String url) {
+    Response response = GET(url);
+    assertIsOk(response);
+    return getContent(response);
   }
 
   private User supervisorAndAdmin(Office office) {
@@ -224,10 +275,14 @@ public class AbsenceRequestsListToApproveTest extends FunctionalTest {
    * Richiesta approvata dal responsabile di sede e terminata.
    */
   private void closedRequest(Person person, User owner) {
-    AbsenceRequest request = request(person, LocalDateTime.now().minusDays(7));
+    closedRequest(person, owner, LocalDateTime.now().minusDays(7));
+  }
+
+  private void closedRequest(Person person, User owner, LocalDateTime start) {
+    AbsenceRequest request = request(person, start);
     request.setManagerApprovalRequired(false);
     request.setOfficeHeadApprovalRequired(true);
-    request.setOfficeHeadApproved(LocalDateTime.now().minusDays(8));
+    request.setOfficeHeadApproved(start.minusDays(1));
     request.setFlowStarted(true);
     request.setFlowEnded(true);
     request.save();
