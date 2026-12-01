@@ -259,6 +259,26 @@ public class StampingManager {
   }
 
   /**
+   * Cancella la timbratura, la toglie dalla collezione delle timbrature del giorno e salva il
+   * giorno.
+   *
+   * <p>Se la collezione del giorno è già caricata nella sessione e la timbratura cancellata
+   * vi resta, il primo salvataggio successivo del giorno (per esempio quello del ricalcolo)
+   * fallisce con "detached entity passed to persist", per il cascade PERSIST sulle timbrature.
+   * Con il salvataggio esplicito di Play la collezione modificata va inoltre salvata subito:
+   * se resta in sospeso viene ripresa nel flush di Envers al commit e l'HibernateInterceptor
+   * di Play fallisce sulla riga di audit (ClassCastException HashMap -> JPABase, #666).</p>
+   *
+   * @param stamping la timbratura da cancellare
+   */
+  public void deleteStamping(Stamping stamping) {
+    final PersonDay personDay = stamping.getPersonDay();
+    stamping.delete();
+    personDay.getStampings().remove(stamping);
+    personDay.save();
+  }
+
+  /**
    * Metodo che salva la timbratura.
    *
    * @param stamping la timbratura da persistere

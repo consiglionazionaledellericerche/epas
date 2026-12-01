@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Fixed
+  - Cancellazione delle timbrature: la timbratura cancellata viene tolta anche dalla lista
+    delle timbrature del giorno già caricata, che viene poi salvata. Prima il ricalcolo
+    successivo poteva fallire con "detached entity passed to persist" (#669).
+### Removed
+  - `RemoveInvalidStampingsJob`, mai usato: non calcolava la validità delle timbrature e
+    avrebbe cancellato tutte quelle del periodo (#669).
+
 ## [2.44.0] - 2026-11-30
 ### Added
   - Statistiche delle query per ogni richiesta e job: alla chiusura della sessione Hibernate
