@@ -332,6 +332,7 @@ public class Administration extends Controller {
    * 
    * Crea i riepiloghi di tutti i contratti attivi (da usare in casi disperati).
    */
+  @PostOnly
   public static void fixAll(Integer year, Integer month) {
     LocalDate date = new LocalDate(year, month, 1);
     List<Contract> contractList = contractDao
@@ -345,6 +346,7 @@ public class Administration extends Controller {
   /**
    * Metodo che resetta i codici 92H.
    */
+  @PostOnly
   public static void reset92H() {
     List<HistoryValue<Absence>> allAbsences = historyDao.oldMissions();
 
@@ -719,6 +721,7 @@ public class Administration extends Controller {
    * con più date che per la stessa persona, sullo stesso tipo di reperibilità, 
    * presentano endDate = null.
    */
+  @PostOnly
   public static void normalizationReperibilities() {
 
     Map<Person, List<PersonReperibility>> map = Maps.newHashMap();
@@ -782,6 +785,7 @@ public class Administration extends Controller {
    * Metodo di normalizzazione degli elementi presenti nella lista delle persone assegnate a una 
    * certa attività di turno. Rimuove tutte le occorrenze con data di inizio e fine nulle.
    */
+  @PostOnly
   public static void normalizationShifts() {
     List<PersonShiftShiftType> psstList = PersonShiftShiftType.findAll();
     log.debug("Recupero tutte le associazioni tra persone e attività di turno.");
@@ -802,6 +806,7 @@ public class Administration extends Controller {
    * @param year l'anno
    * @param month il mese
    */
+  @PostOnly
   public static void applyBonusAllOffices(int year, int month) {
     YearMonth yearMonth = new YearMonth(year, month);
     List<CompetenceCode> codeList = competenceCodeDao
@@ -1060,11 +1065,13 @@ public class Administration extends Controller {
    *
    * @see: manager.configurations.ConfigurationManager::updateAllOfficeConfigurations
    */
+  @PostOnly
   public static void updateAllOfficeConfigurations() {
     configurationManager.updateAllOfficesConfigurations();
     renderText("Aggiornati i parametri di configuratione di tutti gli uffici.");
   }
 
+  @PostOnly
   public static void updatePeopleConfigurations() {
     configurationManager.updatePeopleConfigurations();
     renderText("Aggiornati i parametri di configurazione di tutte le persone.");
@@ -1084,6 +1091,8 @@ public class Administration extends Controller {
     if (!office.isPersistent() || !institute.isPersistent()) {
       render(officeList, instituteList);
     } else {
+      // In GET senza sede e istituto mostra solo il form: lo spostamento modifica dati
+      CsrfProtection.checkPostOnly();
       changeSeatLocation(office, institute, sedeId, codiceSede);
       officeList = Office.findAll();
       instituteList = Institute.findAll();
@@ -1247,6 +1256,7 @@ public class Administration extends Controller {
     renderBinary(file, "codici.zip", false);
   }
   
+  @PostOnly
   public static void convertVacations() {
     /*
      * Prima cosa devo verificare che tutte le configurazioni delle sedi abbiano il 31/12 come limite
@@ -1348,6 +1358,7 @@ public class Administration extends Controller {
     renderText(String.format("Procedura completata correttamente. Rimossi %s codici 37 e inseriti %s codici 31", count, count31));
   }
   
+  @PostOnly
   public static void normalizeMealTicketTime() {
     List<Office> list = officeDao.allEnabledOffices();
     WorkingTimeType normal = wttDao.workingTypeTypeByDescription("Normale", Optional.absent());
@@ -1391,11 +1402,13 @@ public class Administration extends Controller {
     renderText("Aggiornati gli orari di %s persone e disabilitati %s orari di lavoro", counter, workingTimeCounter);
   }
   
+  @PostOnly
   public static void checkWeeklyWorkingTime() throws EmailException {
     int counter = personManager.checkWeeklyWorkingTime(2880);
     renderText("Trovati %s dipendenti che superano l'orario massimo settimanale", counter);
   }
   
+  @PostOnly
   public static void shiftPastVacationDate() {
     List<Office> officeList = officeDao.allEnabledOffices();
     LocalDate date = LocalDate.now();
@@ -1428,6 +1441,7 @@ public class Administration extends Controller {
    * entrasse in vigore la modifica al codice di lavoro agile che ora prevede il buono 
    * pasto anche in lavoro agile.
    */
+  @PostOnly
   public static void fixagile() {
 
     int counter = 0;

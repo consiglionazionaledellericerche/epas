@@ -1191,6 +1191,7 @@ public class AbsenceGroups extends Controller {
   /**
    * Allinea la modellazione con gli enumerati.
    */
+  @PostOnly
   public static void consistencyCleans() {
 
     absenceService.enumAllineator();

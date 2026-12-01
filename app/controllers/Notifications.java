@@ -76,6 +76,7 @@ public class Notifications extends Controller {
 
   /**
    * Mark a notification as read and redirect the user to the url referred by the notification.
+   * Raggiunta con un link GET dal menu delle notifiche: come read non ha @PostOnly.
    *
    * @param id id of the Notification to read
    */
@@ -90,7 +91,9 @@ public class Notifications extends Controller {
   }
 
   /**
-   * Questa chiamata si assume che sia sempre POST+ajax.
+   * Segna la notifica come letta e mostra l'elenco aggiornato. È chiamata anche in GET dal
+   * menu delle notifiche (link con data-async): non ha @PostOnly perché l'unico effetto è
+   * segnare come letta una notifica dell'utente.
    *
    * @param id id of the Notification to read
    */

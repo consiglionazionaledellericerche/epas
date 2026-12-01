@@ -224,6 +224,7 @@ public class Certifications extends Controller {
    * @param month mese.
    * @throws NoSuchFieldException gestisce eccezione di campo non presente
    */
+  @PostOnly
   public static void processAll(Long officeId, Integer year, Integer month) 
       throws NoSuchFieldException {
 
@@ -327,6 +328,7 @@ public class Certifications extends Controller {
    * @param month mese.
    * @throws NoSuchFieldException gestisce eccezione di campo non presente
    */
+  @PostOnly
   public static void process(Long personId, int year, int month, boolean redirect) 
       throws NoSuchFieldException {
 

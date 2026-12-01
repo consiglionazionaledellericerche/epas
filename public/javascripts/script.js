@@ -342,9 +342,14 @@ $(function($) {
   //  <i class="fa fa-spin fa-spinner fa-2x"></i> Caricamento test in corso...
   //  </div>
   //</div>  
+  // Con data-load-method="post" il contenuto è caricato in POST (con il token anti-CSRF
+  // aggiunto da ajaxPrefilter): serve quando l'azione caricata modifica dati, ad esempio
+  // l'invio ad Attestati di Certifications.process.
   $('[data-load-async]', this).each(function() {
     var $this = $(this);
-    $this.load($this.data('loadAsync'), function() {
+    var post = String($this.data('loadMethod')).toUpperCase() === 'POST';
+    // load() usa POST quando riceve i dati come oggetto
+    $this.load($this.data('loadAsync'), post ? {} : undefined, function() {
       $this.initepas();
     });
   });

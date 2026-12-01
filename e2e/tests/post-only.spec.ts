@@ -55,6 +55,8 @@ test.describe('azioni che modificano dati solo in POST', () => {
       '/badgesystems/joinPersonNumbers?badgeSystemId=0',
       '/absencegroups/syncCertificationsAbsences?personId=0&year=2025',
       '/administration/fixPreviousContract?id=0',
+      // invio ad Attestati: la pagina lo carica in POST con data-load-method
+      '/certifications/process?personId=0&year=2025&month=1&redirect=false',
     ];
 
     for (const url of ACTIONS) {

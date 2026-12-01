@@ -1658,6 +1658,7 @@ public class Competences extends Controller {
    * @param cat il servizio a cui associare il turno
    * @param type l'attività di turno
    */
+  @PostOnly
   public static void linkTimeTableToShift(Long shift, ShiftCategories cat, @Valid ShiftType type) {
 
     notFoundIfNull(cat);
