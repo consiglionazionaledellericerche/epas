@@ -12,7 +12,9 @@
 	}
 	approvalRequired = approvalsRequired > 0
 }%
-<form class="form-inline" method="get" action="@{AbsenceRequests.listApproved()}" data-reload-in-place>
+<div data-load-on-show-content>
+*{ js-allow-double-submission: il frammento si ricarica in place, senza disabilitare i pulsanti della pagina }*
+<form class="form-inline js-allow-double-submission" method="get" action="@{AbsenceRequests.listApproved()}" data-reload-in-place>
   <input type="hidden" name="type" value="${type}">
   <div class="form-group">
     <label for="approvedMonths">Richieste con inizio negli ultimi</label>
@@ -26,3 +28,4 @@
 </form>
 <br>
 #{include './tableElements/_approvedTable.html' /}
+</div>

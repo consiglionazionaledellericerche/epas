@@ -42,6 +42,7 @@ import org.hibernate.Session;
 import org.hibernate.stat.Statistics;
 import org.joda.time.LocalDate;
 import org.joda.time.LocalDateTime;
+import org.joda.time.LocalTime;
 import org.junit.Test;
 import play.Logger;
 import play.db.jpa.JPA;
@@ -152,15 +153,20 @@ public class AbsenceRequestsListToApproveTest extends FunctionalTest {
     Office office = recent.getOffice();
     enableFlows(office);
     Person old = h2Examples.activeNormalEmployee(office, BEGIN_2026);
+    Person boundary = h2Examples.activeNormalEmployee(office, BEGIN_2026);
     User supervisor = supervisorAndAdmin(office);
     closedRequest(recent, supervisor);
     closedRequest(old, supervisor, LocalDateTime.now().minusMonths(5));
+    // una richiesta giornaliera che inizia il primo giorno del periodo è compresa
+    closedRequest(boundary, supervisor,
+        LocalDate.now().minusMonths(3).toLocalDateTime(LocalTime.MIDNIGHT));
     commit();
 
     login(supervisor.getUsername());
     String threeMonths = approved(APPROVED_URL);
     assertEquals(1, occurrences(threeMonths, recent.getFullname()));
     assertEquals(0, occurrences(threeMonths, old.getFullname()));
+    assertEquals(1, occurrences(threeMonths, boundary.getFullname()));
     assertTrue(threeMonths.contains("<option value=\"3\" selected>"));
 
     String sixMonths = approved(APPROVED_URL + "&months=6");

@@ -328,7 +328,7 @@ public class AbsenceRequestDao extends DaoBase {
    * Metodo che ritorna la lista delle richieste di assenza già approvate per ruolo data e tipo.
    *
    * @param uros la lista degli users_roles_offices
-   * @param fromDate la data da cui cercare le richieste di assenza
+   * @param fromDate la data da cui cercare le richieste di assenza (inclusa)
    * @param toDate la data fino a cui cercare le richieste di assenza (opzionale)
    * @param absenceRequestType il tipo della richiesta di assenza.
    * @return la lista delle richieste totalmente approvate.
@@ -348,7 +348,7 @@ public class AbsenceRequestDao extends DaoBase {
     List<Office> officeList = 
         uros.stream().filter(uro -> !uro.getRole().getName().equals(Role.EMPLOYEE))
         .map(u -> u.getOffice()).collect(Collectors.toList());
-    conditions.and(absenceRequest.startAt.after(fromDate))
+    conditions.and(absenceRequest.startAt.goe(fromDate))
         .and(absenceRequest.type.eq(absenceRequestType).and(absenceRequest.flowEnded.isTrue())
             .and(absenceRequest.person.office.in(officeList)));
 
@@ -402,7 +402,7 @@ public class AbsenceRequestDao extends DaoBase {
         .map(u -> u.getOffice()).distinct()
         .collect(Collectors.toList());
     BooleanBuilder conditions = new BooleanBuilder();
-    conditions.and(absenceRequest.startAt.after(fromDate))
+    conditions.and(absenceRequest.startAt.goe(fromDate))
         .and(absenceRequest.type.eq(absenceRequestType)
         .and(absenceRequest.flowEnded.isTrue()));
 
