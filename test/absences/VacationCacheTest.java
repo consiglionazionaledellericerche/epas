@@ -169,4 +169,15 @@ public class VacationCacheTest extends UnitTest {
 
     assertNull(Cache.get(key(contract, 2020)));
   }
+
+  /**
+   * La cache di Play usa la configurazione di conf/ehcache.xml (50.000 elementi in memoria).
+   */
+  @Test
+  public void ehCacheConfiguration() throws Exception {
+    Field field = EhCacheImpl.class.getDeclaredField("cache");
+    field.setAccessible(true);
+    net.sf.ehcache.Cache cache = (net.sf.ehcache.Cache) field.get(Cache.cacheImpl);
+    assertEquals(50000, cache.getCacheConfiguration().getMaxEntriesLocalHeap());
+  }
 }
