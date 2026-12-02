@@ -41,7 +41,7 @@ public class AuthenticationTest extends UnitTest {
     user = new User();
     user.setUsername(USERNAME);
     user.setPassword(User.cryptPasswordMd5(PASSWORD));
-    user.setPasswordSha512(User.cryptPasswordSha512(PASSWORD));
+    user.assignPasswordSha512(User.cryptPasswordSha512(PASSWORD));
     user.save();
   }
 

@@ -132,7 +132,7 @@ public class Users extends Controller {
     if (roles == null) {
       user.getRoles().clear();
     } else {
-      user.setRoles(Sets.newHashSet(roles));
+      user.assignRoles(Sets.newHashSet(roles));
     }
 
     user.save();
@@ -248,6 +248,12 @@ public class Users extends Controller {
       user.setOwner(newOwner);
       if (newOwner != null && newOwner != persistedOwner) {
         rules.checkIfPermitted(newOwner);
+      }
+      // senza sede proprietaria e senza persona l'utente è gestibile solo dagli amministratori
+      // di sistema
+      if (newOwner == null && persistedOwner != null && user.getPerson() == null
+          && !Security.getUser().get().isSystemUser()) {
+        forbidden();
       }
     } else if (user.getOwner() != null) {
       rules.checkIfPermitted(user.getOwner());

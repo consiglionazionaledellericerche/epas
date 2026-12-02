@@ -249,6 +249,15 @@ public class Persons extends Controller {
   public static void update(@Valid Person person) {
 
     notFoundIfNull(person);
+    if (person.getId() == null) {
+      notFound();
+    }
+    // permessi anche sulla sede salvata: quella indicata nella form non basta
+    final Office persistedOffice = personDao.persistedOffice(person).orNull();
+    if (persistedOffice == null) {
+      forbidden();
+    }
+    rules.checkIfPermitted(persistedOffice);
 
     if (Validation.hasErrors()) {
       log.warn("validation errors for {}: {}", person, validation.errorsMap());

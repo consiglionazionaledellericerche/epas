@@ -49,9 +49,9 @@ public class PasswordHashingSecurityTest extends UnitTest {
     try {
       User user = new User();
       user.setUsername("audit." + UUID.randomUUID());
-      user.setPasswordSha512(User.cryptPasswordSha512(PASSWORD));
+      user.assignPasswordSha512(User.cryptPasswordSha512(PASSWORD));
       user.updatePassword(PASSWORD);
-      user.setPasswordSha512(User.cryptPasswordSha512(PASSWORD));
+      user.assignPasswordSha512(User.cryptPasswordSha512(PASSWORD));
       user.save();
       commit();
 
@@ -103,7 +103,7 @@ public class PasswordHashingSecurityTest extends UnitTest {
     User user = new User();
     user.setUsername(username);
     user.setPassword(User.cryptPasswordMd5(PASSWORD));
-    user.setPasswordSha512(User.cryptPasswordSha512(PASSWORD));
+    user.assignPasswordSha512(User.cryptPasswordSha512(PASSWORD));
     user.save();
     commit();
 

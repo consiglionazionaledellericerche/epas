@@ -46,6 +46,7 @@ import javax.persistence.Table;
 import javax.persistence.Transient;
 import javax.persistence.UniqueConstraint;
 import javax.validation.constraints.NotNull;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import models.base.BaseModel;
@@ -104,6 +105,7 @@ public class User extends BaseModel {
   @Deprecated
   @NotAudited
   @NoBinding
+  @Setter(AccessLevel.NONE)
   private String passwordSha512;
 
   /**
@@ -111,6 +113,7 @@ public class User extends BaseModel {
    */
   @NotAudited
   @NoBinding
+  @Setter(AccessLevel.NONE)
   private String passwordHash;
   
   /**
@@ -124,29 +127,35 @@ public class User extends BaseModel {
   @NotAudited
   @OneToOne(mappedBy = "user", fetch = FetchType.LAZY)
   @NoBinding
+  @Setter(AccessLevel.NONE)
   private Person person;
 
   @NotAudited
   @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
   @NoBinding
+  @Setter(AccessLevel.NONE)
   private List<BadgeReader> badgeReaders = Lists.newArrayList();
 
   @ElementCollection
   @Enumerated(EnumType.STRING)
   @NoBinding
+  @Setter(AccessLevel.NONE)
   private Set<AccountRole> roles = Sets.newHashSet();
 
   
   @OneToMany(mappedBy = "user", cascade = {CascadeType.REMOVE})
   @NoBinding
+  @Setter(AccessLevel.NONE)
   private List<UsersRolesOffices> usersRolesOffices = new ArrayList<UsersRolesOffices>();
 
   @Column(name = "expire_recovery_token")
   @NoBinding
+  @Setter(AccessLevel.NONE)
   private LocalDate expireRecoveryToken;
 
   @Column(name = "recovery_token")
   @NoBinding
+  @Setter(AccessLevel.NONE)
   private String recoveryToken;
 
   @Column(name = "disabled")
@@ -161,6 +170,7 @@ public class User extends BaseModel {
   private Office owner;
 
   @NoBinding
+  @Setter(AccessLevel.NONE)
   private String keycloakId;
 
   /**
@@ -323,55 +333,47 @@ public class User extends BaseModel {
     return Hashing.sha512().hashString(plain, Charsets.UTF_8).toString().equals(password);
   }
 
-
   /*
-   * Setter dei campi che non si possono impostare dai parametri delle richieste: Play legge
-   * @NoBinding dal setter, e quelli generati da Lombok non hanno l'annotazione del campo.
+   * I campi seguenti non hanno setter: Play imposta dai parametri delle richieste solo le
+   * proprietà con un setter (o i campi pubblici), anche sui proxy Hibernate, che ridefiniscono
+   * i setter senza le loro annotazioni. Il codice li modifica con i metodi assign*.
    */
 
-  @NoBinding
-  public void setPasswordSha512(String passwordSha512) {
+  /**
+   * Imposta l'hash SHA-512 non salato (solo per le password non ancora aggiornate).
+   *
+   * @param passwordSha512 l'hash SHA-512
+   */
+  public void assignPasswordSha512(String passwordSha512) {
     this.passwordSha512 = passwordSha512;
   }
 
-  @NoBinding
-  public void setPasswordHash(String passwordHash) {
-    this.passwordHash = passwordHash;
-  }
-
-  @NoBinding
-  public void setPerson(Person person) {
+  /**
+   * Imposta la persona associata all'utente.
+   *
+   * @param person la persona
+   */
+  public void assignPerson(Person person) {
     this.person = person;
   }
 
-  @NoBinding
-  public void setBadgeReaders(List<BadgeReader> badgeReaders) {
-    this.badgeReaders = badgeReaders;
-  }
-
-  @NoBinding
-  public void setRoles(Set<AccountRole> roles) {
+  /**
+   * Imposta i ruoli di sistema dell'utente.
+   *
+   * @param roles i ruoli di sistema
+   */
+  public void assignRoles(Set<AccountRole> roles) {
     this.roles = roles;
   }
 
-  @NoBinding
-  public void setUsersRolesOffices(List<UsersRolesOffices> usersRolesOffices) {
-    this.usersRolesOffices = usersRolesOffices;
-  }
-
-  @NoBinding
-  public void setExpireRecoveryToken(LocalDate expireRecoveryToken) {
+  /**
+   * Imposta il token per il recupero della password e la sua scadenza.
+   *
+   * @param recoveryToken il token, null per annullarlo
+   * @param expireRecoveryToken la data di scadenza del token, null per annullarla
+   */
+  public void assignRecoveryToken(String recoveryToken, LocalDate expireRecoveryToken) {
+    this.recoveryToken = recoveryToken;
     this.expireRecoveryToken = expireRecoveryToken;
   }
-
-  @NoBinding
-  public void setRecoveryToken(String recoveryToken) {
-    this.recoveryToken = recoveryToken;
-  }
-
-  @NoBinding
-  public void setKeycloakId(String keycloakId) {
-    this.keycloakId = keycloakId;
-  }
-
 }

@@ -249,7 +249,7 @@ public class BadgeReaders extends Controller {
 
     rules.checkIfPermitted(office);
 
-    badgeReader.setUser(user);
+    badgeReader.assignUser(user);
     badgeReader.getUser().setOwner(office);
     badgeReader.getUser().updatePassword(badgeReader.getUser().getPassword());
     badgeReader.getUser().save();

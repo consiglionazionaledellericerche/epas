@@ -27,6 +27,7 @@ import javax.inject.Inject;
 import models.BadgeReader;
 import models.Office;
 import models.Person;
+import models.Qualification;
 import models.Role;
 import models.User;
 import org.joda.time.LocalDate;
@@ -65,10 +66,13 @@ public class UserFormBindingTest extends FunctionalTest {
     params.put("user.roles", "ADMIN");
     params.put("user.passwordHash", PasswordHasher.hash(NEW_PASSWORD));
     params.put("user.recoveryToken", "token-scelto");
-    POST(Router.reverse("Users.save").url, params);
+    params.put("user.subjectId", "soggetto-2");
+    // la richiesta va a buon fine, ma salva solo i campi previsti
+    assertStatus(302, POST(Router.reverse("Users.save").url, params));
 
     JPA.em().clear();
     User reloaded = User.findById(admin.id);
+    assertEquals("soggetto-2", reloaded.getSubjectId());
     assertTrue(reloaded.getRoles().isEmpty());
     assertFalse(reloaded.checkPassword(NEW_PASSWORD));
     assertNull(reloaded.getRecoveryToken());
@@ -167,7 +171,7 @@ public class UserFormBindingTest extends FunctionalTest {
     readerUser.save();
     BadgeReader badgeReader = new BadgeReader();
     badgeReader.setCode("lettore-" + UUID.randomUUID());
-    badgeReader.setUser(readerUser);
+    badgeReader.assignUser(readerUser);
     badgeReader.save();
     commit();
 
@@ -222,7 +226,7 @@ public class UserFormBindingTest extends FunctionalTest {
     readerUser.save();
     BadgeReader badgeReader = new BadgeReader();
     badgeReader.setCode("lettore-" + UUID.randomUUID());
-    badgeReader.setUser(readerUser);
+    badgeReader.assignUser(readerUser);
     badgeReader.save();
     commit();
 
@@ -250,7 +254,7 @@ public class UserFormBindingTest extends FunctionalTest {
     readerUser.save();
     BadgeReader badgeReader = new BadgeReader();
     badgeReader.setCode("lettore-" + UUID.randomUUID());
-    badgeReader.setUser(readerUser);
+    badgeReader.assignUser(readerUser);
     badgeReader.save();
     User victim = h2Examples.activeNormalEmployee(BEGIN_2026).getUser();
     commit();
@@ -260,12 +264,101 @@ public class UserFormBindingTest extends FunctionalTest {
     params.put("badgeReader.id", badgeReader.id.toString());
     params.put("badgeReader.code", badgeReader.getCode());
     params.put("badgeReader.user.id", victim.id.toString());
+    params.put("badgeReader.description", "nuova descrizione");
     params.put("owner.id", office.id.toString());
-    POST(Router.reverse("BadgeReaders.updateInfo").url, params);
+    assertStatus(302, POST(Router.reverse("BadgeReaders.updateInfo").url, params));
 
     JPA.em().clear();
-    assertEquals(readerUser.id, ((BadgeReader) BadgeReader.findById(badgeReader.id))
-        .getUser().id);
+    BadgeReader reloaded = BadgeReader.findById(badgeReader.id);
+    assertEquals("nuova descrizione", reloaded.getDescription());
+    assertEquals(readerUser.id, reloaded.getUser().getId());
+  }
+
+  @Test
+  public void userFormCannotRemoveOwnerOfUserWithoutPerson() {
+    Person colleague = h2Examples.activeNormalEmployee(BEGIN_2026);
+    Office office = colleague.getOffice();
+    User admin = h2Examples.userWithOfficeRole(office, Role.TECHNICAL_ADMIN);
+    User managed = new User();
+    managed.setUsername("utente." + UUID.randomUUID());
+    managed.setOwner(office);
+    managed.save();
+    commit();
+
+    login(admin.getUsername());
+    Map<String, String> params = new HashMap<>();
+    params.put("user.id", managed.id.toString());
+    params.put("user.username", managed.getUsername());
+    params.put("user.owner.id", "");
+    assertStatus(403, POST(Router.reverse("Users.save").url, params));
+
+    JPA.em().clear();
+    assertEquals(office.id, ((User) User.findById(managed.id)).getOwner().id);
+  }
+
+  @Test
+  public void personFormCannotChangeTheUserOfThePerson() {
+    Person person = h2Examples.activeNormalEmployee(BEGIN_2026);
+    Office office = person.getOffice();
+    User admin = h2Examples.userWithOfficeRole(office, Role.REGISTRY_MANAGER);
+    User victim = h2Examples.activeNormalEmployee(BEGIN_2026).getUser();
+    final Long ownUserId = person.getUser().id;
+    // la form richiede la qualifica
+    Qualification qualification = new Qualification();
+    qualification.setQualification(4);
+    qualification.setDescription("Qualifica di prova");
+    qualification.save();
+    person.setQualification(qualification);
+    person.setEmail("persona." + UUID.randomUUID() + "@example.org");
+    person.save();
+    commit();
+
+    login(admin.getUsername());
+    Map<String, String> params = personParams(person);
+    params.put("person.user.id", victim.id.toString());
+    params.put("person.user.disabled", "true");
+    params.put("person.user.roles", "ADMIN");
+    params.put("person.number", "matricola-1");
+    // la richiesta va a buon fine, ma l'utente della persona non cambia
+    assertStatus(302, POST(Router.reverse("Persons.update").url, params));
+
+    JPA.em().clear();
+    Person reloaded = Person.findById(person.id);
+    assertEquals("matricola-1", reloaded.getNumber());
+    assertEquals(ownUserId, reloaded.getUser().getId());
+    User reloadedVictim = User.findById(victim.id);
+    assertFalse(reloadedVictim.isDisabled());
+    assertTrue(reloadedVictim.getRoles().isEmpty());
+  }
+
+  @Test
+  public void personFormCannotTakePersonsOfOtherOffices() {
+    Person colleague = h2Examples.activeNormalEmployee(BEGIN_2026);
+    Office office = colleague.getOffice();
+    User admin = h2Examples.userWithOfficeRole(office, Role.REGISTRY_MANAGER);
+    Person other = h2Examples.activeNormalEmployee(BEGIN_2026);
+    final Long foreignOfficeId = other.getOffice().id;
+    commit();
+
+    login(admin.getUsername());
+    Map<String, String> params = personParams(other);
+    params.put("person.office.id", office.id.toString());
+    assertStatus(403, POST(Router.reverse("Persons.update").url, params));
+
+    JPA.em().clear();
+    assertEquals(foreignOfficeId, ((Person) Person.findById(other.id)).getOffice().id);
+  }
+
+  private Map<String, String> personParams(Person person) {
+    Map<String, String> params = new HashMap<>();
+    params.put("person.id", person.id.toString());
+    params.put("person.name", person.getName());
+    params.put("person.surname", person.getSurname());
+    params.put("person.office.id", person.getOffice().id.toString());
+    if (person.getEmail() != null) {
+      params.put("person.email", person.getEmail());
+    }
+    return params;
   }
 
   private void commit() {
