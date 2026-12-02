@@ -19,7 +19,6 @@ package common.security;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Strings;
-import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -27,6 +26,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -71,6 +71,8 @@ public final class PasswordPolicy {
   static final int MIN_DISTINCT_CHARS = 5;
   /** Lunghezza minima di un dato personale per cercarlo nella password. */
   static final int MIN_PERSONAL_TOKEN = 3;
+  /** Lunghezza oltre la quale un dato personale è ignorato (non è un dato reale). */
+  static final int MAX_PERSONAL_DATUM = 256;
 
   private static final String BLOCKLIST = "password-blocklist.txt";
 
@@ -323,24 +325,25 @@ public final class PasswordPolicy {
 
   /**
    * Il dato e le sue parti (es. «mario.rossi@cnr.it» → «mario.rossi@cnr.it», «mario.rossi»,
-   * «mario», «rossi»). Le parti del dominio dell'email non sono considerate.
+   * «mario», «rossi»). Le parti del dominio dell'email non sono considerate; i dati più lunghi
+   * di {@link #MAX_PERSONAL_DATUM} caratteri sono ignorati.
    */
-  private static List<String> tokens(String datum) {
-    if (Strings.isNullOrEmpty(datum)) {
-      return ImmutableList.of();
+  private static Set<String> tokens(String datum) {
+    if (Strings.isNullOrEmpty(datum) || datum.length() > MAX_PERSONAL_DATUM) {
+      return ImmutableSet.of();
     }
     final String value = datum.toLowerCase(Locale.ROOT).trim();
-    List<String> tokens = new ArrayList<>();
+    Set<String> tokens = new LinkedHashSet<>();
     if (value.length() >= MIN_PERSONAL_TOKEN) {
       tokens.add(value);
     }
     final int at = value.indexOf('@');
     final String local = at >= 0 ? value.substring(0, at) : value;
-    if (local.length() >= MIN_PERSONAL_TOKEN && !tokens.contains(local)) {
+    if (local.length() >= MIN_PERSONAL_TOKEN) {
       tokens.add(local);
     }
     for (String part : local.split("[^\\p{L}\\p{N}]+")) {
-      if (part.length() >= MIN_PERSONAL_TOKEN && !tokens.contains(part)) {
+      if (part.length() >= MIN_PERSONAL_TOKEN) {
         tokens.add(part);
       }
     }
@@ -384,6 +387,11 @@ public final class PasswordPolicy {
         line = line.trim().toLowerCase(Locale.ROOT);
         if (!line.isEmpty() && !line.startsWith("#")) {
           builder.add(line);
+          // anche senza simboli, come la password confrontata in isCommon
+          final String alphanumeric = line.replaceAll("[^\\p{L}0-9]", "");
+          if (!alphanumeric.isEmpty()) {
+            builder.add(alphanumeric);
+          }
         }
       }
     } catch (IOException ex) {

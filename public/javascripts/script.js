@@ -309,7 +309,8 @@ $(function($) {
   $(document.body).on('click', 'button[data-generate-password]', function (e) {
     e.preventDefault();
     var $button = $(this);
-    var alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789-_.!@#%+=';
+    // niente caratteri che i client delle timbrature non gestiscono nella configurazione (es. #)
+    var alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789-_.!@%+=';
     var length = parseInt($button.attr('data-generate-password-length'), 10) || 24;
     var values = new Uint32Array(length);
     window.crypto.getRandomValues(values);

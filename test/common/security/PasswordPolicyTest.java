@@ -149,8 +149,20 @@ public class PasswordPolicyTest extends UnitTest {
     // il dominio dell'email non conta
     assertFalse(keys("Compleanno-Cnr-Org-42", Kind.USER, "mario.rossi@cnr.org")
         .contains("validation.password.personalData"));
+    // dati personali abnormi sono ignorati
+    assertTrue(keys("Trota-Lago-Ve1", Kind.USER, "trota-" + "abc-".repeat(100)).isEmpty());
+    assertFalse(keys("Trota-Lago-Ve1", Kind.USER, "trota-abc").isEmpty());
     // dati troppo corti o assenti sono ignorati
     assertTrue(keys("Tr0ta-Lago-Ve", Kind.USER, "Ve", null, "").isEmpty());
+  }
+
+  @Test
+  public void blocklistEntriesWithSymbolsMatchAlsoWithoutThem() {
+    // la voce «buon-giorno» è caricata anche come «buongiorno»
+    assertTrue(PasswordPolicy.blocklist().contains("buon-giorno"));
+    assertTrue(PasswordPolicy.blocklist().contains("buongiorno"));
+    assertTrue(PasswordPolicy.isCommon("Buon.Giorno!2026"));
+    assertFalse(PasswordPolicy.blocklist().stream().anyMatch(String::isEmpty));
   }
 
   @Test
