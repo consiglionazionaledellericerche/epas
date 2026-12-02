@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Lettori badge: campo di conferma della password e pulsante per generare una password
     casuale (#779).
 ### Fixed
+  - Flussi informativi da approvare: il responsabile di sede e l'amministratore del personale
+    vedono, anche nei badge del menu, solo le richieste delle sedi su cui hanno quel ruolo e non
+    quelle delle sedi su cui hanno altri ruoli. Le condizioni dei due ruoli non si sommano più
+    per chi li ha entrambi (#724).
   - Lettori badge: il cambio password con errori di validazione dava un errore 500 invece di
     mostrare gli errori (#779).
   - Le password inserite (anche quella attuale nel cambio password) non vengono più rimandate
