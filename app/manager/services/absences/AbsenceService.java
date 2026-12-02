@@ -50,6 +50,7 @@ import manager.services.absences.model.ServiceFactories;
 import manager.services.absences.model.VacationSituation;
 import manager.services.absences.model.VacationSituation.VacationSummary;
 import manager.services.absences.model.VacationSituation.VacationSummary.TypeSummary;
+import manager.services.absences.model.VacationSituation.VacationSituationCached;
 import manager.services.absences.model.VacationSituation.VacationSummaryCached;
 import models.Contract;
 import models.Office;
@@ -67,8 +68,10 @@ import models.absences.InitializationGroup;
 import models.absences.JustifiedType;
 import models.absences.JustifiedType.JustifiedTypeName;
 import models.absences.definitions.DefaultGroup;
+import org.joda.time.DateTime;
 import org.joda.time.LocalDate;
 import org.joda.time.MonthDay;
+import org.joda.time.Seconds;
 import play.cache.Cache;
 
 /**
@@ -1025,26 +1028,23 @@ public class AbsenceService {
     }
     situation.date = date;
 
-    final String lastYearKey = vacationCacheKey(contract, year - 1, TypeSummary.VACATION);
-    final String currentYearKey = vacationCacheKey(contract, year, TypeSummary.VACATION);
-    final String permissionsKey = vacationCacheKey(contract, year, TypeSummary.PERMISSION);
+    // Una chiave per contratto e anno della situazione: i riepiloghi dell'anno precedente
+    // della situazione dell'anno Y e quelli dell'anno corrente della situazione dell'anno Y-1
+    // sono calcolati a date diverse e non devono condividere la chiave.
+    final String key = vacationCacheKey(contract, year);
 
-    // Provo a prelevare la situazione dalla cache
+    // Provo a prelevare la situazione dalla cache, valida solo per la stessa data
     if (cache) {
-      situation.lastYearCached = (VacationSummaryCached) Cache.get(lastYearKey);
-      situation.currentYearCached = (VacationSummaryCached) Cache.get(currentYearKey);
-      situation.permissionsCached = (VacationSummaryCached) Cache.get(permissionsKey);
-      if (situation.lastYearCached != null // && situation.lastYearCached.date.isEqual(date)
-          && situation.currentYearCached != null // &&
-          // situation.currentYearCached.date.isEqual(date)
-          && situation.permissionsCached != null // &&
-      // situation.permissionsCached.date.isEqual(date)
-      ) {
-        // Tutto correttamente cachato.
+      final Object value = Cache.get(key);
+      if (value instanceof VacationSituationCached
+          && date.equals(((VacationSituationCached) value).date)) {
+        final VacationSituationCached cached = (VacationSituationCached) value;
+        situation.lastYearCached = cached.lastYear;
+        situation.currentYearCached = cached.currentYear;
+        situation.permissionsCached = cached.permissions;
         return situation;
-      } else {
-        log.debug("La situazione di {} non era cachata", contract.getPerson().fullName());
       }
+      log.debug("La situazione di {} non era cachata", contract.getPerson().fullName());
     }
     PeriodChain periodChain = residual(contract.getPerson(), vacationGroup, date);
     if (!periodChain.vacationSupportList.get(0).isEmpty()) {
@@ -1061,16 +1061,17 @@ public class AbsenceService {
     }
 
     if (cache) {
-      situation.lastYearCached = new VacationSummaryCached(situation.lastYear, contract, year - 1,
+      situation.lastYearCached = new VacationSummaryCached(situation.lastYear, year - 1,
           date, TypeSummary.VACATION);
-      situation.currentYearCached = new VacationSummaryCached(situation.currentYear, contract, year,
+      situation.currentYearCached = new VacationSummaryCached(situation.currentYear, year,
           date, TypeSummary.VACATION);
-      situation.permissionsCached = new VacationSummaryCached(situation.permissions, contract, year,
+      situation.permissionsCached = new VacationSummaryCached(situation.permissions, year,
           date, TypeSummary.PERMISSION);
 
-      Cache.set(lastYearKey, situation.lastYearCached);
-      Cache.set(currentYearKey, situation.currentYearCached);
-      Cache.set(permissionsKey, situation.permissionsCached);
+      // Scade a fine giornata: il giorno dopo la data di calcolo è diversa
+      Cache.set(key, new VacationSituationCached(date, situation.lastYearCached,
+          situation.currentYearCached, situation.permissionsCached),
+          secondsUntilTomorrow() + "s");
     }
 
     return situation;
@@ -1078,7 +1079,9 @@ public class AbsenceService {
   }
 
   /**
-   * Elimina i periodi ferie in cache per quella persona a partire dalla data from.
+   * Elimina i riepiloghi ferie in cache del contratto della persona che contiene la data from.
+   * Vengono svuotati tutti gli anni del contratto: le modifiche al contratto (date, piani ferie,
+   * contratto precedente) cambiano anche gli anni precedenti la data da cui parte il ricalcolo.
    *
    * @param person persona
    * @param from from
@@ -1092,28 +1095,36 @@ public class AbsenceService {
   }
 
   /**
-   * Elimina i riepiloghi ferie in cache per quel contratto.
+   * Elimina tutte le situazioni ferie in cache per quel contratto, dall'anno di inizio del
+   * contratto fino a quello successivo l'attuale. Le chiavi vengono cancellate e non impostate a
+   * null: in EhCache un valore null occupa comunque un elemento della cache e fa uscire le
+   * situazioni valide.
    *
    * @param contract cotratto
    */
   public void emptyVacationCache(Contract contract) {
-    // per ogni anno fino a quello successivo l'attuale
-    int year = contract.getBeginDate().getYear();
-    if (contract.getSourceDateVacation() != null) {
-      year = contract.getSourceDateVacation().getYear() - 1;
-    }
-    while (true) {
-      Cache.set(vacationCacheKey(contract, year, TypeSummary.VACATION), null);
-      Cache.set(vacationCacheKey(contract, year, TypeSummary.PERMISSION), null);
-      year++;
-      if (year > LocalDate.now().getYear() + 1) {
-        return;
-      }
+    final int lastYear = LocalDate.now().getYear() + 1;
+    for (int year = contract.getBeginDate().getYear(); year <= lastYear; year++) {
+      Cache.delete(vacationCacheKey(contract, year));
     }
   }
 
-  private String vacationCacheKey(Contract contract, int year, TypeSummary type) {
-    return contract.id + "-" + year + "-" + type.name();
+  /**
+   * La chiave in cache della situazione ferie del contratto per l'anno.
+   *
+   * @param contract contratto
+   * @param year anno della situazione
+   * @return la chiave
+   */
+  public static String vacationCacheKey(Contract contract, int year) {
+    return "vacationSituation-" + contract.id + "-" + year;
+  }
+
+  private static int secondsUntilTomorrow() {
+    final DateTime now = DateTime.now();
+    final int seconds = Seconds.secondsBetween(now,
+        now.toLocalDate().plusDays(1).toDateTimeAtStartOfDay()).getSeconds();
+    return Math.max(seconds, 1);
   }
 
   /**
