@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Cancellazione delle timbrature: la timbratura cancellata viene tolta anche dalla lista
     delle timbrature del giorno già caricata, che viene poi salvata. Prima il ricalcolo
     successivo poteva fallire con "detached entity passed to persist" (#669).
+  - Competenze: il salvataggio di una S2 che non supera la validazione mostra il messaggio di
+    errore invece di un errore 500; mese o anno non validi danno 400 (#748).
 ### Removed
   - `RemoveInvalidStampingsJob`, mai usato: non calcolava la validità delle timbrature e
     avrebbe cancellato tutte quelle del periodo (#669).
