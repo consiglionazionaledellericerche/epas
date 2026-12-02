@@ -55,6 +55,7 @@ import org.hibernate.envers.Audited;
 import org.hibernate.envers.NotAudited;
 import org.joda.time.LocalDate;
 import play.Play;
+import play.data.binding.NoBinding;
 import play.data.validation.MinSize;
 import play.data.validation.Required;
 import play.data.validation.Unique;
@@ -102,12 +103,14 @@ public class User extends BaseModel {
    */
   @Deprecated
   @NotAudited
+  @NoBinding
   private String passwordSha512;
 
   /**
    * Hash della password calcolato con {@link PasswordHasher} (non salvato nello storico).
    */
   @NotAudited
+  @NoBinding
   private String passwordHash;
   
   /**
@@ -120,24 +123,30 @@ public class User extends BaseModel {
   
   @NotAudited
   @OneToOne(mappedBy = "user", fetch = FetchType.LAZY)
+  @NoBinding
   private Person person;
 
   @NotAudited
   @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
+  @NoBinding
   private List<BadgeReader> badgeReaders = Lists.newArrayList();
 
   @ElementCollection
   @Enumerated(EnumType.STRING)
+  @NoBinding
   private Set<AccountRole> roles = Sets.newHashSet();
 
   
   @OneToMany(mappedBy = "user", cascade = {CascadeType.REMOVE})
+  @NoBinding
   private List<UsersRolesOffices> usersRolesOffices = new ArrayList<UsersRolesOffices>();
 
   @Column(name = "expire_recovery_token")
+  @NoBinding
   private LocalDate expireRecoveryToken;
 
   @Column(name = "recovery_token")
+  @NoBinding
   private String recoveryToken;
 
   @Column(name = "disabled")
@@ -151,6 +160,7 @@ public class User extends BaseModel {
   @JoinColumn(name = "office_owner_id")
   private Office owner;
 
+  @NoBinding
   private String keycloakId;
 
   /**
@@ -311,6 +321,57 @@ public class User extends BaseModel {
 
   public boolean passwordSha512Match(String plain) {
     return Hashing.sha512().hashString(plain, Charsets.UTF_8).toString().equals(password);
+  }
+
+
+  /*
+   * Setter dei campi che non si possono impostare dai parametri delle richieste: Play legge
+   * @NoBinding dal setter, e quelli generati da Lombok non hanno l'annotazione del campo.
+   */
+
+  @NoBinding
+  public void setPasswordSha512(String passwordSha512) {
+    this.passwordSha512 = passwordSha512;
+  }
+
+  @NoBinding
+  public void setPasswordHash(String passwordHash) {
+    this.passwordHash = passwordHash;
+  }
+
+  @NoBinding
+  public void setPerson(Person person) {
+    this.person = person;
+  }
+
+  @NoBinding
+  public void setBadgeReaders(List<BadgeReader> badgeReaders) {
+    this.badgeReaders = badgeReaders;
+  }
+
+  @NoBinding
+  public void setRoles(Set<AccountRole> roles) {
+    this.roles = roles;
+  }
+
+  @NoBinding
+  public void setUsersRolesOffices(List<UsersRolesOffices> usersRolesOffices) {
+    this.usersRolesOffices = usersRolesOffices;
+  }
+
+  @NoBinding
+  public void setExpireRecoveryToken(LocalDate expireRecoveryToken) {
+    this.expireRecoveryToken = expireRecoveryToken;
+  }
+
+  @NoBinding
+  public void setRecoveryToken(String recoveryToken) {
+    this.recoveryToken = recoveryToken;
+  }
+
+  @NoBinding
+  public void setKeycloakId(String keycloakId) {
+    this.keycloakId = keycloakId;
   }
 
 }

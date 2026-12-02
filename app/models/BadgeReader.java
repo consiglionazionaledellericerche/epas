@@ -35,6 +35,7 @@ import models.base.BaseModel;
 import net.sf.oval.constraint.NotNull;
 import org.hibernate.envers.Audited;
 import org.hibernate.envers.NotAudited;
+import play.data.binding.NoBinding;
 import play.data.validation.Required;
 import play.data.validation.Unique;
 
@@ -62,6 +63,7 @@ public class BadgeReader extends BaseModel {
 
   private String location;
 
+  @NoBinding
   @OneToOne(optional = false, fetch = FetchType.LAZY)
   @JoinColumn(name = "user_id")
   private User user;
@@ -82,5 +84,16 @@ public class BadgeReader extends BaseModel {
   @Override
   public String toString() {
     return this.code;
+  }
+
+  /**
+   * L'utente del lettore non si può impostare dai parametri delle richieste (Play legge
+   * {@code @NoBinding} dal setter).
+   *
+   * @param user l'utente del lettore
+   */
+  @NoBinding
+  public void setUser(User user) {
+    this.user = user;
   }
 }

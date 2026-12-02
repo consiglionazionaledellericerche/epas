@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
+  - Gestione degli utenti e dei lettori badge: le form salvano solo i campi previsti
+    (username, password, identificativo, sede proprietaria, stato) e i permessi sono
+    verificati sulla sede proprietaria salvata, non su quella indicata nella form; un nuovo
+    lettore badge ha sempre un nuovo utente.
   - Cancellazione delle timbrature: la timbratura cancellata viene tolta anche dalla lista
     delle timbrature del giorno già caricata, che viene poi salvata. Prima il ricalcolo
     successivo poteva fallire con "detached entity passed to persist" (#669).

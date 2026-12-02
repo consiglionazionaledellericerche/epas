@@ -27,6 +27,7 @@ import dao.BadgeDao;
 import dao.BadgeReaderDao;
 import dao.BadgeSystemDao;
 import dao.RoleDao;
+import dao.UserDao;
 import dao.UsersRolesOfficesDao;
 import helpers.Web;
 import java.util.List;
@@ -67,6 +68,8 @@ public class BadgeReaders extends Controller {
   private static SecurityRules rules;
   @Inject
   private static RoleDao roleDao;
+  @Inject
+  private static UserDao userDao;
   @Inject
   private static UsersRolesOfficesDao uroDao;
 
@@ -166,6 +169,12 @@ public class BadgeReaders extends Controller {
   @PostOnly
   public static void updateInfo(@Valid BadgeReader badgeReader, @Valid Office owner) {
 
+    notFoundIfNull(badgeReader);
+    if (!badgeReader.isPersistent()) {
+      notFound();
+    }
+    checkPersistedOwner(badgeReader.getUser());
+
     if (Validation.hasErrors()) {
       response.status = 400;
       log.warn("validation errors for {}: {}", badgeReader, validation.errorsMap());
@@ -195,7 +204,7 @@ public class BadgeReaders extends Controller {
 
     notFoundIfNull(user.getBadgeReader());
     BadgeReader badgeReader = user.getBadgeReader();
-    rules.checkIfPermitted(badgeReader.getUser().getOwner());
+    checkPersistedOwner(user);
 
     if (Validation.hasErrors()) {
       response.status = 400;
@@ -222,6 +231,10 @@ public class BadgeReaders extends Controller {
   public static void save(@Valid BadgeReader badgeReader, @Valid Office office, @Valid User user) {
 
     log.info("BadgeReaders::save badgeReader = {}", badgeReader);
+    // solo nuovi lettori con un nuovo utente
+    if (badgeReader.isPersistent() || user.isPersistent()) {
+      badRequest();
+    }
     if (Validation.hasErrors()) {
       response.status = 400;
       log.warn("validation errors for {}: {}", badgeReader, validation.errorsMap());
@@ -383,4 +396,20 @@ public class BadgeReaders extends Controller {
 
   }
 
+
+  /**
+   * Verifica i permessi sulla sede proprietaria dell'utente del lettore com'è salvata, e la
+   * ripristina sull'entità: la sede indicata nei parametri della richiesta non conta.
+   *
+   * @param user l'utente del lettore badge
+   */
+  static void checkPersistedOwner(User user) {
+    final Office owner = userDao.persistedOwner(user).orNull();
+    user.setOwner(owner);
+    if (owner != null) {
+      rules.checkIfPermitted(owner);
+    } else {
+      rules.checkIfPermitted(user);
+    }
+  }
 }

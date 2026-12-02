@@ -239,6 +239,19 @@ public class Users extends Controller {
       @Equals("password") String confirmPassword) {
 
     notFoundIfNull(user);
+    if (user.isPersistent()) {
+      // permessi sull'utente com'è salvato: la sede proprietaria indicata nella form non conta
+      final Office newOwner = user.getOwner();
+      final Office persistedOwner = userDao.persistedOwner(user).orNull();
+      user.setOwner(persistedOwner);
+      rules.checkIfPermitted(user);
+      user.setOwner(newOwner);
+      if (newOwner != null && newOwner != persistedOwner) {
+        rules.checkIfPermitted(newOwner);
+      }
+    } else if (user.getOwner() != null) {
+      rules.checkIfPermitted(user.getOwner());
+    }
     // Nuovo utente, nessun ruolo di sistema e nessun owner specificato
     if (!user.isPersistent() && !Security.getUser().get().isSystemUser()
         && user.getRoles().isEmpty() && user.getOwner() == null) {
