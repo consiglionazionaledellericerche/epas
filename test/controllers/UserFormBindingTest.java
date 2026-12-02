@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.UUID;
 import javax.inject.Inject;
 import models.BadgeReader;
+import models.BadgeSystem;
 import models.Office;
 import models.Person;
 import models.Qualification;
@@ -497,7 +498,15 @@ public class UserFormBindingTest extends FunctionalTest {
     User admin = h2Examples.userWithOfficeRole(colleague.getOffice(), Role.TECHNICAL_ADMIN);
     BadgeReader reader = readerOf(colleague.getOffice());
     Zone own = zoneOf(reader);
-    BadgeReader foreignReader = readerOf(h2Examples.activeNormalEmployee(BEGIN_2026).getOffice());
+    Zone ownOther = zoneOf(reader);
+    Office foreignOffice = h2Examples.activeNormalEmployee(BEGIN_2026).getOffice();
+    BadgeReader foreignReader = readerOf(foreignOffice);
+    BadgeSystem foreignSystem = new BadgeSystem();
+    foreignSystem.setName("sistema-" + UUID.randomUUID());
+    foreignSystem.setOffice(foreignOffice);
+    foreignSystem.save();
+    foreignReader.getBadgeSystems().add(foreignSystem);
+    foreignReader.save();
     Zone foreign = zoneOf(foreignReader);
     Zone foreignOther = zoneOf(foreignReader);
     commit();
@@ -516,16 +525,29 @@ public class UserFormBindingTest extends FunctionalTest {
     params.put("link.zoneLinked.id", foreignOther.id.toString());
     params.put("link.zoneLinked.badgeReader.id", reader.id.toString());
     assertStatus(403, POST(Router.reverse("Zones.saveLinks").url, params));
-    // zona di un'altra sede spostata sul proprio lettore
+    // un collegamento tra zone proprie non modifica il lettore di un'altra sede
+    Map<String, String> sneaky = new HashMap<>();
+    sneaky.put("link.zoneBase.id", own.id.toString());
+    sneaky.put("link.zoneLinked.id", ownOther.id.toString());
+    sneaky.put("link.delay", "5");
+    sneaky.put("link.zoneBase.badgeReader.id", foreignReader.id.toString());
+    sneaky.put("link.zoneBase.badgeReader.badgeSystems.id", "");
+    assertStatus(302, POST(Router.reverse("Zones.saveLinks").url, sneaky));
+    // né lo fa una nuova zona, né questa può essere una zona già esistente
     Map<String, String> zone = new HashMap<>();
     zone.put("readerId", reader.id.toString());
     zone.put("zone.id", foreign.id.toString());
-    zone.put("zone.name", foreign.getName());
-    assertStatus(400, POST(Router.reverse("Zones.save").url, zone));
+    zone.put("zone.name", "zona-" + UUID.randomUUID());
+    zone.put("zone.badgeReader.id", foreignReader.id.toString());
+    zone.put("zone.badgeReader.badgeSystems.id", "");
+    assertStatus(302, POST(Router.reverse("Zones.save").url, zone));
 
     JPA.em().clear();
-    assertEquals(links, linkCount());
-    assertEquals(foreignReader.id, ((Zone) Zone.findById(foreign.id)).getBadgeReader().id);
+    assertEquals(links + 1, linkCount());
+    Zone stored = Zone.findById(foreign.id);
+    assertEquals(foreignReader.id, stored.getBadgeReader().id);
+    assertEquals(1, ((BadgeReader) BadgeReader.findById(foreignReader.id))
+        .getBadgeSystems().size());
   }
 
   @Test

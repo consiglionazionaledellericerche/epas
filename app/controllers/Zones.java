@@ -27,9 +27,9 @@ import lombok.extern.slf4j.Slf4j;
 import models.BadgeReader;
 import models.Zone;
 import models.ZoneToZones;
-import play.data.validation.Valid;
 import play.data.validation.Validation;
 import play.mvc.Controller;
+import play.mvc.Util;
 import play.mvc.With;
 
 /**
@@ -66,22 +66,27 @@ public class Zones extends Controller {
   /**
    * Salvataggio di una nuova zona.
    *
-   * @param zone la zona che si intende persistere.
+   * <p>La zona non è un argomento dell'azione: è creata qui dai soli campi del form, così il
+   * binding non può caricare e modificare altre entità che verrebbero salvate con la zona.</p>
+   *
+   * @param readerId l'id della sorgente timbratura della zona.
    */
   @PostOnly
-  public static void save(Zone zone, long readerId) {
+  public static void save(long readerId) {
     BadgeReader reader = badgeReaderDao.byId(readerId);
     notFoundIfNull(reader);
-    notFoundIfNull(zone);
     rules.checkIfPermitted(BadgeReaders.persistedOwnerTarget(reader.getUser()));
-    // il form crea solo zone nuove
-    if (zone.getId() != null) {
-      badRequest();
-    }
+    Zone zone = new Zone();
+    zone.setName(params.get("zone.name"));
+    zone.setDescription(params.get("zone.description"));
     zone.setBadgeReader(reader);
+    if (!validation.valid(zone).ok) {
+      response.status = 400;
+      render("@insertZone", zone, reader);
+    }
     zone.save();
     flash.success("Nuova zona %s - %s salvata con successo", zone.getName(), zone.getDescription());
-    BadgeReaders.edit(zone.getBadgeReader().id);
+    BadgeReaders.edit(reader.id);
   }
   
   /**
@@ -94,7 +99,7 @@ public class Zones extends Controller {
     notFoundIfNull(reader);
     rules.checkIfPermitted(BadgeReaders.persistedOwnerTarget(reader.getUser()));
     List<Zone> zones = reader.getZones();
-    if (link == null) {
+    if (link == null || link.getId() != null) {
       link = new ZoneToZones();
     }
     log.debug("Link = {}", link);
@@ -103,28 +108,30 @@ public class Zones extends Controller {
   }
   
   /**
-   * Salva il collegamentro tra due zone di timbratura.
+   * Salva un nuovo collegamento tra due zone di timbratura della stessa sorgente timbratura.
    *
-   * @param link il collegamento tra zone da salvare.
+   * <p>Il collegamento non è un argomento dell'azione: è creato qui dagli id delle zone del
+   * form, così il binding non può caricare e modificare altre entità (es. la sorgente
+   * timbratura di una zona) che verrebbero salvate con il collegamento.</p>
    */
   @PostOnly
-  public static void saveLinks(@Valid ZoneToZones link) {
-    notFoundIfNull(link);
-    // il form crea solo collegamenti nuovi, tra zone della stessa sorgente timbratura: i
-    // permessi si verificano sulla sorgente salvata delle zone
-    if (link.getId() != null) {
+  public static void saveLinks() {
+    final Zone zoneBase = zone(params.get("link.zoneBase.id"));
+    if (zoneBase == null || zoneBase.getBadgeReader() == null) {
       badRequest();
     }
-    final BadgeReader reader = zoneDao.persistedBadgeReader(link.getZoneBase()).orNull();
-    if (reader == null || link.getZoneLinked() != null
-        && !reader.equals(zoneDao.persistedBadgeReader(link.getZoneLinked()).orNull())) {
-      badRequest();
-    }
+    final BadgeReader reader = zoneBase.getBadgeReader();
     rules.checkIfPermitted(BadgeReaders.persistedOwnerTarget(reader.getUser()));
-    link.getZoneBase().setBadgeReader(reader);
-    if (link.getZoneLinked() != null) {
-      link.getZoneLinked().setBadgeReader(reader);
+    final Zone zoneLinked = zone(params.get("link.zoneLinked.id"));
+    if (zoneLinked != null && !reader.equals(zoneLinked.getBadgeReader())) {
+      badRequest();
     }
+    final ZoneToZones link = new ZoneToZones();
+    link.setZoneBase(zoneBase);
+    link.setZoneLinked(zoneLinked);
+    final Integer delay = params.get("link.delay", Integer.class);
+    link.setDelay(delay == null ? 0 : delay);
+    validation.valid(link);
     if (Validation.hasErrors()) {
       response.status = 400;
       List<Zone> zones = reader.getZones();
@@ -156,6 +163,20 @@ public class Zones extends Controller {
   }
   
   /**
+   * La zona con l'id indicato.
+   *
+   * @param id l'id della zona (anche vuoto o non numerico)
+   * @return la zona, o null se l'id non è valido o la zona non esiste
+   */
+  @Util
+  static Zone zone(String id) {
+    if (id == null || !id.trim().matches("\\d{1,18}")) {
+      return null;
+    }
+    return Zone.findById(Long.valueOf(id.trim()));
+  }
+
+  /**
    * Il metodo che elimina un collegamento tra zone.
    *
    * @param linkId l'id del collegamento da eliminare
@@ -165,8 +186,15 @@ public class Zones extends Controller {
   public static void deleteLink(long linkId, boolean confirmed) {
     ZoneToZones link = zoneDao.getLinkById(linkId);
     notFoundIfNull(link);
-    rules.checkIfPermitted(
-        BadgeReaders.persistedOwnerTarget(link.getZoneBase().getBadgeReader().getUser()));
+    final BadgeReader reader = link.getZoneBase().getBadgeReader();
+    if (reader == null) {
+      badRequest();
+    }
+    rules.checkIfPermitted(BadgeReaders.persistedOwnerTarget(reader.getUser()));
+    final BadgeReader linkedReader = link.getZoneLinked().getBadgeReader();
+    if (linkedReader != null && !linkedReader.equals(reader)) {
+      rules.checkIfPermitted(BadgeReaders.persistedOwnerTarget(linkedReader.getUser()));
+    }
     if (!confirmed) {
       confirmed = true;
       render("@deleteLink", link, confirmed);
@@ -180,6 +208,6 @@ public class Zones extends Controller {
 
     flash.success("Eliminato collegamento tra %s e %s ", 
         link.getZoneBase().getName(), link.getZoneLinked().getName());
-    linkZones(link.getZoneBase().getBadgeReader().id, null);
+    linkZones(reader.id, null);
   }
 }

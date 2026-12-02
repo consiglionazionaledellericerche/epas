@@ -24,9 +24,7 @@ import com.querydsl.jpa.JPQLQueryFactory;
 import java.util.List;
 import javax.inject.Inject;
 import javax.persistence.EntityManager;
-import javax.persistence.FlushModeType;
 import models.BadgeReader;
-import models.Zone;
 import models.ZoneToZones;
 import models.query.QZoneToZones;
 
@@ -53,27 +51,6 @@ public class ZoneDao extends DaoBase {
         .selectFrom(zones)
         .where(zones.zoneBase.badgeReader.eq(reader).and(zones.zoneLinked.badgeReader.eq(reader)))
         .fetch();
-  }
-
-  /**
-   * La sorgente timbratura della zona com'è salvata, senza le modifiche fatte in memoria (es.
-   * dal binding dei parametri della richiesta).
-   *
-   * @param zone la zona
-   * @return la sorgente timbratura salvata, se la zona è salvata e ne ha una
-   */
-  public Optional<BadgeReader> persistedBadgeReader(Zone zone) {
-    final Long zoneId = zone == null ? null : zone.getId();
-    if (zoneId == null) {
-      return Optional.absent();
-    }
-    List<Long> ids = getEntityManager()
-        .createQuery("select b.id from Zone z join z.badgeReader b where z.id = :id", Long.class)
-        .setParameter("id", zoneId)
-        .setFlushMode(FlushModeType.COMMIT)
-        .getResultList();
-    return ids.isEmpty() ? Optional.absent()
-        : Optional.of(getEntityManager().find(BadgeReader.class, ids.get(0)));
   }
 
   /**
