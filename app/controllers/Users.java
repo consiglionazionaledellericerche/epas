@@ -250,10 +250,13 @@ public class Users extends Controller {
       if (newOwner != null && newOwner != persistedOwner) {
         rules.checkIfPermitted(newOwner);
       }
-      // togliere la sede proprietaria è riservato agli amministratori di sistema (il controllo
-      // finale sull'utente riuserebbe l'esito calcolato con la sede salvata)
+      // togliere la sede proprietaria: amministratori di sistema, oppure chi ha il permesso sulla
+      // sede della persona collegata (il controllo finale sull'utente riuserebbe l'esito
+      // calcolato con la sede salvata)
       if (newOwner == null && persistedOwner != null
-          && !isSystemAdministrator(Security.getUser().get())) {
+          && !isSystemAdministrator(Security.getUser().get())
+          && !(user.getPerson() != null && user.getPerson().getOffice() != null
+              && rules.check(user.getPerson().getOffice()))) {
         forbidden();
       }
     } else if (user.getOwner() != null) {

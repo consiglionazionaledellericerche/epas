@@ -31,9 +31,11 @@ import models.Qualification;
 import models.Role;
 import models.User;
 import models.UsersRolesOffices;
+import models.enumerate.AccountRole;
 import org.joda.time.LocalDate;
 import org.junit.Test;
 import play.db.jpa.JPA;
+import play.mvc.Http.Response;
 import play.mvc.Router;
 import play.test.FunctionalTest;
 
@@ -321,6 +323,74 @@ public class UserFormBindingTest extends FunctionalTest {
   }
 
   @Test
+  public void userFormRemovesOwnerWhenAllowedOnThePersonOffice() {
+    Person person = h2Examples.activeNormalEmployee(BEGIN_2026);
+    Office office = person.getOffice();
+    User admin = h2Examples.userWithOfficeRole(office, Role.TECHNICAL_ADMIN);
+    User managed = person.getUser();
+    managed.setOwner(office);
+    managed.save();
+    commit();
+
+    login(admin.getUsername());
+    Map<String, String> params = new HashMap<>();
+    params.put("user.id", managed.id.toString());
+    params.put("user.username", managed.getUsername());
+    params.put("user.owner.id", "");
+    assertStatus(302, POST(Router.reverse("Users.save").url, params));
+
+    JPA.em().clear();
+    assertNull(((User) User.findById(managed.id)).getOwner());
+  }
+
+  @Test
+  public void userFormKeepsTheCurrentOwnerAmongTheChoices() {
+    Person person = h2Examples.activeNormalEmployee(BEGIN_2026);
+    User admin = h2Examples.userWithOfficeRole(person.getOffice(), Role.TECHNICAL_ADMIN);
+    Office foreign = h2Examples.activeNormalEmployee(BEGIN_2026).getOffice();
+    User managed = person.getUser();
+    managed.setOwner(foreign);
+    managed.save();
+    commit();
+
+    login(admin.getUsername());
+    Map<String, Object> args = new HashMap<>();
+    args.put("userId", managed.id);
+    Response page = GET(Router.reverse("Users.edit", args).url);
+    assertIsOk(page);
+    assertTrue(getContent(page).matches(
+        "(?s).*<option value=\"" + foreign.id + "\" selected>.*"));
+  }
+
+  @Test
+  public void registryManagerAccountFixesPersonsWithoutOffice() {
+    Person person = h2Examples.activeNormalEmployee(BEGIN_2026);
+    Office office = person.getOffice();
+    Qualification qualification = Qualification.find("byQualification", 4).first();
+    if (qualification == null) {
+      qualification = new Qualification();
+      qualification.setQualification(4);
+      qualification.setDescription("Qualifica di prova");
+      qualification.save();
+    }
+    person.setQualification(qualification);
+    person.setEmail("persona." + UUID.randomUUID() + "@example.org");
+    person.setOffice(null);
+    person.save();
+    User registry = h2Examples.activeNormalEmployee(BEGIN_2026).getUser();
+    registry.getRoles().add(AccountRole.REGISTRY_MANAGER);
+    registry.save();
+    commit();
+
+    login(registry.getUsername());
+    Map<String, String> params = personParams(person, office);
+    assertStatus(302, POST(Router.reverse("Persons.update").url, params));
+
+    JPA.em().clear();
+    assertEquals(office.id, ((Person) Person.findById(person.id)).getOffice().id);
+  }
+
+  @Test
   public void personFormCannotChangeTheUserOfThePerson() {
     Person person = h2Examples.activeNormalEmployee(BEGIN_2026);
     Office office = person.getOffice();
@@ -399,11 +469,15 @@ public class UserFormBindingTest extends FunctionalTest {
   }
 
   private Map<String, String> personParams(Person person) {
+    return personParams(person, person.getOffice());
+  }
+
+  private Map<String, String> personParams(Person person, Office office) {
     Map<String, String> params = new HashMap<>();
     params.put("person.id", person.id.toString());
     params.put("person.name", person.getName());
     params.put("person.surname", person.getSurname());
-    params.put("person.office.id", person.getOffice().id.toString());
+    params.put("person.office.id", office.id.toString());
     if (person.getEmail() != null) {
       params.put("person.email", person.getEmail());
     }

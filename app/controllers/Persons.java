@@ -61,6 +61,7 @@ import models.User;
 import models.UsersRolesOffices;
 import models.VacationPeriod;
 import models.WorkingTimeType;
+import models.enumerate.AccountRole;
 import org.apache.commons.lang.WordUtils;
 import org.joda.time.LocalDate;
 import play.data.validation.Equals;
@@ -257,8 +258,10 @@ public class Persons extends Controller {
     final Office persistedOffice = personDao.persistedOffice(person).orNull();
     if (persistedOffice != null) {
       rules.checkIfPermitted(persistedOffice);
-    } else if (!Users.isSystemAdministrator(Security.getUser().get())) {
-      // persona senza sede: la può correggere solo un amministratore di sistema
+    } else if (!Users.isSystemAdministrator(Security.getUser().get())
+        && !Security.getUser().get().getRoles().contains(AccountRole.REGISTRY_MANAGER)) {
+      // persona senza sede: la può correggere solo un amministratore di sistema o un account
+      // di sistema per l'anagrafica
       forbidden();
     }
 
