@@ -300,6 +300,28 @@ $(function($) {
     }
   });
   
+  /**
+   * Genera una password casuale e la scrive nei campi indicati, mostrandola in chiaro per
+   * poterla copiare (es. nella configurazione del client di un lettore badge).
+   *   <button type="button" data-generate-password="#newPass,#confirmNewPass"
+   *           data-generate-password-length="24">
+   */
+  $(document.body).on('click', 'button[data-generate-password]', function (e) {
+    e.preventDefault();
+    var $button = $(this);
+    var alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789-_.!@#%+=';
+    var length = parseInt($button.attr('data-generate-password-length'), 10) || 24;
+    var values = new Uint32Array(length);
+    window.crypto.getRandomValues(values);
+    var password = '';
+    for (var i = 0; i < length; i++) {
+      password += alphabet.charAt(values[i] % alphabet.length);
+    }
+    $button.closest('form').find($button.attr('data-generate-password')).each(function () {
+      $(this).attr('type', 'text').val(password);
+    });
+  });
+
   function toggleChevron(e) {
     var $fa = $(e.target).prev('.panel-heading').find('i.fa');
     if (e.type == "hide") {

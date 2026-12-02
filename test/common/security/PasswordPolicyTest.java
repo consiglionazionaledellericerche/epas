@@ -1,0 +1,130 @@
+/*
+ * Copyright (C) 2026  Consiglio Nazionale delle Ricerche
+ *
+ *     This program is free software: you can redistribute it and/or modify
+ *     it under the terms of the GNU Affero General Public License as
+ *     published by the Free Software Foundation, either version 3 of the
+ *     License, or (at your option) any later version.
+ *
+ *     This program is distributed in the hope that it will be useful,
+ *     but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *     GNU Affero General Public License for more details.
+ *
+ *     You should have received a copy of the GNU Affero General Public License
+ *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package common.security;
+
+import common.security.PasswordPolicy.Kind;
+import common.security.PasswordPolicy.Violation;
+import java.util.List;
+import java.util.stream.Collectors;
+import org.junit.After;
+import org.junit.Test;
+import play.Play;
+import play.test.UnitTest;
+
+/**
+ * Requisiti delle nuove password di utenti e lettori badge.
+ */
+public class PasswordPolicyTest extends UnitTest {
+
+  @After
+  public void restoreConfiguration() {
+    Play.configuration.remove(PasswordPolicy.MIN_LENGTH);
+    Play.configuration.remove(PasswordPolicy.BADGE_READER_MIN_LENGTH);
+  }
+
+  private static List<String> keys(String password, Kind kind, String... personalData) {
+    return PasswordPolicy.check(password, kind, personalData).stream()
+        .map(v -> v.key).collect(Collectors.toList());
+  }
+
+  @Test
+  public void strongPasswordsAreAccepted() {
+    assertTrue(keys("Tr0ta-Lago-Ve", Kind.USER).isEmpty());
+    // passphrase lunga: nessun vincolo sui tipi di carattere
+    assertTrue(keys("cavallo batteria graffetta", Kind.USER).isEmpty());
+    assertTrue(keys("Xk7#pQ2v-Lm9!Rt4wZ", Kind.BADGE_READER).isEmpty());
+  }
+
+  @Test
+  public void emptyPasswordIsRequired() {
+    assertEquals(List.of("validation.password.required"), keys(null, Kind.USER));
+    assertEquals(List.of("validation.password.required"), keys("", Kind.USER));
+  }
+
+  @Test
+  public void lengthDependsOnKind() {
+    List<Violation> user = PasswordPolicy.check("Ab3-xyzQ", Kind.USER);
+    assertEquals("validation.password.tooShort", user.get(0).key);
+    assertEquals("12", user.get(0).argument);
+    // 13 caratteri: va bene per un utente, non per un lettore badge
+    assertTrue(keys("Tr0ta-Lago-Ve", Kind.USER).isEmpty());
+    List<Violation> reader = PasswordPolicy.check("Tr0ta-Lago-Ve", Kind.BADGE_READER);
+    assertEquals("validation.password.tooShort", reader.get(0).key);
+    assertEquals("16", reader.get(0).argument);
+    assertTrue(keys("x".repeat(64) + "Ab3-yz" + "w".repeat(70), Kind.USER)
+        .contains("validation.password.tooLong"));
+  }
+
+  @Test
+  public void lengthIsConfigurable() {
+    Play.configuration.setProperty(PasswordPolicy.MIN_LENGTH, "14");
+    Play.configuration.setProperty(PasswordPolicy.BADGE_READER_MIN_LENGTH, "10");
+    assertEquals(14, PasswordPolicy.minLength(Kind.USER));
+    // il minimo dei lettori badge non scende sotto quello degli utenti
+    assertEquals(14, PasswordPolicy.minLength(Kind.BADGE_READER));
+    Play.configuration.setProperty(PasswordPolicy.MIN_LENGTH, "non-numerico");
+    assertEquals(PasswordPolicy.DEFAULT_MIN_LENGTH, PasswordPolicy.minLength(Kind.USER));
+  }
+
+  @Test
+  public void shortPasswordsNeedThreeCharacterClasses() {
+    assertTrue(keys("trotalagovers", Kind.USER)
+        .contains("validation.password.characterClasses"));
+    assertTrue(keys("trotalago2026", Kind.USER)
+        .contains("validation.password.characterClasses"));
+    assertFalse(keys("Trotalago2026", Kind.USER)
+        .contains("validation.password.characterClasses"));
+    assertFalse(keys("trotalagoversilia", Kind.USER)
+        .contains("validation.password.characterClasses"));
+  }
+
+  @Test
+  public void repetitivePasswordsAreRejected() {
+    assertTrue(keys("aaaaaaaaaaaaaaaaaaaa", Kind.USER).contains("validation.password.repetitive"));
+    assertTrue(keys("abababababababababab", Kind.USER).contains("validation.password.repetitive"));
+  }
+
+  @Test
+  public void commonPasswordsAreRejectedAlsoWithDigitsAndSymbols() {
+    assertTrue(keys("Password2026!", Kind.USER).contains("validation.password.common"));
+    assertTrue(keys("JUVENTUS_1897!!", Kind.USER).contains("validation.password.common"));
+    assertTrue(PasswordPolicy.isCommon("1234567890"));
+    assertFalse(PasswordPolicy.isCommon("Juventus-Sole-Montagna-42"));
+  }
+
+  @Test
+  public void personalDataIsRejected() {
+    String[] data = {"mario.rossi", "Mario", "Rossi", "mario.rossi@example.org"};
+    assertTrue(keys("Rossi-Sempre-2026", Kind.USER, data)
+        .contains("validation.password.personalData"));
+    assertTrue(keys("xx-MARIO.ROSSI-yy", Kind.USER, data)
+        .contains("validation.password.personalData"));
+    assertTrue(keys("Lettore-PISA01-ingresso", Kind.BADGE_READER, "reader.pisa", "PISA01")
+        .contains("validation.password.personalData"));
+    assertFalse(keys("Tr0ta-Lago-Ve", Kind.USER, data)
+        .contains("validation.password.personalData"));
+    // dati troppo corti o assenti sono ignorati
+    assertTrue(keys("Tr0ta-Lago-Ve", Kind.USER, "Ve", null, "").isEmpty());
+  }
+
+  @Test
+  public void blocklistIsLoaded() {
+    assertTrue(PasswordPolicy.blocklist().contains("password"));
+    assertFalse(PasswordPolicy.blocklist().stream().anyMatch(s -> s.startsWith("#")));
+  }
+}

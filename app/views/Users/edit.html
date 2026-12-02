@@ -20,6 +20,7 @@
 		#{f.input 'user.username', value:username?:user?.username /}
 		#{f.input 'password' , type:'password', value: password?:'' /}
 		#{f.input 'confirmPassword' , type:'password', value: confirmPassword?:'' /}
+		#{passwordRequirements badgeReader:user?.badgeReader != null /}
 		#{f.input 'user.subjectId' /}
 		#{f.selectModel 'user.owner' , items: templateUtility.technicalAdminOffices /}
 

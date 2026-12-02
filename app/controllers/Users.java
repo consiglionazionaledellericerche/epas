@@ -22,6 +22,7 @@ import com.google.common.base.Strings;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Sets;
 import com.querydsl.core.QueryResults;
+import common.security.PasswordPolicy;
 import common.security.SecurityRules;
 import dao.OfficeDao;
 import dao.UserDao;
@@ -238,6 +239,9 @@ public class Users extends Controller {
     if (!user.isPersistent() && !Security.getUser().get().isSystemUser()
         && user.getRoles().isEmpty() && user.getOwner() == null) {
       Validation.addError("user.owner", "Specificare una sede proprietaria");
+    }
+    if (!Strings.isNullOrEmpty(password)) {
+      PasswordPolicy.validate("password", password, user);
     }
     if (Validation.hasErrors()) {
       log.warn("validation errors for {}: {}", user, validation.errorsMap());

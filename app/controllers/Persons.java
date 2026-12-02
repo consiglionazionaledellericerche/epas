@@ -18,9 +18,11 @@
 package controllers;
 
 import com.google.common.base.Optional;
+import com.google.common.base.Strings;
 import com.google.common.collect.FluentIterable;
 import com.google.common.collect.ImmutableSet;
 import com.google.gdata.util.common.base.Preconditions;
+import common.security.PasswordPolicy;
 import common.security.SecurityRules;
 import dao.GeneralSettingDao;
 import dao.OfficeDao;
@@ -61,7 +63,6 @@ import models.WorkingTimeType;
 import org.apache.commons.lang.WordUtils;
 import org.joda.time.LocalDate;
 import play.data.validation.Equals;
-import play.data.validation.MinSize;
 import play.data.validation.Required;
 import play.data.validation.Valid;
 import play.data.validation.Validation;
@@ -409,17 +410,19 @@ public class Persons extends Controller {
    * @param confermaPassword ripeti
    */
   public static void savePassword(@Required String vecchiaPassword,
-      @MinSize(5) @Required String nuovaPassword, @Required @Equals(value = "nuovaPassword",
+      @Required String nuovaPassword, @Required @Equals(value = "nuovaPassword",
           message = "Le password non corrispondono") String confermaPassword) {
-
-    if (Validation.hasErrors()) {
-      flash.error("Correggere gli errori riportati");
-      final User user = Security.getUser().get();
-      render("@changePassword", vecchiaPassword, nuovaPassword, confermaPassword, user);
-    }
 
     final User user = Security.getUser().orNull();
     notFoundIfNull(user);
+
+    if (!Strings.isNullOrEmpty(nuovaPassword)) {
+      PasswordPolicy.validate("nuovaPassword", nuovaPassword, user);
+    }
+    if (Validation.hasErrors()) {
+      flash.error("Correggere gli errori riportati");
+      render("@changePassword", vecchiaPassword, nuovaPassword, confermaPassword, user);
+    }
 
     if (!user.checkPassword(vecchiaPassword)) {
       flash.error("Nessuna corrispondenza trovata fra utente e vecchia password inserita.");
