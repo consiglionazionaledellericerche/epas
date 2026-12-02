@@ -207,6 +207,7 @@ public class UserFormBindingTest extends FunctionalTest {
     params.put("user.id", victim.id.toString());
     params.put("user.username", victim.getUsername());
     params.put("user.password", NEW_PASSWORD);
+    params.put("confirmPassword", NEW_PASSWORD);
     assertStatus(400, POST(Router.reverse("BadgeReaders.save").url, params));
 
     JPA.em().clear();
@@ -282,6 +283,28 @@ public class UserFormBindingTest extends FunctionalTest {
     User admin = h2Examples.userWithOfficeRole(office, Role.TECHNICAL_ADMIN);
     User managed = new User();
     managed.setUsername("utente." + UUID.randomUUID());
+    managed.setOwner(office);
+    managed.save();
+    commit();
+
+    login(admin.getUsername());
+    Map<String, String> params = new HashMap<>();
+    params.put("user.id", managed.id.toString());
+    params.put("user.username", managed.getUsername());
+    params.put("user.owner.id", "");
+    assertStatus(403, POST(Router.reverse("Users.save").url, params));
+
+    JPA.em().clear();
+    assertEquals(office.id, ((User) User.findById(managed.id)).getOwner().id);
+  }
+
+  @Test
+  public void userFormCannotRemoveOwnerOfUserWithPersonInOtherOffice() {
+    Person colleague = h2Examples.activeNormalEmployee(BEGIN_2026);
+    Office office = colleague.getOffice();
+    User admin = h2Examples.userWithOfficeRole(office, Role.TECHNICAL_ADMIN);
+    Person other = h2Examples.activeNormalEmployee(BEGIN_2026);
+    User managed = other.getUser();
     managed.setOwner(office);
     managed.save();
     commit();

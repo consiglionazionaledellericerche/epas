@@ -250,9 +250,9 @@ public class Users extends Controller {
       if (newOwner != null && newOwner != persistedOwner) {
         rules.checkIfPermitted(newOwner);
       }
-      // senza sede proprietaria e senza persona l'utente è gestibile solo dagli amministratori
-      // di sistema
-      if (newOwner == null && persistedOwner != null && user.getPerson() == null
+      // togliere la sede proprietaria è riservato agli amministratori di sistema (il controllo
+      // finale sull'utente riuserebbe l'esito calcolato con la sede salvata)
+      if (newOwner == null && persistedOwner != null
           && !isSystemAdministrator(Security.getUser().get())) {
         forbidden();
       }
