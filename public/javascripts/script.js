@@ -284,6 +284,25 @@ $(function($) {
   });
 
   /**
+   * Invio automatico del form al cambio del valore (selettori di giorno, persona e sede del
+   * menu, caricamento di file): sostituisce gli handler inline onChange, non ammessi dalla
+   * Content Security Policy. select2 notifica il cambio con un evento change di jQuery.
+   */
+  $(document.body).on('change', ':input[data-autosubmit]', function () {
+    if (this.form) {
+      this.form.submit();
+    }
+  });
+
+  /**
+   * Pulsanti 'Indietro' che tornano alla pagina precedente.
+   */
+  $(document.body).on('click', '[data-history-back]', function (e) {
+    e.preventDefault();
+    history.go(-1);
+  });
+
+  /**
    * conferma sulle form.
    */
   $(document.body).on('click', 'input[data-confirm], button[data-confirm], a[data-confirm]', function (e) {

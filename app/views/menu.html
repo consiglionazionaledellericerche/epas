@@ -37,11 +37,11 @@
 </ul>
 #{/if}
 #{if switchDay }
-#{form @SwitchTemplate.updateDay(), class: 'navbar-form navbar-left my-navbar-form', onChange:'javascript:this.form.submit()' }
+#{form @SwitchTemplate.updateDay(), class: 'navbar-form navbar-left my-navbar-form' }
 #{f.hidden 'actionSelected' /}
 <div class="form-group">
   <!-- Lista giorni -->
-  #{select 'day', value:session.get("daySelected"), class:'form-control', id:'day', onChange:'javascript:this.form.submit()'}
+  #{select 'day', value:session.get("daySelected"), class:'form-control', id:'day', 'data-autosubmit':'true'}
   #{list items:1..currentData.daysInMonth(), as:'d'}
   #{option d}${d}#{/option}
   #{/list}
@@ -51,12 +51,11 @@
 #{/form}
 #{/if}
 #{if switchPerson}
-#{form @SwitchTemplate.updatePerson(), class: 'navbar-form navbar-left my-navbar-form',
-onChange:'javascript:this.form.submit()' }
+#{form @SwitchTemplate.updatePerson(), class: 'navbar-form navbar-left my-navbar-form' }
 #{f.hidden 'actionSelected' /}
 <div class="form-group">
   <div class="form-group">
-    <select name="person.id" data-switcher onChange="javascript:this.form.submit()">
+    <select name="person.id" data-switcher data-autosubmit>
       #{list items:navPersons, as:'person'}
       <option value="${person.id}" #{if person?.id == currentData.personId} selected#{/if}>${person.surname + ' ' + person.name}</option>
       #{/list}
@@ -66,11 +65,10 @@ onChange:'javascript:this.form.submit()' }
 #{/form}
 #{/if}
 #{if switchOffice}
-#{form @SwitchTemplate.updateOffice(), class: 'navbar-form navbar-left my-navbar-form',
-onChange:'javascript:this.form.submit()' }
+#{form @SwitchTemplate.updateOffice(), class: 'navbar-form navbar-left my-navbar-form' }
 #{f.hidden 'actionSelected' /}
 <div class="form-group">
-  <select name="office.id" data-switcher onChange="javascript:this.form.submit()">
+  <select name="office.id" data-switcher data-autosubmit>
     #{list items:navOffices, as:'office'}
       <option value="${office.id}" #{if office?.id == currentData.officeId} selected#{/if}>${office.name}</option>
     #{/list}

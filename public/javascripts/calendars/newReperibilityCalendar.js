@@ -266,3 +266,10 @@ function getCurrentViewDate(input) {
   var currentViewDate = $('[data-calendar]').fullCalendar('getDate').format();
   $(input).val(currentViewDate);
 }
+
+// Cambio dell'attività: il form è inviato con la data mostrata dal calendario.
+// Sostituisce l'handler inline onChange, non ammesso dalla Content Security Policy.
+$(document).on('change', 'form[data-calendar-switcher]', function () {
+  getCurrentViewDate('#date');
+  this.submit();
+});

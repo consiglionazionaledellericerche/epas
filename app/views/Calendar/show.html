@@ -21,7 +21,7 @@
 <div class="row">
     <div class="col-sm-6 col-sm-offset-3">
         #{form action:@Calendar.show(), method:'POST', class:'form form-horizontal',
-        onChange:"getCurrentViewDate('#date'); this.submit();" }
+        'data-calendar-switcher':'true' }
         #{f.hidden 'date' /}
         #{f.selectModel 'activity', items:activities, value: activitySelected /}
         #{/form}
