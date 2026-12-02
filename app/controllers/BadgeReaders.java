@@ -23,6 +23,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import com.querydsl.core.QueryResults;
 import common.security.PasswordPolicy;
+import common.security.PostOnly;
 import common.security.SecurityRules;
 import dao.BadgeDao;
 import dao.BadgeReaderDao;
@@ -135,6 +136,7 @@ public class BadgeReaders extends Controller {
    *
    * @param id identificativo del badge reader da eliminare.
    */
+  @PostOnly
   public static void delete(Long id) {
 
     final BadgeReader badgeReader = BadgeReader.findById(id);
@@ -164,6 +166,7 @@ public class BadgeReaders extends Controller {
    *
    * @param badgeReader l'oggetto per cui si vogliono cambiare le impostazioni.
    */
+  @PostOnly
   public static void updateInfo(@Valid BadgeReader badgeReader, @Valid Office owner) {
 
     if (Validation.hasErrors()) {
@@ -189,6 +192,7 @@ public class BadgeReaders extends Controller {
    * @param user Utente a cui modificare la password.
    * @param newPass nuova password da associare al lettore.
    */
+  @PostOnly
   public static void changePassword(@Valid User user, @Required String newPass,
       @Required @Equals(value = "newPass", message = "Le password non corrispondono")
           String confirmNewPass) {
@@ -225,6 +229,7 @@ public class BadgeReaders extends Controller {
    * @param badgeReader l'oggetto badge reader da salvare.
    * @param user l'utente creato a partire dal badge reader.
    */
+  @PostOnly
   public static void save(@Valid BadgeReader badgeReader, @Valid Office office, @Valid User user,
       String confirmPassword) {
 
@@ -268,6 +273,7 @@ public class BadgeReaders extends Controller {
   /**
    * Salva la nuova associazione.
    */
+  @PostOnly
   public static void saveBadgeSystems(@Valid BadgeReader badgeReader, boolean confirmed) {
 
     rules.checkIfPermitted(badgeReader.getUser().getOwner());

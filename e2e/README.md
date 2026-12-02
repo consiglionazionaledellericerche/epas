@@ -10,7 +10,7 @@ Servono docker e Node 22 o successivo.
 
 ```
 docker build -t epas:e2e .
-e2e/stack.sh up epas:e2e          # postgres vuoto + ePAS su http://localhost:9000
+e2e/stack.sh up epas:e2e          # postgres vuoto, Attestati finto, ePAS su http://localhost:9000
 cd e2e
 npm ci
 npx playwright install chromium   # solo la prima volta
@@ -41,13 +41,20 @@ falliscono. Se `CSRF_MODE` è impostata anche per Playwright con un valore diver
 `enforce`, il test sulle richieste rifiutate è saltato.
 
 Non lanciare i test contro un ePAS con dati reali: `global-setup.ts` crea tre persone e i
-test modificano la nota di un giorno del cartellino (poi ripristinano il valore precedente)
-e assegnano gli straordinari di un mese al dipendente dei grafici (poi li azzerano e ne
-disabilitano il codice: resta la competenza con zero ore).
+test modificano la nota di un giorno del cartellino (poi ripristinano il valore precedente),
+inseriscono una timbratura (poi la eliminano) e assegnano gli straordinari di un mese al
+dipendente dei grafici (poi li azzerano e ne disabilitano il codice: resta la competenza con
+zero ore).
 
 ## Struttura
 
 - `stack.sh` avvia e ferma i container.
+- `fake-attestati/server.mjs` è il server di Attestati finto avviato da `stack.sh` (in un
+  container node, senza dipendenze): risponde alle chiamate in lettura della pagina di invio
+  degli attestati, con le matricole di `ATTESTATI_MATRICOLE` in `stack.sh`. ePAS è avviato con
+  le funzioni di Attestati abilitate; `e2e/stack.sh attestati-logs` mostra le richieste ricevute.
+  Con un ePAS diverso da quello di `stack.sh` (`E2E_BASE_URL`) il test della pagina degli
+  attestati richiede lo stesso server finto.
 - `global-setup.ts` gira una volta prima dei test: con l'utente admin crea il dipendente
   di prova, un amministratore del personale della sede e un dipendente con l'apostrofo nel
   cognome usato nei grafici, tutti con un contratto, e salva in `.auth/` le sessioni
