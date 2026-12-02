@@ -445,37 +445,46 @@ public class InformationRequestDao extends DaoBase {
       InformationType informationType, Person signer, BooleanBuilder conditions) {
     final QInformationRequest informationRequest = QInformationRequest.informationRequest;
 
-    if (uros.stream().anyMatch(uro -> uro.getRole().getName().equals(Role.SEAT_SUPERVISOR)
-        || uro.getRole().getName().equals(Role.PERSONNEL_ADMIN))) {
-      List<Office> officeList = uros.stream().map(u -> u.getOffice()).collect(Collectors.toList());
-      conditions = seatSupervisorQuery(officeList, conditions, signer);
-      return getQueryFactory().selectFrom(informationRequest).where(conditions).fetch();
-    } else {
+    List<Office> officeList = officesWithRole(uros, Role.SEAT_SUPERVISOR);
+    if (officeList.isEmpty()) {
       return Lists.newArrayList();
     }
+    return getQueryFactory().selectFrom(informationRequest)
+        .where(seatSupervisorQuery(officeList, conditions, signer)).fetch();
   }
 
   /**
-   * Lista delle InformationRequest da Approvare come responsabile di sede.
+   * Lista delle InformationRequest da Approvare come amministratore del personale.
    */
   private List<InformationRequest> toApproveResultsAsPersonnelAdmin(List<UsersRolesOffices> uros,
       InformationType informationType, Person signer, BooleanBuilder conditions) {
     final QInformationRequest informationRequest = QInformationRequest.informationRequest;
 
-    if (uros.stream().anyMatch(uro -> uro.getRole().getName().equals(Role.PERSONNEL_ADMIN))) {
-      List<Office> officeList = uros.stream().map(u -> u.getOffice()).collect(Collectors.toList());
-      conditions = personnelAdminQuery(officeList, conditions, signer);
-      return getQueryFactory().selectFrom(informationRequest).where(conditions).fetch();
-    } else {
+    List<Office> officeList = officesWithRole(uros, Role.PERSONNEL_ADMIN);
+    if (officeList.isEmpty()) {
       return Lists.newArrayList();
     }
+    return getQueryFactory().selectFrom(informationRequest)
+        .where(personnelAdminQuery(officeList, conditions, signer)).fetch();
   }
 
+  /**
+   * Le sedi su cui l'utente ha il ruolo indicato.
+   *
+   * @param uros     i ruoli dell'utente
+   * @param roleName il nome del ruolo
+   * @return le sedi, senza ripetizioni.
+   */
+  private static List<Office> officesWithRole(List<UsersRolesOffices> uros, String roleName) {
+    return uros.stream().filter(uro -> uro.getRole().getName().equals(roleName))
+        .map(UsersRolesOffices::getOffice).distinct().collect(Collectors.toList());
+  }
 
   /**
-   * Ritorna le condizioni con l'aggiunta di quelle relative al responsabile di sede.
+   * Ritorna le condizioni con l'aggiunta di quelle relative al responsabile di sede, senza
+   * modificare quelle passate.
    *
-   * @param officeList la lista delle sedi
+   * @param officeList le sedi su cui il firmatario è responsabile di sede
    * @param condition  le condizioni pregresse
    * @param signer     colui che deve firmare la richiesta
    * @return le condizioni per determinare se il responsabile di sede è coinvolto nell'approvazione.
@@ -486,30 +495,32 @@ public class InformationRequestDao extends DaoBase {
     BooleanBuilder isGroupManagerStaff = 
         new BooleanBuilder(informationRequest.managerApprovalRequired.isTrue())
           .and(informationRequest.managerApproved.isNull());
-    condition.and(informationRequest.person.office.in(officeList))
+    // solo le sedi su cui ha il ruolo: InformationRequestManager.checkInformationRequestEvent
+    // non gli permette di approvare le richieste delle altre sedi, nemmeno le proprie
+    return new BooleanBuilder(condition)
+        .and(informationRequest.person.office.in(officeList))
         .and(informationRequest.officeHeadApprovalRequired.isTrue()
             .and(informationRequest.officeHeadApproved.isNull())).andNot(isGroupManagerStaff);
-
-    return condition;
   }
 
   /**
-   * Ritorna le condizioni con l'aggiunta di quelle relative al responsabile di sede.
+   * Ritorna le condizioni con l'aggiunta di quelle relative all'amministratore del personale,
+   * senza modificare quelle passate.
    *
-   * @param officeList la lista delle sedi
+   * @param officeList le sedi su cui il firmatario è amministratore del personale
    * @param condition  le condizioni pregresse
    * @param signer     colui che deve firmare la richiesta
-   * @return le condizioni per determinare se il responsabile di sede è coinvolto nell'approvazione.
+   * @return le condizioni per determinare se l'amministratore del personale è coinvolto
+   *     nell'approvazione.
    */
   private BooleanBuilder personnelAdminQuery(List<Office> officeList,
       BooleanBuilder condition, Person signer) {
 
     final QInformationRequest informationRequest = QInformationRequest.informationRequest;
-    condition.and(informationRequest.person.office.in(officeList))
+    return new BooleanBuilder(condition)
+        .and(informationRequest.person.office.in(officeList))
         .and(informationRequest.administrativeApprovalRequired.isTrue()
             .and(informationRequest.administrativeApproved.isNull()));
-
-    return condition;
   }
   
   /**

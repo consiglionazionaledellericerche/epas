@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Lettori badge: campo di conferma della password e pulsante per generare una password
     casuale (#779).
 ### Fixed
+  - Flussi informativi da approvare: il responsabile di sede e l'amministratore del personale
+    vedono, anche nei badge del menu, solo le richieste delle sedi su cui hanno quel ruolo e non
+    quelle delle sedi su cui hanno altri ruoli. Le condizioni dei due ruoli non si sommano più
+    per chi li ha entrambi (#724).
   - Selettori di persona, sede e giorno nel menu, scelta dell'attività nei calendari di turni
     e reperibilità e riquadri laterali dei calendari: le richieste sono in GET perché non
     modificano dati. Con una pagina aperta prima di un nuovo login non vengono più segnalate
