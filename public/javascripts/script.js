@@ -148,7 +148,9 @@ $(function($) {
     $spinner.removeClass('hidden');
     $spinner.addClass('visible');
     url = url.substring(0, url.indexOf('?'));
-    method = 'get';
+    // data-method="post" per le azioni che modificano dati: il token anti-CSRF è aggiunto
+    // nell'header X-CSRF-Token da ajaxPrefilter
+    var method = String($a.data('method') || 'get').toUpperCase() === 'GET' ? 'get' : 'post';
     // TODO: chiamata ajax simile alla versione form. 
     $.ajax({
       type: method,
@@ -299,7 +301,47 @@ $(function($) {
       e.stopPropagation()
     }
   });
-  
+
+  /**
+   * I link con data-method="post" (o "delete", usato dal tag b.delete) eseguono l'azione con
+   * un form POST con il token anti-CSRF: le azioni che modificano dati non accettano GET.
+   * Deve restare dopo il gestore di data-confirm, che annulla il primo click finché l'utente
+   * non conferma.
+   */
+  $(document.body).on('click', 'a[data-method]', function (e) {
+    var $a = $(this);
+    if (e.isDefaultPrevented() || String($a.data('method')).toUpperCase() === 'GET') {
+      return;
+    }
+    e.preventDefault();
+    // un secondo clic mentre la richiesta è in corso la invierebbe di nuovo (es. due
+    // approvazioni della stessa richiesta, con un errore di lock sulla seconda)
+    if ($a.hasClass('data-method-pending')) {
+      return;
+    }
+    if (!$a.attr('target')) {
+      $a.addClass('data-method-pending disabled').attr('aria-disabled', 'true');
+    }
+    var $form = $('<form method="post" class="hidden"></form>').attr('action', $a.attr('href'));
+    var token = $('meta[name="csrf-token"]').attr('content');
+    if (token) {
+      $('<input type="hidden" name="authenticityToken">').val(token).appendTo($form);
+    }
+    if ($a.attr('target')) {
+      $form.attr('target', $a.attr('target'));
+    }
+    $form.appendTo(document.body).submit();
+  });
+
+  // tornando alla pagina con il pulsante indietro il browser può ripristinarla dalla cache con
+  // i link ancora disattivati
+  $(window).on('pageshow', function (e) {
+    if (e.originalEvent && e.originalEvent.persisted) {
+      $('a.data-method-pending').removeClass('data-method-pending disabled')
+        .removeAttr('aria-disabled');
+    }
+  });
+
   function toggleChevron(e) {
     var $fa = $(e.target).prev('.panel-heading').find('i.fa');
     if (e.type == "hide") {
@@ -317,9 +359,14 @@ $(function($) {
   //  <i class="fa fa-spin fa-spinner fa-2x"></i> Caricamento test in corso...
   //  </div>
   //</div>  
+  // Con data-load-method="post" il contenuto è caricato in POST (con il token anti-CSRF
+  // aggiunto da ajaxPrefilter): serve quando l'azione caricata modifica dati, ad esempio
+  // l'invio ad Attestati di Certifications.process.
   $('[data-load-async]', this).each(function() {
     var $this = $(this);
-    $this.load($this.data('loadAsync'), function() {
+    var post = String($this.data('loadMethod')).toUpperCase() === 'POST';
+    // load() usa POST quando riceve i dati come oggetto
+    $this.load($this.data('loadAsync'), post ? {} : undefined, function() {
       $this.initepas();
     });
   });
