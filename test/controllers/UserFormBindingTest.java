@@ -414,6 +414,32 @@ public class UserFormBindingTest extends FunctionalTest {
   }
 
   @Test
+  public void internalParamsInQueryStringOfNonFormRequestsAreIgnored() {
+    Person colleague = h2Examples.activeNormalEmployee(BEGIN_2026);
+    User admin = h2Examples.userWithOfficeRole(colleague.getOffice(), Role.TECHNICAL_ADMIN);
+    Person other = h2Examples.activeNormalEmployee(BEGIN_2026);
+    User otherUser = other.getUser();
+    otherUser.setOwner(other.getOffice());
+    otherUser.save();
+    commit();
+
+    login(admin.getUsername());
+    // %ZZ non è decodificabile e la chiave è codificata: Play la decodifica comunque
+    String url = Router.reverse("Users.save").url + "?x=%ZZ&user.id=" + otherUser.id
+        + "&user.will%42eSaved=true&user.disabled=true";
+    assertStatus(403, POST(url, "application/json", "{}"));
+
+    JPA.em().clear();
+    assertFalse(((User) User.findById(otherUser.id)).isDisabled());
+  }
+
+  @Test
+  public void permissionHelpersAreNotActions() throws NoSuchMethodException {
+    assertNotNull(BadgeReaders.class.getMethod("ownerOrUser", User.class)
+        .getAnnotation(play.mvc.Util.class));
+  }
+
+  @Test
   public void personFormAnswersNotFoundForMissingPersons() {
     Person colleague = h2Examples.activeNormalEmployee(BEGIN_2026);
     User registry = h2Examples.activeNormalEmployee(BEGIN_2026).getUser();

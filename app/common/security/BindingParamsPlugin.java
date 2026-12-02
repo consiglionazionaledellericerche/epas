@@ -18,9 +18,8 @@
 package common.security;
 
 import java.lang.reflect.Method;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -42,7 +41,8 @@ import play.mvc.Scope;
  * gli argomenti dell'azione nel suo beforeActionInvocation.</p>
  *
  * <p>Il corpo della richiesta viene letto solo se contiene parametri di form: altrimenti (es.
- * JSON) resta disponibile all'azione, e basta controllare la query string.</p>
+ * JSON) resta disponibile all'azione, e si controllano solo i parametri già decodificati da
+ * Play (query string e route).</p>
  */
 @Slf4j
 public class BindingParamsPlugin extends PlayPlugin {
@@ -57,11 +57,12 @@ public class BindingParamsPlugin extends PlayPlugin {
     if (params == null || request == null) {
       return;
     }
-    if (!hasFormBody(request.contentType) && !mentionsInternalParam(request.querystring)) {
-      return;
-    }
+    // Per le richieste senza form bastano i parametri già decodificati da Play (query string e
+    // route): params.all() leggerebbe il corpo, che deve restare disponibile all'azione.
+    final Collection<String> names = hasFormBody(request.contentType)
+        ? params.all().keySet() : params.data.keySet();
     List<String> removed = new ArrayList<>();
-    for (String name : new ArrayList<>(params.all().keySet())) {
+    for (String name : names) {
       if (isInternal(name)) {
         removed.add(name);
       }
@@ -88,25 +89,6 @@ public class BindingParamsPlugin extends PlayPlugin {
     final String type = contentType.toLowerCase(Locale.ROOT);
     return type.startsWith("application/x-www-form-urlencoded")
         || type.startsWith("multipart/");
-  }
-
-  /**
-   * Indica se la query string potrebbe contenere un parametro interno.
-   *
-   * @param querystring la query string della richiesta
-   * @return true se, decodificata, contiene willBeSaved (senza distinguere le maiuscole)
-   */
-  static boolean mentionsInternalParam(String querystring) {
-    if (querystring == null || querystring.isEmpty()) {
-      return false;
-    }
-    String decoded;
-    try {
-      decoded = URLDecoder.decode(querystring, StandardCharsets.UTF_8);
-    } catch (IllegalArgumentException e) {
-      decoded = querystring;
-    }
-    return decoded.toLowerCase(Locale.ROOT).contains(WILL_BE_SAVED.toLowerCase(Locale.ROOT));
   }
 
   /**

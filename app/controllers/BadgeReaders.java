@@ -51,6 +51,7 @@ import play.data.validation.Required;
 import play.data.validation.Valid;
 import play.data.validation.Validation;
 import play.mvc.Controller;
+import play.mvc.Util;
 import play.mvc.With;
 
 /**
@@ -416,6 +417,7 @@ public class BadgeReaders extends Controller {
    * @param user l'utente del lettore badge
    * @return la sede proprietaria, o l'utente se non ha una sede proprietaria
    */
+  @Util
   public static Object ownerOrUser(User user) {
     return user.getOwner() != null ? user.getOwner() : user;
   }
