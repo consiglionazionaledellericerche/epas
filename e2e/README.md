@@ -41,9 +41,10 @@ falliscono. Se `CSRF_MODE` è impostata anche per Playwright con un valore diver
 `enforce`, il test sulle richieste rifiutate è saltato.
 
 Non lanciare i test contro un ePAS con dati reali: `global-setup.ts` crea tre persone e i
-test modificano la nota di un giorno del cartellino (poi ripristinano il valore precedente)
-e assegnano gli straordinari di un mese al dipendente dei grafici (poi li azzerano e ne
-disabilitano il codice: resta la competenza con zero ore).
+test modificano la nota di un giorno del cartellino (poi ripristinano il valore precedente),
+inseriscono una timbratura (poi la eliminano) e assegnano gli straordinari di un mese al
+dipendente dei grafici (poi li azzerano e ne disabilitano il codice: resta la competenza con
+zero ore).
 
 ## Struttura
 
