@@ -430,14 +430,15 @@ public class TeleworkStampingManager {
   }
 
   /**
-   * Cancella l'assenza 103RT dal cartellino del dipendente.
+   * Cancella l'assenza 103RT dal cartellino del dipendente. Il ricalcolo della situazione è a
+   * carico del chiamante.
    *
    * @param pd il personDay relativo al giorno in cui rimuovere l'assenza
    */
   public void deleteTeleworkAbsenceCode(PersonDay pd) {
     AbsenceType absenceType = absenceDao.absenceTypeByCode("103RT").get();
     int deleted = absenceManager
-        .removeAbsencesInPeriod(pd.getPerson(), pd.getDate(), pd.getDate(), absenceType);
+        .removeAbsencesInPeriod(pd.getPerson(), pd.getDate(), pd.getDate(), absenceType, false);
 
     if (deleted > 0) {
       log.info("Rimossi {} codici assenza di tipo {}", deleted, absenceType.getCode());

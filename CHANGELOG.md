@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     nella pagina quando il salvataggio non supera la validazione (#779).
   - Modifica di un utente esistente: i permessi sono verificati prima della validazione (#779).
   - Log delle richieste lente: oscurata anche la nuova password dei lettori badge (#779).
+  - Cancellazione dell'ultima timbratura in telelavoro di un giorno: la situazione della
+    persona viene ricalcolata una sola volta invece di due (#670).
   - Cancellazione delle timbrature: la timbratura cancellata viene tolta anche dalla lista
     delle timbrature del giorno già caricata, che viene poi salvata. Prima il ricalcolo
     successivo poteva fallire con "detached entity passed to persist" (#669).
