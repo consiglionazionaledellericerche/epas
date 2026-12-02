@@ -17,18 +17,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Lettori badge: campo di conferma della password e pulsante per generare una password
     casuale (#779).
 ### Fixed
+  - Selettori di persona, sede e giorno nel menu, scelta dell'attività nei calendari di turni
+    e reperibilità e riquadri laterali dei calendari: le richieste sono in GET perché non
+    modificano dati. Con una pagina aperta prima di un nuovo login non vengono più segnalate
+    (o, con `csrf.mode=enforce`, rifiutate) per il token anti-CSRF non valido (#789).
+  - Selettori del menu: tolto l'handler `onChange` dei form, che a ogni cambio di persona,
+    sede o giorno dava un errore JavaScript (`this.form` non definito) (#789).
   - Gestione di utenti, persone e lettori badge: le form salvano solo i campi previsti (i
     campi interni dell'utente, l'utente di una persona e quello di un lettore non hanno più
     setter) e i permessi sono verificati sulla sede salvata, non su quella indicata nella
     form; un nuovo lettore badge ha sempre un nuovo utente. Al primo avvio il ruolo DEVELOPER
     dell'utente admin è assegnato da `Bootstrap` invece che da `developer.yml`. Le
-    collezioni delle sedi non si impostano dalle form.
+    collezioni delle sedi non si impostano dalle form e i campi interni delle entità sono
+    ignorati nei parametri delle richieste. Zone di timbratura: i permessi sono verificati
+    sul lettore salvato delle zone e le form creano solo zone e collegamenti nuovi.
   - Lettori badge: il cambio password con errori di validazione dava un errore 500 invece di
     mostrare gli errori (#779).
   - Le password inserite (anche quella attuale nel cambio password) non vengono più rimandate
     nella pagina quando il salvataggio non supera la validazione (#779).
   - Modifica di un utente esistente: i permessi sono verificati prima della validazione (#779).
   - Log delle richieste lente: oscurata anche la nuova password dei lettori badge (#779).
+  - Cancellazione dell'ultima timbratura in telelavoro di un giorno: la situazione della
+    persona viene ricalcolata una sola volta invece di due (#670).
   - Cancellazione delle timbrature: la timbratura cancellata viene tolta anche dalla lista
     delle timbrature del giorno già caricata, che viene poi salvata. Prima il ricalcolo
     successivo poteva fallire con "detached entity passed to persist" (#669).
