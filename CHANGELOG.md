@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     successivo poteva fallire con "detached entity passed to persist" (#669).
   - Competenze: il salvataggio di una S2 che non supera la validazione mostra il messaggio di
     errore invece di un errore 500; mese o anno non validi danno 400 (#748).
+  - Situazioni ferie in cache: le situazioni dell'anno Y e dell'anno Y-1 condividevano la
+    chiave delle ferie dell'anno Y-1, calcolate a oggi nella prima e al 31/12 nella seconda.
+    Aprendo una situazione dopo l'altra, le ferie dell'anno precedente potevano risultare non
+    scadute e utilizzabili. Ora c'è una sola chiave per contratto e anno, e la situazione in
+    cache vale solo per la data in cui è stata calcolata (scade a mezzanotte) (#711).
+  - Svuotamento della cache delle ferie: le chiavi vengono cancellate invece di essere
+    impostate a null, che in EhCache occupavano elementi della cache per 30 giorni e facevano
+    uscire le situazioni valide. La cache del contratto viene svuotata anche al salvataggio di
+    un piano ferie e al collegamento o scollegamento del contratto precedente (#711).
+### Changed
+  - Cache di Play: `conf/ehcache.xml` porta gli elementi in memoria da 10.000 a 50.000;
+    le situazioni ferie in cache non contengono più l'entità del contratto (#711).
 ### Removed
   - `RemoveInvalidStampingsJob`, mai usato: non calcolava la validità delle timbrature e
     avrebbe cancellato tutte quelle del periodo (#669).
