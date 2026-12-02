@@ -49,15 +49,13 @@ public class VacationCacheTest extends UnitTest {
   @Inject
   private static ContractManager contractManager;
 
-  private static final String[] TYPES = {"VACATION", "PERMISSION"};
-
   /**
    * Le chiavi scritte dal test, cancellate alla fine: contengono stringhe e non riepiloghi.
    */
   private final List<String> written = new ArrayList<>();
 
-  private static String key(Contract contract, int year, String type) {
-    return contract.id + "-" + year + "-" + type;
+  private static String key(Contract contract, int year) {
+    return AbsenceService.vacationCacheKey(contract, year);
   }
 
   private void put(String key) {
@@ -73,9 +71,7 @@ public class VacationCacheTest extends UnitTest {
 
   private void fill(Contract contract, int fromYear, int toYear) {
     for (int year = fromYear; year <= toYear; year++) {
-      for (String type : TYPES) {
-        put(key(contract, year, type));
-      }
+      put(key(contract, year));
     }
   }
 
@@ -95,18 +91,16 @@ public class VacationCacheTest extends UnitTest {
     final int nextYear = LocalDate.now().getYear() + 1;
     Person person = h2Examples.normalEmployee(new LocalDate(2009, 2, 1), Optional.absent());
     Contract contract = person.getContracts().get(0);
-    fill(contract, 2008, nextYear);
+    fill(contract, 2009, nextYear);
 
     absenceService.emptyVacationCache(person, new LocalDate(2020, 5, 1));
 
     final List<Object> keys = ehCacheKeys();
-    for (int year = 2008; year <= nextYear; year++) {
-      for (String type : TYPES) {
-        final String key = key(contract, year, type);
-        assertNull("anno " + year + " va svuotato", Cache.get(key));
-        assertFalse("la chiave " + key + " va cancellata, non impostata a null",
-            keys.contains(key));
-      }
+    for (int year = 2009; year <= nextYear; year++) {
+      final String key = key(contract, year);
+      assertNull("anno " + year + " va svuotato", Cache.get(key));
+      assertFalse("la chiave " + key + " va cancellata, non impostata a null",
+          keys.contains(key));
     }
   }
 
@@ -115,16 +109,14 @@ public class VacationCacheTest extends UnitTest {
     final int nextYear = LocalDate.now().getYear() + 1;
     Person person = h2Examples.normalEmployee(new LocalDate(2009, 2, 1), Optional.absent());
     Contract contract = person.getContracts().get(0);
-    fill(contract, 2008, nextYear);
+    fill(contract, 2009, nextYear);
 
     absenceService.emptyVacationCache(contract);
 
     final List<Object> keys = ehCacheKeys();
-    for (int year = 2008; year <= nextYear; year++) {
-      for (String type : TYPES) {
-        assertFalse("la chiave dell'anno " + year + " va cancellata",
-            keys.contains(key(contract, year, type)));
-      }
+    for (int year = 2009; year <= nextYear; year++) {
+      assertFalse("la chiave dell'anno " + year + " va cancellata",
+          keys.contains(key(contract, year)));
     }
   }
 
@@ -132,12 +124,12 @@ public class VacationCacheTest extends UnitTest {
   public void otherContractsUntouched() {
     Person person = h2Examples.normalEmployee(new LocalDate(2009, 2, 1), Optional.absent());
     Contract contract = person.getContracts().get(0);
-    put(key(contract, 2020, "VACATION"));
+    put(key(contract, 2020));
 
     // data fuori da ogni contratto della persona
     absenceService.emptyVacationCache(person, new LocalDate(2000, 1, 1));
 
-    assertEquals("cached", Cache.get(key(contract, 2020, "VACATION")));
+    assertEquals("cached", Cache.get(key(contract, 2020)));
   }
 
   /**
@@ -152,7 +144,7 @@ public class VacationCacheTest extends UnitTest {
     contract.setSourceRemainingMinutesLastYear(0);
     contract.setSourceRemainingMinutesCurrentYear(0);
     contract.save();
-    put(key(contract, 2021, "VACATION"));
+    put(key(contract, 2021));
 
     VacationPeriod vp = new VacationPeriod();
     vp.setContract(contract);
@@ -160,7 +152,7 @@ public class VacationCacheTest extends UnitTest {
     vp.setVacationCode(contract.getVacationPeriods().get(0).getVacationCode());
     assertTrue(contractManager.updateContractVacationPeriod(vp));
 
-    assertNull(Cache.get(key(contract, 2021, "VACATION")));
+    assertNull(Cache.get(key(contract, 2021)));
   }
 
   /**
@@ -171,10 +163,21 @@ public class VacationCacheTest extends UnitTest {
   public void previousContractLinkWithoutPreviousEmptiesCache() {
     Person person = h2Examples.normalEmployee(new LocalDate(2019, 1, 1), Optional.absent());
     Contract contract = person.getContracts().get(0);
-    put(key(contract, 2020, "VACATION"));
+    put(key(contract, 2020));
 
     assertFalse(contractManager.applyPreviousContractLink(contract, true));
 
-    assertNull(Cache.get(key(contract, 2020, "VACATION")));
+    assertNull(Cache.get(key(contract, 2020)));
+  }
+
+  /**
+   * La cache di Play usa la configurazione di conf/ehcache.xml (50.000 elementi in memoria).
+   */
+  @Test
+  public void ehCacheConfiguration() throws Exception {
+    Field field = EhCacheImpl.class.getDeclaredField("cache");
+    field.setAccessible(true);
+    net.sf.ehcache.Cache cache = (net.sf.ehcache.Cache) field.get(Cache.cacheImpl);
+    assertEquals(50000, cache.getCacheConfiguration().getMaxEntriesLocalHeap());
   }
 }

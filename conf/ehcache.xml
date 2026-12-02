@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Configurazione di EhCache per la cache di Play (play.cache.Cache).
+
+  Play crea da sé la cache "play" con CacheManager.addCache("play"), che usa il defaultCache:
+  qui va configurato solo il defaultCache. Una cache di nome "play" farebbe fallire l'avvio
+  (ObjectExistsException).
+
+  Rispetto alla configurazione predefinita di EhCache (ehcache-failsafe.xml) cambia solo il
+  numero di elementi in memoria, 50.000 invece di 10.000: la cache contiene fra l'altro una
+  situazione ferie (circa 1 KB) per ogni contratto e anno consultato (issue #711).
+  La durata degli elementi è quella passata da Play a ogni Cache.set (30 giorni se assente).
+-->
+<ehcache xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:noNamespaceSchemaLocation="http://www.ehcache.org/ehcache.xsd"
+    updateCheck="false">
+
+  <diskStore path="java.io.tmpdir"/>
+
+  <defaultCache
+      maxElementsInMemory="50000"
+      eternal="false"
+      timeToIdleSeconds="120"
+      timeToLiveSeconds="120"
+      maxElementsOnDisk="10000000"
+      diskExpiryThreadIntervalSeconds="120"
+      memoryStoreEvictionPolicy="LRU">
+    <persistence strategy="localTempSwap"/>
+  </defaultCache>
+
+</ehcache>
