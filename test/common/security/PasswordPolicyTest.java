@@ -119,6 +119,7 @@ public class PasswordPolicyTest extends UnitTest {
     // voce con lettere e cifre: rifiutata anche con simboli aggiunti
     assertTrue(PasswordPolicy.isCommon("Abc-123-XYZ!"));
     assertTrue(PasswordPolicy.blocklist().contains("abc123xyz"));
+    assertTrue(PasswordPolicy.isCommon("Abc123xyz-2026!"));
   }
 
   @Test
@@ -134,6 +135,9 @@ public class PasswordPolicyTest extends UnitTest {
         .contains("validation.password.personalData"));
     // codice con «@»: si cerca il codice intero, non solo la parte prima di «@»
     assertTrue(keys("Smeraldo-01@Roma-7", Kind.BADGE_READER, "01@Roma")
+        .contains("validation.password.personalData"));
+    // il dominio dell'email non conta
+    assertFalse(keys("Compleanno-Cnr-Org-42", Kind.USER, "mario.rossi@cnr.org")
         .contains("validation.password.personalData"));
     // dati troppo corti o assenti sono ignorati
     assertTrue(keys("Tr0ta-Lago-Ve", Kind.USER, "Ve", null, "").isEmpty());

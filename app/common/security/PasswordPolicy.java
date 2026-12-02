@@ -241,13 +241,15 @@ public final class PasswordPolicy {
 
   /**
    * La lunghezza delle password generate dalla pagina dei lettori badge: 8 caratteri oltre il
-   * minimo, entro il massimo.
+   * minimo e almeno passphraseLength (così non servono tre tipi di carattere), entro il
+   * massimo.
    *
    * @return il numero di caratteri della password da generare
    */
   public static int generatedLength() {
-    return Math.min(intProperty(MAX_LENGTH, DEFAULT_MAX_LENGTH),
-        minLength(Kind.BADGE_READER) + 8);
+    final int wanted = Math.max(minLength(Kind.BADGE_READER) + 8,
+        intProperty(PASSPHRASE_LENGTH, DEFAULT_PASSPHRASE_LENGTH));
+    return Math.min(intProperty(MAX_LENGTH, DEFAULT_MAX_LENGTH), wanted);
   }
 
   static int characterClasses(String password) {
@@ -270,13 +272,15 @@ public final class PasswordPolicy {
   }
 
   /**
-   * Password comune: la password, la password senza simboli, le sole lettere o le sole cifre
-   * sono nella lista.
+   * Password comune: la password, la password senza simboli (anche senza le cifre in testa e in
+   * coda), le sole lettere o le sole cifre sono nella lista.
    */
   static boolean isCommon(String password) {
     final Set<String> list = blocklist();
     final String lower = password.toLowerCase(Locale.ROOT);
-    if (list.contains(lower) || list.contains(lower.replaceAll("[^\\p{L}0-9]", ""))) {
+    final String alphanumeric = lower.replaceAll("[^\\p{L}0-9]", "");
+    if (list.contains(lower) || list.contains(alphanumeric)
+        || list.contains(alphanumeric.replaceAll("^[0-9]+|[0-9]+$", ""))) {
       return true;
     }
     final String letters = lower.replaceAll("[^\\p{L}]", "");
@@ -302,7 +306,7 @@ public final class PasswordPolicy {
 
   /**
    * Il dato e le sue parti (es. «mario.rossi@cnr.it» → «mario.rossi@cnr.it», «mario.rossi»,
-   * «mario», «rossi», «cnr»).
+   * «mario», «rossi»). Le parti del dominio dell'email non sono considerate.
    */
   private static List<String> tokens(String datum) {
     if (Strings.isNullOrEmpty(datum)) {
@@ -314,10 +318,11 @@ public final class PasswordPolicy {
       tokens.add(value);
     }
     final int at = value.indexOf('@');
-    if (at >= MIN_PERSONAL_TOKEN) {
-      tokens.add(value.substring(0, at));
+    final String local = at >= 0 ? value.substring(0, at) : value;
+    if (local.length() >= MIN_PERSONAL_TOKEN && !tokens.contains(local)) {
+      tokens.add(local);
     }
-    for (String part : value.split("[^\\p{L}\\p{N}]+")) {
+    for (String part : local.split("[^\\p{L}\\p{N}]+")) {
       if (part.length() >= MIN_PERSONAL_TOKEN && !tokens.contains(part)) {
         tokens.add(part);
       }
