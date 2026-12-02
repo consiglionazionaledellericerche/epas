@@ -235,6 +235,11 @@ public class Users extends Controller {
       @Equals("password") String confirmPassword) {
 
     notFoundIfNull(user);
+    if (user.isPersistent()) {
+      // prima della validazione: gli errori sulla password non devono rivelare i dati
+      // dell'utente di un'altra sede
+      rules.checkIfPermitted(user);
+    }
     // Nuovo utente, nessun ruolo di sistema e nessun owner specificato
     if (!user.isPersistent() && !Security.getUser().get().isSystemUser()
         && user.getRoles().isEmpty() && user.getOwner() == null) {
@@ -246,7 +251,7 @@ public class Users extends Controller {
     if (Validation.hasErrors()) {
       log.warn("validation errors for {}: {}", user, validation.errorsMap());
       flash.error(Web.msgHasErrors());
-      render("@edit", user, password, confirmPassword);
+      render("@edit", user);
     }
 
     if (!Strings.isNullOrEmpty(password)) {

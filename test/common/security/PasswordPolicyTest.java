@@ -82,6 +82,17 @@ public class PasswordPolicyTest extends UnitTest {
   }
 
   @Test
+  public void generatedLengthStaysWithinMaxLength() {
+    assertEquals(24, PasswordPolicy.generatedLength());
+    Play.configuration.setProperty(PasswordPolicy.MAX_LENGTH, "20");
+    try {
+      assertEquals(20, PasswordPolicy.generatedLength());
+    } finally {
+      Play.configuration.remove(PasswordPolicy.MAX_LENGTH);
+    }
+  }
+
+  @Test
   public void shortPasswordsNeedThreeCharacterClasses() {
     assertTrue(keys("trotalagovers", Kind.USER)
         .contains("validation.password.characterClasses"));
@@ -105,6 +116,9 @@ public class PasswordPolicyTest extends UnitTest {
     assertTrue(keys("JUVENTUS_1897!!", Kind.USER).contains("validation.password.common"));
     assertTrue(PasswordPolicy.isCommon("1234567890"));
     assertFalse(PasswordPolicy.isCommon("Juventus-Sole-Montagna-42"));
+    // voce con lettere e cifre: rifiutata anche con simboli aggiunti
+    assertTrue(PasswordPolicy.isCommon("Abc-123-XYZ!"));
+    assertTrue(PasswordPolicy.blocklist().contains("abc123xyz"));
   }
 
   @Test
@@ -117,6 +131,9 @@ public class PasswordPolicyTest extends UnitTest {
     assertTrue(keys("Lettore-PISA01-ingresso", Kind.BADGE_READER, "reader.pisa", "PISA01")
         .contains("validation.password.personalData"));
     assertFalse(keys("Tr0ta-Lago-Ve", Kind.USER, data)
+        .contains("validation.password.personalData"));
+    // codice con «@»: si cerca il codice intero, non solo la parte prima di «@»
+    assertTrue(keys("Smeraldo-01@Roma-7", Kind.BADGE_READER, "01@Roma")
         .contains("validation.password.personalData"));
     // dati troppo corti o assenti sono ignorati
     assertTrue(keys("Tr0ta-Lago-Ve", Kind.USER, "Ve", null, "").isEmpty());

@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
   - Lettori badge: il cambio password con errori di validazione dava un errore 500 invece di
     mostrare gli errori (#779).
+  - Le password inserite (anche quella attuale nel cambio password) non vengono più rimandate
+    nella pagina quando il salvataggio non supera la validazione (#779).
+  - Modifica di un utente esistente: i permessi sono verificati prima della validazione (#779).
   - Cancellazione delle timbrature: la timbratura cancellata viene tolta anche dalla lista
     delle timbrature del giorno già caricata, che viene poi salvata. Prima il ricalcolo
     successivo poteva fallire con "detached entity passed to persist" (#669).

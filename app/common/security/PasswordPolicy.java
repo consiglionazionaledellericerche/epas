@@ -239,6 +239,17 @@ public final class PasswordPolicy {
         intProperty(PASSPHRASE_LENGTH, DEFAULT_PASSPHRASE_LENGTH));
   }
 
+  /**
+   * La lunghezza delle password generate dalla pagina dei lettori badge: 8 caratteri oltre il
+   * minimo, entro il massimo.
+   *
+   * @return il numero di caratteri della password da generare
+   */
+  public static int generatedLength() {
+    return Math.min(intProperty(MAX_LENGTH, DEFAULT_MAX_LENGTH),
+        minLength(Kind.BADGE_READER) + 8);
+  }
+
   static int characterClasses(String password) {
     boolean lower = false;
     boolean upper = false;
@@ -259,12 +270,13 @@ public final class PasswordPolicy {
   }
 
   /**
-   * Password comune: la password, le sole lettere o le sole cifre sono nella lista.
+   * Password comune: la password, la password senza simboli, le sole lettere o le sole cifre
+   * sono nella lista.
    */
   static boolean isCommon(String password) {
     final Set<String> list = blocklist();
     final String lower = password.toLowerCase(Locale.ROOT);
-    if (list.contains(lower)) {
+    if (list.contains(lower) || list.contains(lower.replaceAll("[^\\p{L}0-9]", ""))) {
       return true;
     }
     final String letters = lower.replaceAll("[^\\p{L}]", "");
@@ -289,20 +301,21 @@ public final class PasswordPolicy {
   }
 
   /**
-   * Il dato e le sue parti (es. «mario.rossi@cnr.it» → «mario.rossi», «mario», «rossi»).
+   * Il dato e le sue parti (es. «mario.rossi@cnr.it» → «mario.rossi@cnr.it», «mario.rossi»,
+   * «mario», «rossi», «cnr»).
    */
   private static List<String> tokens(String datum) {
     if (Strings.isNullOrEmpty(datum)) {
       return ImmutableList.of();
     }
-    String value = datum.toLowerCase(Locale.ROOT).trim();
-    final int at = value.indexOf('@');
-    if (at > 0) {
-      value = value.substring(0, at);
-    }
+    final String value = datum.toLowerCase(Locale.ROOT).trim();
     List<String> tokens = new ArrayList<>();
     if (value.length() >= MIN_PERSONAL_TOKEN) {
       tokens.add(value);
+    }
+    final int at = value.indexOf('@');
+    if (at >= MIN_PERSONAL_TOKEN) {
+      tokens.add(value.substring(0, at));
     }
     for (String part : value.split("[^\\p{L}\\p{N}]+")) {
       if (part.length() >= MIN_PERSONAL_TOKEN && !tokens.contains(part)) {

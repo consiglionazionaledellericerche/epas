@@ -124,7 +124,7 @@ public class LostPassword extends Controller {
     }
     if (Validation.hasErrors()) {
       flash.error("Correggere gli errori riportati");
-      render("@lostPasswordRecovery", token, nuovaPassword, confermaPassword);
+      render("@lostPasswordRecovery", token);
     }
 
     user.updatePassword(nuovaPassword);

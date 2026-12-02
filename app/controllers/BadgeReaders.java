@@ -203,13 +203,12 @@ public class BadgeReaders extends Controller {
     }
 
     if (Validation.hasErrors()) {
-      response.status = 400;
+      // redirect invece del render: la paginazione della pagina copierebbe nei suoi link i
+      // parametri della richiesta, password compresa
       log.warn("validation errors for {}: {}", user, validation.errorsMap());
       flash.error(Web.msgHasErrors());
-      QueryResults<?> results = badgeSystemDao.badgeSystems(Optional.<String>absent(),
-          Optional.fromNullable(badgeReader)).listResults();
-      List<Zone> zoneList = badgeReader.getZones();
-      render("@edit", badgeReader, results, zoneList);
+      Validation.keep();
+      edit(badgeReader.id);
     }
 
     user.updatePassword(newPass);

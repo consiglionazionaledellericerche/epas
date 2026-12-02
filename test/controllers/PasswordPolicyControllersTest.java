@@ -62,9 +62,12 @@ public class PasswordPolicyControllersTest extends FunctionalTest {
     assertContentMatch("Almeno 12 caratteri", page);
     String url = Router.reverse("Persons.savePassword").url;
     for (String weak : new String[] {"Nuova1", "Password2026!", username + "-Lungo-2026"}) {
-      POST(url, ImmutableMap.of("vecchiaPassword", H2Examples.DEFAULT_PASSWORD,
-          "nuovaPassword", weak, "confermaPassword", weak));
+      Response response = POST(url, ImmutableMap.of("vecchiaPassword",
+          H2Examples.DEFAULT_PASSWORD, "nuovaPassword", weak, "confermaPassword", weak));
       assertTrue(weak, Security.authenticate(username, H2Examples.DEFAULT_PASSWORD));
+      // le password inserite non tornano nella pagina
+      assertFalse(weak, getContent(response).contains(weak));
+      assertFalse(getContent(response).contains("value=\"" + H2Examples.DEFAULT_PASSWORD));
     }
 
     POST(url, ImmutableMap.of("vecchiaPassword", H2Examples.DEFAULT_PASSWORD,
@@ -93,13 +96,21 @@ public class PasswordPolicyControllersTest extends FunctionalTest {
     // 13 caratteri: sufficienti per un utente, non per un lettore badge
     Response response = POST(url, ImmutableMap.of("user.id", readerUser.id.toString(),
         "newPass", "Tr0ta-Lago-Ve", "confirmNewPass", "Tr0ta-Lago-Ve"));
-    assertStatus(400, response);
+    // errori mostrati dopo il redirect alla pagina del lettore, senza la password nella pagina
+    assertStatus(302, response);
     assertFalse(Security.authenticate(readerUser.getUsername(), "Tr0ta-Lago-Ve"));
+    page = GET(Router.reverse("BadgeReaders.edit", args).url);
+    assertIsOk(page);
+    assertContentMatch("Deve contenere almeno 16 caratteri", page);
+    assertFalse(getContent(page).contains("Tr0ta-Lago-Ve"));
 
     response = POST(url, ImmutableMap.of("user.id", readerUser.id.toString(),
         "newPass", STRONG_READER, "confirmNewPass", STRONG_READER + "x"));
-    assertStatus(400, response);
+    assertStatus(302, response);
     assertFalse(Security.authenticate(readerUser.getUsername(), STRONG_READER));
+    // il browser segue il redirect, che mostra (e consuma) gli errori
+    assertContentMatch("Le password non corrispondono",
+        GET(Router.reverse("BadgeReaders.edit", args).url));
 
     response = POST(url, ImmutableMap.of("user.id", readerUser.id.toString(),
         "newPass", STRONG_READER, "confirmNewPass", STRONG_READER));

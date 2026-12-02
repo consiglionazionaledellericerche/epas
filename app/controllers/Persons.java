@@ -421,7 +421,7 @@ public class Persons extends Controller {
     }
     if (Validation.hasErrors()) {
       flash.error("Correggere gli errori riportati");
-      render("@changePassword", vecchiaPassword, nuovaPassword, confermaPassword, user);
+      render("@changePassword", user);
     }
 
     if (!user.checkPassword(vecchiaPassword)) {
