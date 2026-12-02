@@ -126,8 +126,8 @@ public class PeoplePerseoConsumer {
       throw new ApiRequestException(error);
     }
 
-    log.debug("Sto per effettuare la richiesta all'url {} con credenziali {}:{}", 
-        url, user, pass);
+    // la password non va nel log
+    log.debug("Sto per effettuare la richiesta all'url {} con l'utente {}", url, user);
     final WS.WSRequest request = WS.url(url).authenticate(user, pass);
 
     log.info("Invio richiesta lista persone a Perseo: {}", request.url);
