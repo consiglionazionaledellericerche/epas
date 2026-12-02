@@ -37,7 +37,7 @@
 </ul>
 #{/if}
 #{if switchDay }
-#{form @SwitchTemplate.updateDay(), class: 'navbar-form navbar-left my-navbar-form', onChange:'javascript:this.form.submit()' }
+#{form @SwitchTemplate.updateDay(), method:'GET', class: 'navbar-form navbar-left my-navbar-form' }
 #{f.hidden 'actionSelected' /}
 <div class="form-group">
   <!-- Lista giorni -->
@@ -51,8 +51,7 @@
 #{/form}
 #{/if}
 #{if switchPerson}
-#{form @SwitchTemplate.updatePerson(), class: 'navbar-form navbar-left my-navbar-form',
-onChange:'javascript:this.form.submit()' }
+#{form @SwitchTemplate.updatePerson(), method:'GET', class: 'navbar-form navbar-left my-navbar-form' }
 #{f.hidden 'actionSelected' /}
 <div class="form-group">
   <div class="form-group">
@@ -66,8 +65,7 @@ onChange:'javascript:this.form.submit()' }
 #{/form}
 #{/if}
 #{if switchOffice}
-#{form @SwitchTemplate.updateOffice(), class: 'navbar-form navbar-left my-navbar-form',
-onChange:'javascript:this.form.submit()' }
+#{form @SwitchTemplate.updateOffice(), method:'GET', class: 'navbar-form navbar-left my-navbar-form' }
 #{f.hidden 'actionSelected' /}
 <div class="form-group">
   <select name="office.id" data-switcher onChange="javascript:this.form.submit()">
