@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     impostate a null, che in EhCache occupavano elementi della cache per 30 giorni e facevano
     uscire le situazioni valide. La cache del contratto viene svuotata anche al salvataggio di
     un piano ferie e al collegamento o scollegamento del contratto precedente (#711).
+  - Orari di lavoro della sede: un orario orizzontale che non supera la validazione (es. nome
+    già presente) ripresenta il form con gli errori invece di un errore 500 (#782).
 ### Changed
   - Cache di Play: `conf/ehcache.xml` porta gli elementi in memoria da 10.000 a 50.000;
     le situazioni ferie in cache non contengono più l'entità del contratto (#711).

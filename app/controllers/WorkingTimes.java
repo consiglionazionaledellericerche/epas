@@ -443,8 +443,13 @@ public class WorkingTimes extends Controller {
     }
 
     if (Validation.hasErrors()) {
+      response.status = 400;
       boolean horizontal = true;
-      render("@insertWorkingTime", horizontalPattern, horizontal, office);
+      // come in insertWorkingTimeBaseInformation: il template legge il parametro generale
+      // sul tempo per il buono pasto e ripropone l'identificativo esterno
+      String externalId = horizontalPattern.externalId;
+      GeneralSetting setting = settingDao.generalSetting();
+      render("@insertWorkingTime", horizontalPattern, horizontal, office, externalId, setting);
     }
 
     horizontalPattern.buildWorkingTimeType(office);
