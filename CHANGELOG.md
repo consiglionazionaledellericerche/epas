@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Cancellazione delle timbrature: la timbratura cancellata viene tolta anche dalla lista
     delle timbrature del giorno già caricata, che viene poi salvata. Prima il ricalcolo
     successivo poteva fallire con "detached entity passed to persist" (#669).
+  - Invio attestati: il riepilogo delle persone senza blocchetti di buoni pasto consegnati
+    falliva ("Errore nel caricamento delle informazioni da Attestati") nelle sedi create dopo
+    gennaio 2023, che avevano "false" come tipo di blocchetto predefinito. Un valore non
+    valido è ora trattato come `electronic`, come già avveniva negli altri calcoli dei buoni
+    da inviare ad Attestati, e le nuove sedi hanno `electronic` come valore predefinito
+    (#771). Per gli utenti associati a una persona, nelle nuove sedi la gestione dei buoni
+    pasto usa quindi l'interfaccia dei buoni elettronici (report Repas, schede dei buoni
+    elettronici); con "false" la sede era trattata come cartacea. Le nuove sedi con buoni
+    cartacei devono impostare il parametro "Tipologia blocchetti buoni pasto". I valori
+    "false" già salvati non sono modificati e quelle sedi restano con l'interfaccia dei
+    buoni cartacei.
   - Competenze: il salvataggio di una S2 che non supera la validazione mostra il messaggio di
     errore invece di un errore 500; mese o anno non validi danno 400 (#748).
   - Situazioni ferie in cache: le situazioni dell'anno Y e dell'anno Y-1 condividevano la
