@@ -41,6 +41,24 @@ public class BindingParamsPluginTest extends UnitTest {
     assertFalse(BindingParamsPlugin.isInternal(null));
   }
 
+  @Test
+  public void readsOnlyFormBodies() {
+    assertTrue(BindingParamsPlugin.hasFormBody("application/x-www-form-urlencoded"));
+    assertTrue(BindingParamsPlugin.hasFormBody("multipart/form-data; boundary=x"));
+    assertFalse(BindingParamsPlugin.hasFormBody("application/json"));
+    assertFalse(BindingParamsPlugin.hasFormBody("text/html"));
+    assertFalse(BindingParamsPlugin.hasFormBody(null));
+  }
+
+  @Test
+  public void looksForInternalParamsInQueryString() {
+    assertTrue(BindingParamsPlugin.mentionsInternalParam("user.willBeSaved=true"));
+    assertTrue(BindingParamsPlugin.mentionsInternalParam("user%2EwillBe%53aved=true"));
+    assertTrue(BindingParamsPlugin.mentionsInternalParam("a=%ZZ&user[WILLBESAVED]=1"));
+    assertFalse(BindingParamsPlugin.mentionsInternalParam("id=3"));
+    assertFalse(BindingParamsPlugin.mentionsInternalParam(null));
+  }
+
   /**
    * Il plugin deve togliere i parametri prima che il ValidationPlugin leghi gli argomenti
    * dell'azione.

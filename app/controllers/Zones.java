@@ -59,7 +59,7 @@ public class Zones extends Controller {
       flash.error("Non esiste una sorgente timbratura con id: %s", badgeReaderId);
       render();
     }
-    rules.checkIfPermitted(reader.getUser().getOwner());
+    rules.checkIfPermitted(BadgeReaders.ownerOrUser(reader.getUser()));
     Zone zone = new Zone();
     render(zone, reader);
   }
@@ -74,7 +74,7 @@ public class Zones extends Controller {
     BadgeReader reader = badgeReaderDao.byId(readerId);
     notFoundIfNull(reader);
     notFoundIfNull(zone);
-    rules.checkIfPermitted(reader.getUser().getOwner());
+    rules.checkIfPermitted(BadgeReaders.ownerOrUser(reader.getUser()));
     zone.setBadgeReader(reader);
     zone.save();
     flash.success("Nuova zona %s - %s salvata con successo", zone.getName(), zone.getDescription());
@@ -89,7 +89,7 @@ public class Zones extends Controller {
   public static void linkZones(long badgeReaderId, ZoneToZones link) {
     BadgeReader reader = badgeReaderDao.byId(badgeReaderId);
     notFoundIfNull(reader);
-    rules.checkIfPermitted(reader.getUser().getOwner());
+    rules.checkIfPermitted(BadgeReaders.ownerOrUser(reader.getUser()));
     List<Zone> zones = reader.getZones();
     if (link == null) {
       link = new ZoneToZones();
@@ -107,7 +107,8 @@ public class Zones extends Controller {
   @PostOnly
   public static void saveLinks(@Valid ZoneToZones link) {
     notFoundIfNull(link);
-    rules.checkIfPermitted(link.getZoneBase().getBadgeReader().getUser().getOwner());
+    rules.checkIfPermitted(
+        BadgeReaders.ownerOrUser(link.getZoneBase().getBadgeReader().getUser()));
     if (Validation.hasErrors()) {
       response.status = 400;
       List<Zone> zones = link.getZoneBase().getBadgeReader().getZones();
@@ -151,7 +152,8 @@ public class Zones extends Controller {
   public static void deleteLink(long linkId, boolean confirmed) {
     ZoneToZones link = zoneDao.getLinkById(linkId);
     notFoundIfNull(link);
-    rules.checkIfPermitted(link.getZoneBase().getBadgeReader().getUser().getOwner());
+    rules.checkIfPermitted(
+        BadgeReaders.ownerOrUser(link.getZoneBase().getBadgeReader().getUser()));
     if (!confirmed) {
       confirmed = true;
       render("@deleteLink", link, confirmed);

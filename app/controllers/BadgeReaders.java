@@ -409,14 +409,6 @@ public class BadgeReaders extends Controller {
 
 
   /**
-   * Ripristina sull'utente del lettore la sede proprietaria com'è salvata (quella indicata nei
-   * parametri della richiesta non conta) e restituisce l'oggetto su cui verificare i permessi:
-   * la sede, oppure l'utente se non ne ha una.
-   *
-   * @param user l'utente del lettore badge
-   * @return la sede proprietaria salvata, o l'utente se non ha una sede proprietaria
-   */
-  /**
    * L'oggetto su cui verificare i permessi per il lettore: la sede proprietaria del suo utente,
    * oppure l'utente se non ha una sede proprietaria (con la sede nulla il controllo
    * riguarderebbe solo l'azione).
@@ -424,10 +416,18 @@ public class BadgeReaders extends Controller {
    * @param user l'utente del lettore badge
    * @return la sede proprietaria, o l'utente se non ha una sede proprietaria
    */
-  static Object ownerOrUser(User user) {
+  public static Object ownerOrUser(User user) {
     return user.getOwner() != null ? user.getOwner() : user;
   }
 
+  /**
+   * Ripristina sull'utente del lettore la sede proprietaria com'è salvata (quella indicata nei
+   * parametri della richiesta non conta) e restituisce l'oggetto su cui verificare i permessi:
+   * la sede, oppure l'utente se non ne ha una.
+   *
+   * @param user l'utente del lettore badge
+   * @return la sede proprietaria salvata, o l'utente se non ha una sede proprietaria
+   */
   static Object persistedOwnerTarget(User user) {
     user.setOwner(userDao.persistedOwner(user).orNull());
     return ownerOrUser(user);

@@ -445,6 +445,9 @@ public class UserFormBindingTest extends FunctionalTest {
     Map<String, Object> args = new HashMap<>();
     args.put("id", badgeReader.id);
     assertStatus(403, GET(Router.reverse("BadgeReaders.edit", args).url));
+    Map<String, Object> zoneArgs = new HashMap<>();
+    zoneArgs.put("badgeReaderId", badgeReader.id);
+    assertStatus(403, GET(Router.reverse("Zones.insertZone", zoneArgs).url));
   }
 
   @Test

@@ -18,11 +18,15 @@
 package common.security;
 
 import java.lang.reflect.Method;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import play.PlayPlugin;
+import play.mvc.Http;
 import play.mvc.Scope;
 
 /**
@@ -36,6 +40,9 @@ import play.mvc.Scope;
  *
  * <p>In conf/play.plugins deve avere priorità minore di 200: il ValidationPlugin di Play lega
  * gli argomenti dell'azione nel suo beforeActionInvocation.</p>
+ *
+ * <p>Il corpo della richiesta viene letto solo se contiene parametri di form: altrimenti (es.
+ * JSON) resta disponibile all'azione, e basta controllare la query string.</p>
  */
 @Slf4j
 public class BindingParamsPlugin extends PlayPlugin {
@@ -46,7 +53,11 @@ public class BindingParamsPlugin extends PlayPlugin {
   @Override
   public void beforeActionInvocation(Method actionMethod) {
     final Scope.Params params = Scope.Params.current();
-    if (params == null) {
+    final Http.Request request = Http.Request.current();
+    if (params == null || request == null) {
+      return;
+    }
+    if (!hasFormBody(request.contentType) && !mentionsInternalParam(request.querystring)) {
       return;
     }
     List<String> removed = new ArrayList<>();
@@ -59,8 +70,43 @@ public class BindingParamsPlugin extends PlayPlugin {
       params.remove(name);
     }
     if (!removed.isEmpty()) {
-      log.warn("Parametri interni ignorati nella richiesta a {}: {}", actionMethod, removed);
+      log.warn("Ignorati {} parametri interni nella richiesta a {}.{}", removed.size(),
+          actionMethod.getDeclaringClass().getSimpleName(), actionMethod.getName());
     }
+  }
+
+  /**
+   * Indica se Play ricava parametri dal corpo di una richiesta con questo content type.
+   *
+   * @param contentType il content type della richiesta
+   * @return true per le form urlencoded e multipart
+   */
+  static boolean hasFormBody(String contentType) {
+    if (contentType == null) {
+      return false;
+    }
+    final String type = contentType.toLowerCase(Locale.ROOT);
+    return type.startsWith("application/x-www-form-urlencoded")
+        || type.startsWith("multipart/");
+  }
+
+  /**
+   * Indica se la query string potrebbe contenere un parametro interno.
+   *
+   * @param querystring la query string della richiesta
+   * @return true se, decodificata, contiene willBeSaved (senza distinguere le maiuscole)
+   */
+  static boolean mentionsInternalParam(String querystring) {
+    if (querystring == null || querystring.isEmpty()) {
+      return false;
+    }
+    String decoded;
+    try {
+      decoded = URLDecoder.decode(querystring, StandardCharsets.UTF_8);
+    } catch (IllegalArgumentException e) {
+      decoded = querystring;
+    }
+    return decoded.toLowerCase(Locale.ROOT).contains(WILL_BE_SAVED.toLowerCase(Locale.ROOT));
   }
 
   /**
