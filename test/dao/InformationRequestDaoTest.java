@@ -24,6 +24,7 @@ import db.h2support.H2Examples;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.UUID;
 import models.Office;
 import models.Person;
 import models.Role;
@@ -31,6 +32,8 @@ import models.User;
 import models.UsersRolesOffices;
 import models.base.InformationRequest;
 import models.enumerate.InformationType;
+import models.flows.Affiliation;
+import models.flows.Group;
 import models.informationrequests.IllnessRequest;
 import models.informationrequests.ServiceRequest;
 import org.joda.time.LocalDate;
@@ -156,6 +159,97 @@ public class InformationRequestDaoTest extends UnitTest {
     service(employee);
 
     assertTrue(toApprove(user, InformationType.SERVICE_INFORMATION).isEmpty());
+  }
+
+  /**
+   * Il responsabile di gruppo vede tra i flussi terminati solo quelli delle persone dei suoi
+   * gruppi che ha approvato, non le malattie dei colleghi della sua sede.
+   */
+  @Test
+  public void groupManagerSeesOnlyApprovedRequestsOfOwnGroups() {
+    Person member = h2Examples.activeNormalEmployee(BEGIN_2026);
+    Office office = member.getOffice();
+    Person colleague = h2Examples.activeNormalEmployee(office, BEGIN_2026);
+    User user = h2Examples.userWithOfficeRole(office, Role.GROUP_MANAGER);
+    addRole(user, office, Role.EMPLOYEE);
+    Person manager = Person.<Person>find("byUser", user).first();
+    affiliation(member, group(manager));
+
+    ServiceRequest approved = closed(service(member));
+    approved.setManagerApprovalRequired(true);
+    approved.setManagerApproved(LocalDateTime.now());
+    approved.save();
+    ServiceRequest colleagueService = closed(service(colleague));
+    IllnessRequest memberIllness = closed(illness(member));
+    IllnessRequest colleagueIllness = closed(illness(colleague));
+
+    List<InformationRequest> services =
+        approved(user, InformationType.SERVICE_INFORMATION);
+    assertTrue(services.contains(approved));
+    assertFalse("collega non nel gruppo", services.contains(colleagueService));
+    List<InformationRequest> illnesses =
+        approved(user, InformationType.ILLNESS_INFORMATION);
+    assertFalse("malattia di un collega", illnesses.contains(colleagueIllness));
+    assertFalse("malattia di una persona del gruppo, flusso senza il responsabile di gruppo",
+        illnesses.contains(memberIllness));
+  }
+
+  /**
+   * Il responsabile di sede e l'amministratore del personale vedono tutti i flussi terminati
+   * delle proprie sedi, malattie comprese, e non quelli delle sedi su cui hanno altri ruoli.
+   */
+  @Test
+  public void seatSupervisorAndPersonnelAdminSeeClosedRequestsOfOwnOffices() {
+    Person employee = h2Examples.activeNormalEmployee(BEGIN_2026);
+    Person adminEmployee = h2Examples.activeNormalEmployee(BEGIN_2026);
+    Person otherEmployee = h2Examples.activeNormalEmployee(BEGIN_2026);
+    User user = h2Examples.userWithOfficeRole(employee.getOffice(), Role.SEAT_SUPERVISOR);
+    addRole(user, adminEmployee.getOffice(), Role.PERSONNEL_ADMIN);
+    addRole(user, otherEmployee.getOffice(), Role.TECHNICAL_ADMIN);
+
+    IllnessRequest own = closed(illness(employee));
+    IllnessRequest asAdmin = closed(illness(adminEmployee));
+    IllnessRequest other = closed(illness(otherEmployee));
+    IllnessRequest pending = illness(employee);
+    pending.save();
+
+    List<InformationRequest> results =
+        approved(user, InformationType.ILLNESS_INFORMATION);
+    assertTrue("sede del responsabile di sede", results.contains(own));
+    assertTrue("sede dell'amministratore del personale", results.contains(asAdmin));
+    assertFalse("sede su cui è solo amministratore tecnico", results.contains(other));
+    assertFalse("flusso non terminato", results.contains(pending));
+    assertEquals("nessun duplicato", 2, results.size());
+  }
+
+  private List<InformationRequest> approved(User user, InformationType type) {
+    List<UsersRolesOffices> uros = uroDao.getUsersRolesOfficesByUser(user);
+    return informationRequestDao.totallyApproved(uros, LocalDateTime.now().minusMonths(1),
+        Optional.absent(), type, Person.<Person>find("byUser", user).first());
+  }
+
+  private <T extends InformationRequest> T closed(T request) {
+    request.setStartAt(LocalDateTime.now().minusDays(1));
+    request.setFlowEnded(true);
+    request.save();
+    return request;
+  }
+
+  private Group group(Person manager) {
+    Group group = new Group();
+    group.setName("gruppo-" + UUID.randomUUID());
+    group.setOffice(manager.getOffice());
+    group.setManager(manager);
+    group.save();
+    return group;
+  }
+
+  private void affiliation(Person person, Group group) {
+    Affiliation affiliation = new Affiliation();
+    affiliation.setGroup(group);
+    affiliation.setPerson(person);
+    affiliation.setBeginDate(java.time.LocalDate.of(2026, 1, 1));
+    affiliation.save();
   }
 
   private List<InformationRequest> toApprove(User user, InformationType type) {
