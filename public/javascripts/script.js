@@ -314,6 +314,14 @@ $(function($) {
       return;
     }
     e.preventDefault();
+    // un secondo clic mentre la richiesta è in corso la invierebbe di nuovo (es. due
+    // approvazioni della stessa richiesta, con un errore di lock sulla seconda)
+    if ($a.hasClass('data-method-pending')) {
+      return;
+    }
+    if (!$a.attr('target')) {
+      $a.addClass('data-method-pending disabled').attr('aria-disabled', 'true');
+    }
     var $form = $('<form method="post" class="hidden"></form>').attr('action', $a.attr('href'));
     var token = $('meta[name="csrf-token"]').attr('content');
     if (token) {
@@ -323,6 +331,15 @@ $(function($) {
       $form.attr('target', $a.attr('target'));
     }
     $form.appendTo(document.body).submit();
+  });
+
+  // tornando alla pagina con il pulsante indietro il browser può ripristinarla dalla cache con
+  // i link ancora disattivati
+  $(window).on('pageshow', function (e) {
+    if (e.originalEvent && e.originalEvent.persisted) {
+      $('a.data-method-pending').removeClass('data-method-pending disabled')
+        .removeAttr('aria-disabled');
+    }
   });
 
   function toggleChevron(e) {

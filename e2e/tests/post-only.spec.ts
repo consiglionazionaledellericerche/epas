@@ -182,6 +182,34 @@ test.describe('azioni che modificano dati solo in POST', () => {
       expect(response.status(), 'superata la verifica: timbratura inesistente').toBe(404);
     });
 
+    test('un secondo clic mentre la POST è in corso non la invia di nuovo', async ({ page }) => {
+      await page.goto('/');
+      const link = await addLink(page, { href: MISSING_STAMPING, 'data-method': 'post' });
+      const posts: string[] = [];
+      // la risposta arriva dopo i clic, come per un'approvazione che ricalcola a lungo
+      await page.route(/\/stampings\/delete/i, async (route) => {
+        posts.push(route.request().method());
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        await route.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>ok</body></html>' });
+      });
+      // tre clic a 150 ms l'uno dall'altro, prima che la risposta arrivi e la pagina cambi
+      const disabledAfterFirst = await Promise.all([
+        page.waitForURL(/\/stampings\/delete/i),
+        link.evaluate(async (a: HTMLAnchorElement) => {
+          const pause = () => new Promise((resolve) => setTimeout(resolve, 150));
+          a.click();
+          const disabled = a.classList.contains('disabled');
+          await pause();
+          a.click();
+          await pause();
+          a.click();
+          return disabled;
+        }),
+      ]).then(([, disabled]) => disabled);
+      expect(disabledAfterFirst, 'link disattivato dopo il primo clic').toBe(true);
+      expect(posts).toEqual(['POST']);
+    });
+
     test('con data-confirm la POST parte solo dopo la conferma', async ({ page }) => {
       await page.goto('/');
       const token = await csrfToken(page);

@@ -30,7 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Le azioni che modificano dati (cancellazioni, approvazioni, salvataggi, sincronizzazioni)
     non sono più eseguibili con una richiesta GET, cioè con un semplice link anche da un altro
     sito, ma solo in POST con il token anti-CSRF. I link dell'interfaccia che eseguivano
-    direttamente queste azioni inviano ora un form POST; anche l'invio dei dati ad Attestati
+    direttamente queste azioni inviano ora un form POST, che parte una sola volta anche con più
+    clic mentre la richiesta è in corso; anche l'invio dei dati ad Attestati
     (di tutta la sede o della singola persona) è fatto in POST. La verifica segue il parametro
     csrf.mode (CSRF_MODE in docker): con report le GET rifiutate sono solo segnalate nel log,
     con enforce sono rifiutate con 403.
