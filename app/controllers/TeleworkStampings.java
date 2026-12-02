@@ -309,7 +309,7 @@ public class TeleworkStampings extends Controller {
         } else if (pd.getStampings().isEmpty()) {
           manager.deleteTeleworkAbsenceCode(pd);
         }
-        // Ricalcolo dopo la rimozione del 103RT, che altrimenti non verrebbe considerata
+        // Unico ricalcolo, anche dopo la rimozione del 103RT: i metodi del manager non ricalcolano
         consistencyManager.updatePersonSituation(pd.getPerson().id, pd.getDate());
       }
       flash.success("Orario eliminato correttamente");        
