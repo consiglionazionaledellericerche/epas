@@ -189,11 +189,13 @@ public final class PasswordPolicy {
     final int length = password.codePointCount(0, password.length());
     final int minLength = minLength(kind);
     final int maxLength = intProperty(MAX_LENGTH, DEFAULT_MAX_LENGTH);
+    if (length > maxLength) {
+      // nessun altro controllo su input troppo lunghi
+      violations.add(new Violation("validation.password.tooLong", String.valueOf(maxLength)));
+      return violations;
+    }
     if (length < minLength) {
       violations.add(new Violation("validation.password.tooShort", String.valueOf(minLength)));
-    }
-    if (length > maxLength) {
-      violations.add(new Violation("validation.password.tooLong", String.valueOf(maxLength)));
     }
     if (length < intProperty(PASSPHRASE_LENGTH, DEFAULT_PASSPHRASE_LENGTH)
         && characterClasses(password) < 3) {
@@ -280,13 +282,28 @@ public final class PasswordPolicy {
     final String lower = password.toLowerCase(Locale.ROOT);
     final String alphanumeric = lower.replaceAll("[^\\p{L}0-9]", "");
     if (list.contains(lower) || list.contains(alphanumeric)
-        || list.contains(alphanumeric.replaceAll("^[0-9]+|[0-9]+$", ""))) {
+        || list.contains(stripOuterDigits(alphanumeric))) {
       return true;
     }
     final String letters = lower.replaceAll("[^\\p{L}]", "");
     final String digits = lower.replaceAll("[^0-9]", "");
     return (!letters.isEmpty() && list.contains(letters))
         || (letters.isEmpty() && !digits.isEmpty() && list.contains(digits));
+  }
+
+  /**
+   * Toglie le cifre in testa e in coda, con una scansione lineare.
+   */
+  static String stripOuterDigits(String value) {
+    int begin = 0;
+    int end = value.length();
+    while (begin < end && value.charAt(begin) >= '0' && value.charAt(begin) <= '9') {
+      begin++;
+    }
+    while (end > begin && value.charAt(end - 1) >= '0' && value.charAt(end - 1) <= '9') {
+      end--;
+    }
+    return value.substring(begin, end);
   }
 
   static boolean containsPersonalData(String password, String... personalData) {

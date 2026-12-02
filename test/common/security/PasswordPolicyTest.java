@@ -66,8 +66,18 @@ public class PasswordPolicyTest extends UnitTest {
     List<Violation> reader = PasswordPolicy.check("Tr0ta-Lago-Ve", Kind.BADGE_READER);
     assertEquals("validation.password.tooShort", reader.get(0).key);
     assertEquals("16", reader.get(0).argument);
-    assertTrue(keys("x".repeat(64) + "Ab3-yz" + "w".repeat(70), Kind.USER)
-        .contains("validation.password.tooLong"));
+    assertEquals(List.of("validation.password.tooLong"),
+        keys("x".repeat(64) + "Ab3-yz" + "w".repeat(70), Kind.USER));
+  }
+
+  @Test(timeout = 2000)
+  public void veryLongPasswordsAreRejectedQuickly() {
+    String longPassword = "a" + "1".repeat(300_000) + "a";
+    assertEquals(List.of("validation.password.tooLong"), keys(longPassword, Kind.USER));
+    // la rimozione delle cifre ai bordi resta lineare anche senza il limite di lunghezza
+    assertEquals("a" + "1".repeat(300_000) + "a",
+        PasswordPolicy.stripOuterDigits("12" + longPassword + "34"));
+    assertEquals("", PasswordPolicy.stripOuterDigits("2026"));
   }
 
   @Test
