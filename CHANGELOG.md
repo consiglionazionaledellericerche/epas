@@ -5,7 +5,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+  - Requisiti delle nuove password, uguali in tutti i punti in cui si impostano (cambio e
+    recupero password, modifica utente, creazione e cambio password dei lettori badge): almeno
+    12 caratteri per gli utenti e 16 per i lettori badge; sotto i 16 caratteri servono tre tipi
+    di carattere fra minuscole, maiuscole, cifre e simboli; non sono accettate le password
+    comuni (`conf/password-blocklist.txt`), anche con cifre e simboli aggiunti, né quelle che
+    contengono username, nome, cognome, email o codice del lettore. Le soglie si configurano
+    con `security.password.*` in `application.conf`; le password già salvate restano valide.
+    I requisiti sono mostrati sotto i campi della password (#779).
+  - Lettori badge: campo di conferma della password e pulsante per generare una password
+    casuale (#779).
 ### Fixed
+  - Lettori badge: il cambio password con errori di validazione dava un errore 500 invece di
+    mostrare gli errori (#779).
+  - Le password inserite (anche quella attuale nel cambio password) non vengono più rimandate
+    nella pagina quando il salvataggio non supera la validazione (#779).
+  - Modifica di un utente esistente: i permessi sono verificati prima della validazione (#779).
+  - Log delle richieste lente: oscurata anche la nuova password dei lettori badge (#779).
   - Cancellazione delle timbrature: la timbratura cancellata viene tolta anche dalla lista
     delle timbrature del giorno già caricata, che viene poi salvata. Prima il ricalcolo
     successivo poteva fallire con "detached entity passed to persist" (#669).

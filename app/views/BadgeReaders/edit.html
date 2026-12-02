@@ -50,7 +50,9 @@
 
 	#{f.hidden 'user.id', value:badgeReader.user.id /}
 	#{f.view 'badgeReader.user.username' /}
-	  	  #{f.input 'newPass', type:'password', label:'Nuova password' /} 
+	  	  #{f.input 'newPass', type:'password', label:'Nuova password', value:'' /}
+	  	  #{f.input 'confirmNewPass', type:'password', value:'' /}
+	  	  #{passwordRequirements badgeReader:true, generate:'#newPass,#confirmNewPass' /}
 	
 	      #{b.buttons}
 	        #{b.save /}

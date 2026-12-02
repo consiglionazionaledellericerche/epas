@@ -22,6 +22,7 @@ import com.google.common.base.Strings;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Sets;
 import com.querydsl.core.QueryResults;
+import common.security.PasswordPolicy;
 import common.security.PostOnly;
 import common.security.SecurityRules;
 import dao.OfficeDao;
@@ -239,15 +240,23 @@ public class Users extends Controller {
       @Equals("password") String confirmPassword) {
 
     notFoundIfNull(user);
+    if (user.isPersistent()) {
+      // prima della validazione: gli errori sulla password non devono rivelare i dati
+      // dell'utente di un'altra sede
+      rules.checkIfPermitted(user);
+    }
     // Nuovo utente, nessun ruolo di sistema e nessun owner specificato
     if (!user.isPersistent() && !Security.getUser().get().isSystemUser()
         && user.getRoles().isEmpty() && user.getOwner() == null) {
       Validation.addError("user.owner", "Specificare una sede proprietaria");
     }
+    if (!Strings.isNullOrEmpty(password)) {
+      PasswordPolicy.validate("password", password, user);
+    }
     if (Validation.hasErrors()) {
       log.warn("validation errors for {}: {}", user, validation.errorsMap());
       flash.error(Web.msgHasErrors());
-      render("@edit", user, password, confirmPassword);
+      render("@edit", user);
     }
 
     if (!Strings.isNullOrEmpty(password)) {
