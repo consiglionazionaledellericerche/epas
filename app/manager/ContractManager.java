@@ -574,6 +574,10 @@ public class ContractManager {
    *     se si è richiesto di impostare il contratto precedente ma questo non è presente. 
    */
   public boolean applyPreviousContractLink(Contract contract, boolean linkedToPreviousContract) {
+    // Il collegamento al contratto precedente cambia i piani ferie e la maturazione del primo
+    // anno, e non sempre è seguito da un ricalcolo (es. fixPreviousContract quando non trova il
+    // contratto precedente): svuoto qui la cache ferie del contratto.
+    absenceService.emptyVacationCache(contract);
     //Controllo se il contratto deve essere linkato al precedente...
     if (linkedToPreviousContract) {
       if (contract.getPreviousContract() == null) {
@@ -774,6 +778,9 @@ public class ContractManager {
       recomputeContract(contract,
           Optional.fromNullable(recomputeRecap.recomputeFrom), false, false);
     }
+    // Il ricalcolo parte al più presto dall'inizializzazione (e non avviene per periodi
+    // futuri), ma il piano ferie cambia i riepiloghi di tutti gli anni del periodo.
+    absenceService.emptyVacationCache(contract);
 
     return true;
   }

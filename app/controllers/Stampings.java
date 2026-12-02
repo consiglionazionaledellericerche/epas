@@ -531,7 +531,7 @@ public class Stampings extends Controller {
     rules.checkIfPermitted(stamping);
 
     final PersonDay personDay = stamping.getPersonDay();
-    stamping.delete();
+    stampingManager.deleteStamping(stamping);
 
     consistencyManager.updatePersonSituation(personDay.getPerson().id, personDay.getDate());
 

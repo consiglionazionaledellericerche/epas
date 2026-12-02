@@ -41,6 +41,7 @@ import models.absences.definitions.DefaultGroup;
 import models.enumerate.VacationCode;
 import org.joda.time.LocalDate;
 import org.junit.Test;
+import play.cache.Cache;
 import play.test.UnitTest;
 
 /**
@@ -191,5 +192,27 @@ public class VacationPreviousContractTest extends UnitTest {
 
     // eseguito di nuovo non trova più il contratto
     assertFalse(contractDao.getContractsWithVacationPeriodsAfterEnd().contains(previous));
+  }
+
+  /**
+   * Collegando o scollegando il contratto precedente la cache dei riepiloghi ferie del contratto
+   * viene svuotata per intero (issue #711).
+   */
+  @Test
+  public void previousContractLinkEmptiesVacationCache() {
+    Contract current = buildUnlinkedCurrentContract();
+    final String key = current.id + "-" + CURRENT_BEGIN.getYear() + "-VACATION";
+    try {
+      Cache.set(key, "cached");
+      assertTrue(contractManager.applyPreviousContractLink(current, true));
+      assertNull(Cache.get(key));
+
+      current = contractDao.getContractById(current.getId());
+      Cache.set(key, "cached");
+      assertTrue(contractManager.applyPreviousContractLink(current, false));
+      assertNull(Cache.get(key));
+    } finally {
+      Cache.delete(key);
+    }
   }
 }

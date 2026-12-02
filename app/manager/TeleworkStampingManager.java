@@ -67,6 +67,7 @@ public class TeleworkStampingManager {
   private AbsenceManager absenceManager;
   private AbsenceService absenceService;
   private PersonDayManager personDayManager;
+  private StampingManager stampingManager;
 
   /**
    * Injector.
@@ -76,16 +77,18 @@ public class TeleworkStampingManager {
    * @param absenceManager il manager delle assenze
    * @param absenceService il service delle assenze
    * @param personDayManager il manager del person day
+   * @param stampingManager il manager delle timbrature
    */
   @Inject
   public TeleworkStampingManager(TeleworkComunication comunication, AbsenceComponentDao absenceDao,
       AbsenceManager absenceManager, AbsenceService absenceService, 
-      PersonDayManager personDayManager) {
+      PersonDayManager personDayManager, StampingManager stampingManager) {
     this.comunication = comunication;
     this.absenceDao = absenceDao;
     this.absenceManager = absenceManager;
     this.absenceService = absenceService;
     this.personDayManager = personDayManager;
+    this.stampingManager = stampingManager;
   }
 
   /**
@@ -420,12 +423,7 @@ public class TeleworkStampingManager {
    * @param stamping la timbratura del cartellino da cancellare
    */
   public void deleteStampingAndTeleworkAbsenceCode(PersonDay pd, Stamping stamping) {
-    stamping.delete();
-    pd.getStampings().remove(stamping);
-    // Con il salvataggio esplicito di Play la collezione modificata va salvata subito: se resta
-    // in sospeso viene ripresa nel flush di Envers al commit e l'HibernateInterceptor di Play
-    // fallisce sulla riga di audit (ClassCastException HashMap -> JPABase).
-    pd.save();
+    stampingManager.deleteStamping(stamping);
     if (pd.getStampings().isEmpty()) {
       deleteTeleworkAbsenceCode(pd);
     }
