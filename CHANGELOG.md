@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     già presente) ripresenta il form con gli errori invece di un errore 500 (#782).
   - Sincronizzazione delle persone con Perseo: il log di debug della richiesta non contiene
     più la password dell'utente usato per Perseo (#784).
+  - Login OAuth: i messaggi di log non contengono più id, access e refresh token né la
+    chiave jwt.key generata quando non è configurata (#786).
 ### Changed
   - Cache di Play: `conf/ehcache.xml` porta gli elementi in memoria da 10.000 a 50.000;
     le situazioni ferie in cache non contengono più l'entità del contratto (#711).
