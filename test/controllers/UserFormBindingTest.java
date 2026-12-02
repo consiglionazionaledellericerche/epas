@@ -31,6 +31,8 @@ import models.Qualification;
 import models.Role;
 import models.User;
 import models.UsersRolesOffices;
+import models.Zone;
+import models.ZoneToZones;
 import models.enumerate.AccountRole;
 import org.joda.time.LocalDate;
 import org.junit.Test;
@@ -437,6 +439,93 @@ public class UserFormBindingTest extends FunctionalTest {
   public void permissionHelpersAreNotActions() throws NoSuchMethodException {
     assertNotNull(BadgeReaders.class.getMethod("ownerOrUser", User.class)
         .getAnnotation(play.mvc.Util.class));
+  }
+
+  private static BadgeReader readerOf(Office owner) {
+    User readerUser = new User();
+    readerUser.setUsername("reader." + UUID.randomUUID());
+    readerUser.updatePassword(H2Examples.DEFAULT_PASSWORD);
+    readerUser.setOwner(owner);
+    readerUser.save();
+    BadgeReader badgeReader = new BadgeReader();
+    badgeReader.setCode("lettore-" + UUID.randomUUID());
+    badgeReader.assignUser(readerUser);
+    badgeReader.save();
+    return badgeReader;
+  }
+
+  private static Zone zoneOf(BadgeReader reader) {
+    Zone zone = new Zone();
+    zone.setName("zona-" + UUID.randomUUID());
+    zone.setBadgeReader(reader);
+    zone.save();
+    return zone;
+  }
+
+  private static long linkCount() {
+    return ZoneToZones.count();
+  }
+
+  @Test
+  public void zoneFormsWorkOnZonesOfTheOwnReaders() {
+    Person colleague = h2Examples.activeNormalEmployee(BEGIN_2026);
+    User admin = h2Examples.userWithOfficeRole(colleague.getOffice(), Role.TECHNICAL_ADMIN);
+    BadgeReader reader = readerOf(colleague.getOffice());
+    Zone first = zoneOf(reader);
+    Zone second = zoneOf(reader);
+    commit();
+
+    login(admin.getUsername());
+    final long links = linkCount();
+    Map<String, String> params = new HashMap<>();
+    params.put("link.zoneBase.id", first.id.toString());
+    params.put("link.zoneLinked.id", second.id.toString());
+    params.put("link.delay", "5");
+    assertStatus(302, POST(Router.reverse("Zones.saveLinks").url, params));
+    JPA.em().clear();
+    assertEquals(links + 1, linkCount());
+
+    Map<String, String> zone = new HashMap<>();
+    zone.put("readerId", reader.id.toString());
+    zone.put("zone.name", "zona-" + UUID.randomUUID());
+    assertStatus(302, POST(Router.reverse("Zones.save").url, zone));
+  }
+
+  @Test
+  public void zoneFormsCannotUseZonesOfOtherOffices() {
+    Person colleague = h2Examples.activeNormalEmployee(BEGIN_2026);
+    User admin = h2Examples.userWithOfficeRole(colleague.getOffice(), Role.TECHNICAL_ADMIN);
+    BadgeReader reader = readerOf(colleague.getOffice());
+    Zone own = zoneOf(reader);
+    BadgeReader foreignReader = readerOf(h2Examples.activeNormalEmployee(BEGIN_2026).getOffice());
+    Zone foreign = zoneOf(foreignReader);
+    Zone foreignOther = zoneOf(foreignReader);
+    commit();
+
+    login(admin.getUsername());
+    final long links = linkCount();
+    // collegamento verso una zona di un'altra sede
+    Map<String, String> params = new HashMap<>();
+    params.put("link.zoneBase.id", own.id.toString());
+    params.put("link.zoneLinked.id", foreign.id.toString());
+    params.put("link.delay", "5");
+    assertStatus(400, POST(Router.reverse("Zones.saveLinks").url, params));
+    // zone di un'altra sede spostate in memoria sul proprio lettore
+    params.put("link.zoneBase.id", foreign.id.toString());
+    params.put("link.zoneBase.badgeReader.id", reader.id.toString());
+    params.put("link.zoneLinked.id", foreignOther.id.toString());
+    params.put("link.zoneLinked.badgeReader.id", reader.id.toString());
+    assertStatus(403, POST(Router.reverse("Zones.saveLinks").url, params));
+    // zona di un'altra sede spostata sul proprio lettore
+    Map<String, String> zone = new HashMap<>();
+    zone.put("readerId", reader.id.toString());
+    zone.put("zone.id", foreign.id.toString());
+    zone.put("zone.name", foreign.getName());
+    assertStatus(400, POST(Router.reverse("Zones.save").url, zone));
+
+    JPA.em().clear();
+    assertEquals(links, linkCount());
+    assertEquals(foreignReader.id, ((Zone) Zone.findById(foreign.id)).getBadgeReader().id);
   }
 
   @Test
