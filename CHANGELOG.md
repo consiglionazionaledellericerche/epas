@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     impostate a null, che in EhCache occupavano elementi della cache per 30 giorni e facevano
     uscire le situazioni valide. La cache del contratto viene svuotata anche al salvataggio di
     un piano ferie e al collegamento o scollegamento del contratto precedente (#711).
+  - Login OAuth: i messaggi di log non contengono più id, access e refresh token né la
+    chiave jwt.key generata quando non è configurata (#786).
 ### Changed
   - Cache di Play: `conf/ehcache.xml` porta gli elementi in memoria da 10.000 a 50.000;
     le situazioni ferie in cache non contengono più l'entità del contratto (#711).
