@@ -173,7 +173,7 @@ public class BadgeReaders extends Controller {
     if (!badgeReader.isPersistent()) {
       notFound();
     }
-    checkPersistedOwner(badgeReader.getUser());
+    rules.checkIfPermitted(persistedOwnerTarget(badgeReader.getUser()));
 
     if (Validation.hasErrors()) {
       response.status = 400;
@@ -204,7 +204,7 @@ public class BadgeReaders extends Controller {
 
     notFoundIfNull(user.getBadgeReader());
     BadgeReader badgeReader = user.getBadgeReader();
-    checkPersistedOwner(user);
+    rules.checkIfPermitted(persistedOwnerTarget(user));
 
     if (Validation.hasErrors()) {
       response.status = 400;
@@ -398,18 +398,16 @@ public class BadgeReaders extends Controller {
 
 
   /**
-   * Verifica i permessi sulla sede proprietaria dell'utente del lettore com'è salvata, e la
-   * ripristina sull'entità: la sede indicata nei parametri della richiesta non conta.
+   * Ripristina sull'utente del lettore la sede proprietaria com'è salvata (quella indicata nei
+   * parametri della richiesta non conta) e restituisce l'oggetto su cui verificare i permessi:
+   * la sede, oppure l'utente se non ne ha una.
    *
    * @param user l'utente del lettore badge
+   * @return la sede proprietaria salvata, o l'utente se non ha una sede proprietaria
    */
-  static void checkPersistedOwner(User user) {
+  static Object persistedOwnerTarget(User user) {
     final Office owner = userDao.persistedOwner(user).orNull();
     user.setOwner(owner);
-    if (owner != null) {
-      rules.checkIfPermitted(owner);
-    } else {
-      rules.checkIfPermitted(user);
-    }
+    return owner != null ? owner : user;
   }
 }
