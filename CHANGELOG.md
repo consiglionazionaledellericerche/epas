@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Lettori badge: campo di conferma della password e pulsante per generare una password
     casuale (#779).
 ### Fixed
+  - Selettori di persona, sede e giorno nel menu, scelta dell'attività nei calendari di turni
+    e reperibilità e riquadri laterali dei calendari: le richieste sono in GET perché non
+    modificano dati. Con una pagina aperta prima di un nuovo login non vengono più segnalate
+    (o, con `csrf.mode=enforce`, rifiutate) per il token anti-CSRF non valido (#789).
+  - Selettori del menu: tolto l'handler `onChange` dei form, che a ogni cambio di persona,
+    sede o giorno dava un errore JavaScript (`this.form` non definito) (#789).
   - Lettori badge: il cambio password con errori di validazione dava un errore 500 invece di
     mostrare gli errori (#779).
   - Le password inserite (anche quella attuale nel cambio password) non vengono più rimandate
