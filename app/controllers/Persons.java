@@ -251,7 +251,8 @@ public class Persons extends Controller {
   public static void update(@Valid Person person) {
 
     notFoundIfNull(person);
-    if (person.getId() == null) {
+    // persona salvata (il binding crea una persona nuova se l'id non esiste)
+    if (person.getId() == null || JPA.em().find(Person.class, person.getId()) == null) {
       notFound();
     }
     // permessi anche sulla sede salvata: quella indicata nella form non basta

@@ -391,6 +391,63 @@ public class UserFormBindingTest extends FunctionalTest {
   }
 
   @Test
+  public void refusedRequestsDoNotSaveBoundEntities() {
+    Person colleague = h2Examples.activeNormalEmployee(BEGIN_2026);
+    Office office = colleague.getOffice();
+    User admin = h2Examples.userWithOfficeRole(office, Role.TECHNICAL_ADMIN);
+    Person other = h2Examples.activeNormalEmployee(BEGIN_2026);
+    User otherUser = other.getUser();
+    otherUser.setOwner(other.getOffice());
+    otherUser.save();
+    commit();
+
+    login(admin.getUsername());
+    Map<String, String> params = new HashMap<>();
+    params.put("user.id", otherUser.id.toString());
+    params.put("user.username", otherUser.getUsername());
+    params.put("user.willBeSaved", "true");
+    params.put("user.disabled", "true");
+    assertStatus(403, POST(Router.reverse("Users.save").url, params));
+
+    JPA.em().clear();
+    assertFalse(((User) User.findById(otherUser.id)).isDisabled());
+  }
+
+  @Test
+  public void personFormAnswersNotFoundForMissingPersons() {
+    Person colleague = h2Examples.activeNormalEmployee(BEGIN_2026);
+    User registry = h2Examples.activeNormalEmployee(BEGIN_2026).getUser();
+    registry.getRoles().add(AccountRole.REGISTRY_MANAGER);
+    registry.save();
+    commit();
+
+    login(registry.getUsername());
+    Map<String, String> params = personParams(colleague);
+    params.put("person.id", "987654321");
+    assertStatus(404, POST(Router.reverse("Persons.update").url, params));
+  }
+
+  @Test
+  public void badgeReaderWithoutOwnerIsReservedToSystemAdministrators() {
+    Person colleague = h2Examples.activeNormalEmployee(BEGIN_2026);
+    User admin = h2Examples.userWithOfficeRole(colleague.getOffice(), Role.TECHNICAL_ADMIN);
+    User readerUser = new User();
+    readerUser.setUsername("reader." + UUID.randomUUID());
+    readerUser.updatePassword(H2Examples.DEFAULT_PASSWORD);
+    readerUser.save();
+    BadgeReader badgeReader = new BadgeReader();
+    badgeReader.setCode("lettore-" + UUID.randomUUID());
+    badgeReader.assignUser(readerUser);
+    badgeReader.save();
+    commit();
+
+    login(admin.getUsername());
+    Map<String, Object> args = new HashMap<>();
+    args.put("id", badgeReader.id);
+    assertStatus(403, GET(Router.reverse("BadgeReaders.edit", args).url));
+  }
+
+  @Test
   public void personFormCannotChangeTheUserOfThePerson() {
     Person person = h2Examples.activeNormalEmployee(BEGIN_2026);
     Office office = person.getOffice();

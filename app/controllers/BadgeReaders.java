@@ -119,7 +119,7 @@ public class BadgeReaders extends Controller {
 
     final BadgeReader badgeReader = badgeReaderDao.byId(id);
     notFoundIfNull(badgeReader);
-    rules.checkIfPermitted(badgeReader.getUser().getOwner());
+    rules.checkIfPermitted(ownerOrUser(badgeReader.getUser()));
 
     QueryResults<?> results = badgeSystemDao.badgeSystems(Optional.<String>absent(),
         Optional.fromNullable(badgeReader)).listResults();
@@ -144,7 +144,7 @@ public class BadgeReaders extends Controller {
 
     final BadgeReader badgeReader = BadgeReader.findById(id);
     notFoundIfNull(badgeReader);
-    rules.checkIfPermitted(badgeReader.getUser().getOwner());
+    rules.checkIfPermitted(ownerOrUser(badgeReader.getUser()));
 
     //elimino la sorgente se non è associata ad alcun gruppo.
     if (badgeReader.getBadgeSystems().isEmpty()) {
@@ -278,7 +278,7 @@ public class BadgeReaders extends Controller {
     final BadgeReader badgeReader = badgeReaderDao.byId(badgeReaderId);
     notFoundIfNull(badgeReader);
 
-    rules.checkIfPermitted(badgeReader.getUser().getOwner());
+    rules.checkIfPermitted(ownerOrUser(badgeReader.getUser()));
 
     render("@joinBadgeSystems", badgeReader);
   }
@@ -289,7 +289,7 @@ public class BadgeReaders extends Controller {
   @PostOnly
   public static void saveBadgeSystems(@Valid BadgeReader badgeReader, boolean confirmed) {
 
-    rules.checkIfPermitted(badgeReader.getUser().getOwner());
+    rules.checkIfPermitted(ownerOrUser(badgeReader.getUser()));
 
     // TODO:
     //creare gli uro mancanti, cancellare quelli non più usati
@@ -416,9 +416,20 @@ public class BadgeReaders extends Controller {
    * @param user l'utente del lettore badge
    * @return la sede proprietaria salvata, o l'utente se non ha una sede proprietaria
    */
+  /**
+   * L'oggetto su cui verificare i permessi per il lettore: la sede proprietaria del suo utente,
+   * oppure l'utente se non ha una sede proprietaria (con la sede nulla il controllo
+   * riguarderebbe solo l'azione).
+   *
+   * @param user l'utente del lettore badge
+   * @return la sede proprietaria, o l'utente se non ha una sede proprietaria
+   */
+  static Object ownerOrUser(User user) {
+    return user.getOwner() != null ? user.getOwner() : user;
+  }
+
   static Object persistedOwnerTarget(User user) {
-    final Office owner = userDao.persistedOwner(user).orNull();
-    user.setOwner(owner);
-    return owner != null ? owner : user;
+    user.setOwner(userDao.persistedOwner(user).orNull());
+    return ownerOrUser(user);
   }
 }
