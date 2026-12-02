@@ -5,12 +5,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+  - Requisiti delle nuove password, uguali in tutti i punti in cui si impostano (cambio e
+    recupero password, modifica utente, creazione e cambio password dei lettori badge): almeno
+    12 caratteri per gli utenti e 16 per i lettori badge; sotto i 16 caratteri servono tre tipi
+    di carattere fra minuscole, maiuscole, cifre e simboli; non sono accettate le password
+    comuni (`conf/password-blocklist.txt`), anche con cifre e simboli aggiunti, né quelle che
+    contengono username, nome, cognome, email o codice del lettore. Le soglie si configurano
+    con `security.password.*` in `application.conf`; le password già salvate restano valide.
+    I requisiti sono mostrati sotto i campi della password (#779).
+  - Lettori badge: campo di conferma della password e pulsante per generare una password
+    casuale (#779).
 ### Fixed
   - Gestione di utenti, persone e lettori badge: le form salvano solo i campi previsti (i
     campi interni dell'utente, l'utente di una persona e quello di un lettore non hanno più
     setter) e i permessi sono verificati sulla sede salvata, non su quella indicata nella
     form; un nuovo lettore badge ha sempre un nuovo utente. Al primo avvio il ruolo DEVELOPER
-    dell'utente admin è assegnato da `Bootstrap` invece che da `developer.yml`.
+    dell'utente admin è assegnato da `Bootstrap` invece che da `developer.yml`. Le
+    collezioni delle sedi non si impostano dalle form.
+  - Lettori badge: il cambio password con errori di validazione dava un errore 500 invece di
+    mostrare gli errori (#779).
+  - Le password inserite (anche quella attuale nel cambio password) non vengono più rimandate
+    nella pagina quando il salvataggio non supera la validazione (#779).
+  - Modifica di un utente esistente: i permessi sono verificati prima della validazione (#779).
+  - Log delle richieste lente: oscurata anche la nuova password dei lettori badge (#779).
   - Cancellazione delle timbrature: la timbratura cancellata viene tolta anche dalla lista
     delle timbrature del giorno già caricata, che viene poi salvata. Prima il ricalcolo
     successivo poteva fallire con "detached entity passed to persist" (#669).
@@ -40,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     già presente) ripresenta il form con gli errori invece di un errore 500 (#782).
   - Sincronizzazione delle persone con Perseo: il log di debug della richiesta non contiene
     più la password dell'utente usato per Perseo (#784).
+  - Login OAuth: i messaggi di log non contengono più id, access e refresh token né la
+    chiave jwt.key generata quando non è configurata (#786).
 ### Changed
   - Cache di Play: `conf/ehcache.xml` porta gli elementi in memoria da 10.000 a 50.000;
     le situazioni ferie in cache non contengono più l'entità del contratto (#711).

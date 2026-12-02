@@ -18,9 +18,11 @@
 package controllers;
 
 import com.google.common.base.Optional;
+import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import com.querydsl.core.QueryResults;
+import common.security.PasswordPolicy;
 import common.security.PostOnly;
 import common.security.SecurityRules;
 import dao.BadgeDao;
@@ -31,6 +33,7 @@ import dao.UserDao;
 import dao.UsersRolesOfficesDao;
 import helpers.Web;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import javax.inject.Inject;
 import models.Badge;
@@ -43,7 +46,7 @@ import models.UsersRolesOffices;
 import models.Zone;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import play.data.validation.MinSize;
+import play.data.validation.Equals;
 import play.data.validation.Required;
 import play.data.validation.Valid;
 import play.data.validation.Validation;
@@ -199,18 +202,26 @@ public class BadgeReaders extends Controller {
    * @param newPass nuova password da associare al lettore.
    */
   @PostOnly
-  public static void changePassword(@Valid User user,
-      @MinSize(5) @Required String newPass) {
+  public static void changePassword(@Valid User user, @Required String newPass,
+      @Required @Equals(value = "newPass", message = "Le password non corrispondono")
+          String confirmNewPass) {
 
     notFoundIfNull(user.getBadgeReader());
     BadgeReader badgeReader = user.getBadgeReader();
     rules.checkIfPermitted(persistedOwnerTarget(user));
 
+    if (!Strings.isNullOrEmpty(newPass)) {
+      PasswordPolicy.validate("newPass", newPass, PasswordPolicy.Kind.BADGE_READER,
+          PasswordPolicy.personalData(user));
+    }
+
     if (Validation.hasErrors()) {
-      response.status = 400;
+      // redirect invece del render: la paginazione della pagina copierebbe nei suoi link i
+      // parametri della richiesta, password compresa
       log.warn("validation errors for {}: {}", user, validation.errorsMap());
       flash.error(Web.msgHasErrors());
-      render("@edit", badgeReader);
+      Validation.keep();
+      edit(badgeReader.id);
     }
 
     user.updatePassword(newPass);
@@ -228,12 +239,18 @@ public class BadgeReaders extends Controller {
    * @param user l'utente creato a partire dal badge reader.
    */
   @PostOnly
-  public static void save(@Valid BadgeReader badgeReader, @Valid Office office, @Valid User user) {
+  public static void save(@Valid BadgeReader badgeReader, @Valid Office office, @Valid User user,
+      String confirmPassword) {
 
     log.info("BadgeReaders::save badgeReader = {}", badgeReader);
     // solo nuovi lettori con un nuovo utente
     if (badgeReader.isPersistent() || user.isPersistent()) {
       badRequest();
+    }
+    PasswordPolicy.validate("user.password", user.getPassword(),
+        PasswordPolicy.Kind.BADGE_READER, user.getUsername(), badgeReader.getCode());
+    if (!Objects.equals(user.getPassword(), confirmPassword)) {
+      Validation.addError("confirmPassword", "Le password non corrispondono");
     }
     if (Validation.hasErrors()) {
       response.status = 400;
@@ -241,12 +258,6 @@ public class BadgeReaders extends Controller {
       flash.error(Web.msgHasErrors());
       render("@blank", badgeReader, office, user);
     }
-    if (user.getPassword().length() < 5) {
-      response.status = 400;
-      Validation.addError("user.password", "almeno 5 caratteri");
-      render("@blank", badgeReader, office, user);
-    }
-
     rules.checkIfPermitted(office);
 
     badgeReader.assignUser(user);

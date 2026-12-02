@@ -22,6 +22,7 @@ import com.google.common.base.Strings;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Sets;
 import com.querydsl.core.QueryResults;
+import common.security.PasswordPolicy;
 import common.security.PostOnly;
 import common.security.SecurityRules;
 import dao.OfficeDao;
@@ -252,7 +253,7 @@ public class Users extends Controller {
       // senza sede proprietaria e senza persona l'utente è gestibile solo dagli amministratori
       // di sistema
       if (newOwner == null && persistedOwner != null && user.getPerson() == null
-          && !Security.getUser().get().isSystemUser()) {
+          && !isSystemAdministrator(Security.getUser().get())) {
         forbidden();
       }
     } else if (user.getOwner() != null) {
@@ -263,10 +264,13 @@ public class Users extends Controller {
         && user.getRoles().isEmpty() && user.getOwner() == null) {
       Validation.addError("user.owner", "Specificare una sede proprietaria");
     }
+    if (!Strings.isNullOrEmpty(password)) {
+      PasswordPolicy.validate("password", password, user);
+    }
     if (Validation.hasErrors()) {
       log.warn("validation errors for {}: {}", user, validation.errorsMap());
       flash.error(Web.msgHasErrors());
-      render("@edit", user, password, confirmPassword);
+      render("@edit", user);
     }
 
     if (!Strings.isNullOrEmpty(password)) {
@@ -281,4 +285,15 @@ public class Users extends Controller {
     edit(user.id);
   }
 
+
+  /**
+   * Amministratore di sistema: ruolo ADMIN o DEVELOPER.
+   *
+   * @param user l'utente
+   * @return true se l'utente ha il ruolo di sistema ADMIN o DEVELOPER
+   */
+  static boolean isSystemAdministrator(User user) {
+    return user.getRoles().contains(AccountRole.ADMIN)
+        || user.getRoles().contains(AccountRole.DEVELOPER);
+  }
 }

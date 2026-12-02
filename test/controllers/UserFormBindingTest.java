@@ -30,6 +30,7 @@ import models.Person;
 import models.Qualification;
 import models.Role;
 import models.User;
+import models.UsersRolesOffices;
 import org.joda.time.LocalDate;
 import org.junit.Test;
 import play.db.jpa.JPA;
@@ -304,10 +305,13 @@ public class UserFormBindingTest extends FunctionalTest {
     User victim = h2Examples.activeNormalEmployee(BEGIN_2026).getUser();
     final Long ownUserId = person.getUser().id;
     // la form richiede la qualifica
-    Qualification qualification = new Qualification();
-    qualification.setQualification(4);
-    qualification.setDescription("Qualifica di prova");
-    qualification.save();
+    Qualification qualification = Qualification.find("byQualification", 4).first();
+    if (qualification == null) {
+      qualification = new Qualification();
+      qualification.setQualification(4);
+      qualification.setDescription("Qualifica di prova");
+      qualification.save();
+    }
     person.setQualification(qualification);
     person.setEmail("persona." + UUID.randomUUID() + "@example.org");
     person.save();
@@ -318,13 +322,14 @@ public class UserFormBindingTest extends FunctionalTest {
     params.put("person.user.id", victim.id.toString());
     params.put("person.user.disabled", "true");
     params.put("person.user.roles", "ADMIN");
-    params.put("person.number", "matricola-1");
+    final String number = "m-" + UUID.randomUUID();
+    params.put("person.number", number);
     // la richiesta va a buon fine, ma l'utente della persona non cambia
     assertStatus(302, POST(Router.reverse("Persons.update").url, params));
 
     JPA.em().clear();
     Person reloaded = Person.findById(person.id);
-    assertEquals("matricola-1", reloaded.getNumber());
+    assertEquals(number, reloaded.getNumber());
     assertEquals(ownUserId, reloaded.getUser().getId());
     User reloadedVictim = User.findById(victim.id);
     assertFalse(reloadedVictim.isDisabled());
@@ -347,6 +352,27 @@ public class UserFormBindingTest extends FunctionalTest {
 
     JPA.em().clear();
     assertEquals(foreignOfficeId, ((Person) Person.findById(other.id)).getOffice().id);
+  }
+
+  @Test
+  public void personFormCannotBorrowRolesThroughTheOffice() {
+    Person colleague = h2Examples.activeNormalEmployee(BEGIN_2026);
+    Office office = colleague.getOffice();
+    User admin = h2Examples.userWithOfficeRole(office, Role.REGISTRY_MANAGER);
+    UsersRolesOffices adminUro = UsersRolesOffices.find("byUser", admin).first();
+    Person other = h2Examples.activeNormalEmployee(BEGIN_2026);
+    final String number = other.getNumber();
+    commit();
+
+    login(admin.getUsername());
+    Map<String, String> params = personParams(other);
+    // assegnazione di ruolo dell'operatore su un'altra sede, aggiunta alla sede della persona
+    params.put("person.office.usersRolesOffices.id", adminUro.id.toString());
+    params.put("person.number", "m-" + UUID.randomUUID());
+    assertStatus(403, POST(Router.reverse("Persons.update").url, params));
+
+    JPA.em().clear();
+    assertEquals(number, ((Person) Person.findById(other.id)).getNumber());
   }
 
   private Map<String, String> personParams(Person person) {

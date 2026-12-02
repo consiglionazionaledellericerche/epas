@@ -191,13 +191,13 @@ public class PasswordMigrationTest extends FunctionalTest {
     POST("/login?username=" + username + "&password=" + H2Examples.DEFAULT_PASSWORD);
     String url = Router.reverse("Persons.savePassword").url;
     POST(url, ImmutableMap.of("vecchiaPassword", "sbagliata",
-        "nuovaPassword", "nuovaPassword1", "confermaPassword", "nuovaPassword1"));
+        "nuovaPassword", "Nuova-chiave-di-prova-7", "confermaPassword", "Nuova-chiave-di-prova-7"));
     assertTrue(Security.authenticate(username, H2Examples.DEFAULT_PASSWORD));
 
     POST(url, ImmutableMap.of("vecchiaPassword", H2Examples.DEFAULT_PASSWORD,
-        "nuovaPassword", "nuovaPassword1", "confermaPassword", "nuovaPassword1"));
+        "nuovaPassword", "Nuova-chiave-di-prova-7", "confermaPassword", "Nuova-chiave-di-prova-7"));
     JPA.em().clear();
-    assertTrue(Security.authenticate(username, "nuovaPassword1"));
+    assertTrue(Security.authenticate(username, "Nuova-chiave-di-prova-7"));
     assertFalse(Security.authenticate(username, H2Examples.DEFAULT_PASSWORD));
   }
 }
