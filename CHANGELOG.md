@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     giorno, persona e sede del menu e il caricamento degli allegati dei parametri usano
     `data-autosubmit`, i pulsanti Indietro `data-history-back`, le conferme della conversione
     103BP e 103RT `data-confirm`; l'orologio della timbratura web è in `clock.js` (#778).
+  - Pagine di errore 403, 404 e 500: l'icona di avviso è un SVG nella pagina invece di
+    un'immagine in http da icons.iconarchive.com, che la Content Security Policy non ammette (#778).
 ### Removed
   - `RemoveInvalidStampingsJob`, mai usato: non calcolava la validità delle timbrature e
     avrebbe cancellato tutte quelle del periodo (#669).

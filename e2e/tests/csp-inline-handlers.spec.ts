@@ -52,4 +52,14 @@ test.describe('handler inline e Content Security Policy', () => {
       expect(reports.filter((r) => r.includes('script-src-attr')),
         'segnalazioni CSP di handler inline').toEqual([]);
     });
+
+  test('la pagina di errore non carica immagini da altri siti', async ({ page }) => {
+    const response = await page.goto('/e2epaginainesistente/azione');
+    expect(response!.status()).toBe(404);
+    await expect(page.getByRole('img', { name: 'Attenzione' })).toBeVisible();
+    // img-src della policy ammette solo il sito, data: e blob:
+    const external = await page.evaluate(() => Array.from(document.images)
+      .map((img) => img.src).filter((src) => !src.startsWith(location.origin)));
+    expect(external).toEqual([]);
+  });
 });
