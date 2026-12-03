@@ -100,8 +100,25 @@ public class Resecure extends Controller {
       } else {
         Secure.checkAccess();
       }
+      if (Secure.Security.isConnected() && !Security.getUser().isPresent()) {
+        rejectMissingUser();
+      }
       rules.checkIfPermitted();
     }
+  }
+
+  /**
+   * L'utente della sessione non esiste più o è stato disattivato: la sessione viene chiusa e la
+   * richiesta rifiutata. Non si rimanda al login perché con il login OAuth il provider
+   * riautenticherebbe subito lo stesso utente, in un ciclo di redirect.
+   */
+  @Util
+  static void rejectMissingUser() {
+    log.warn("L'utente {} della sessione non esiste o è disattivato: sessione chiusa",
+        Secure.Security.connected());
+    session.clear();
+    response.removeCookie("rememberme");
+    forbidden("Utente non abilitato all'accesso a ePAS");
   }
 
 
