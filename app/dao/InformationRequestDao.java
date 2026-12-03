@@ -33,6 +33,7 @@ import com.google.common.base.Preconditions;
 import com.google.common.collect.Lists;
 import com.google.inject.Provider;
 import com.querydsl.core.BooleanBuilder;
+import com.querydsl.jpa.JPAExpressions;
 import com.querydsl.jpa.JPQLQueryFactory;
 
 import lombok.val;
@@ -43,6 +44,7 @@ import models.UsersRolesOffices;
 import models.base.InformationRequest;
 import models.base.query.QInformationRequest;
 import models.enumerate.InformationType;
+import models.flows.enumerate.InformationRequestEventType;
 import models.flows.query.QAffiliation;
 import models.flows.query.QGroup;
 import models.informationrequests.IllnessRequest;
@@ -50,6 +52,7 @@ import models.informationrequests.ParentalLeaveRequest;
 import models.informationrequests.ServiceRequest;
 import models.informationrequests.TeleworkRequest;
 import models.informationrequests.query.QIllnessRequest;
+import models.informationrequests.query.QInformationRequestEvent;
 import models.informationrequests.query.QParentalLeaveRequest;
 import models.informationrequests.query.QServiceRequest;
 import models.informationrequests.query.QTeleworkRequest;
@@ -116,7 +119,7 @@ public class InformationRequestDao extends DaoBase {
       List<InformationRequest> queryResults = getQueryFactory().selectFrom(informationRequest)
           .join(informationRequest.person, person).fetchJoin()
           .join(person.affiliations, affiliation)
-            .on(affiliation.beginDate.before(LocalDate.now())
+            .on(affiliation.beginDate.loe(LocalDate.now())
                 .and(affiliation.endDate.isNull().or(affiliation.endDate.after(LocalDate.now()))))
           .join(affiliation.group, group)
           .where(group.manager.eq(signer).and(groupManagerQuery(officeList, conditions, signer)))
@@ -546,7 +549,7 @@ public class InformationRequestDao extends DaoBase {
   /**
    * Flussi terminati che l'utente può vedere, per tipo e data: il responsabile di sede e
    * l'amministratore del personale vedono tutti quelli delle sedi su cui hanno il ruolo, il
-   * responsabile di gruppo quelli delle persone dei suoi gruppi che ha approvato.
+   * responsabile di gruppo quelli che ha approvato o respinto.
    *
    * @param uros            la lista degli users_roles_offices
    * @param fromDate        la data da cui cercare le richieste
@@ -578,19 +581,16 @@ public class InformationRequestDao extends DaoBase {
           .fetch());
     }
     if (uros.stream().anyMatch(uro -> uro.getRole().getName().equals(Role.GROUP_MANAGER))) {
-      final QPerson person = QPerson.person;
-      final QAffiliation affiliation = QAffiliation.affiliation;
-      final QGroup group = QGroup.group;
+      // i flussi su cui è intervenuto: chi è nel gruppo oggi può avere flussi conclusi da un
+      // altro responsabile
+      final QInformationRequestEvent event = QInformationRequestEvent.informationRequestEvent;
       results.addAll(getQueryFactory().selectFrom(informationRequest)
-          .join(informationRequest.person, person)
-          .join(person.affiliations, affiliation)
-            .on(affiliation.beginDate.before(LocalDate.now())
-                .and(affiliation.endDate.isNull().or(affiliation.endDate.after(LocalDate.now()))))
-          .join(affiliation.group, group)
-          .where(group.manager.eq(signer).and(conditions)
-              .and(informationRequest.managerApprovalRequired.isTrue())
-              .and(informationRequest.managerApproved.isNotNull()))
-          .distinct()
+          .where(new BooleanBuilder(conditions).and(JPAExpressions.selectFrom(event)
+              .where(event.informationRequest.eq(informationRequest),
+                  event.owner.eq(signer.getUser()),
+                  event.eventType.in(InformationRequestEventType.MANAGER_ACKNOWLEDGMENT,
+                      InformationRequestEventType.MANAGER_REFUSAL))
+              .exists()))
           .fetch());
     }
     return results.stream()

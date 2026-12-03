@@ -34,7 +34,9 @@ import models.base.InformationRequest;
 import models.enumerate.InformationType;
 import models.flows.Affiliation;
 import models.flows.Group;
+import models.flows.enumerate.InformationRequestEventType;
 import models.informationrequests.IllnessRequest;
+import models.informationrequests.InformationRequestEvent;
 import models.informationrequests.ServiceRequest;
 import org.joda.time.LocalDate;
 import org.junit.Test;
@@ -162,23 +164,27 @@ public class InformationRequestDaoTest extends UnitTest {
   }
 
   /**
-   * Il responsabile di gruppo vede tra i flussi terminati solo quelli delle persone dei suoi
-   * gruppi che ha approvato, non le malattie dei colleghi della sua sede.
+   * Il responsabile di gruppo vede tra i flussi terminati solo quelli che ha approvato o
+   * respinto: non le malattie dei colleghi della sua sede, né i flussi delle persone del suo
+   * gruppo conclusi da un altro responsabile.
    */
   @Test
-  public void groupManagerSeesOnlyApprovedRequestsOfOwnGroups() {
+  public void groupManagerSeesOnlyRequestsHeHandled() {
     Person member = h2Examples.activeNormalEmployee(BEGIN_2026);
     Office office = member.getOffice();
     Person colleague = h2Examples.activeNormalEmployee(office, BEGIN_2026);
     User user = h2Examples.userWithOfficeRole(office, Role.GROUP_MANAGER);
     addRole(user, office, Role.EMPLOYEE);
+    User previousManager = h2Examples.userWithOfficeRole(office, Role.GROUP_MANAGER);
     Person manager = Person.<Person>find("byUser", user).first();
     affiliation(member, group(manager));
 
-    ServiceRequest approved = closed(service(member));
-    approved.setManagerApprovalRequired(true);
-    approved.setManagerApproved(LocalDateTime.now());
-    approved.save();
+    ServiceRequest approved = approvedBy(closed(service(member)), user,
+        InformationRequestEventType.MANAGER_ACKNOWLEDGMENT);
+    ServiceRequest refused = approvedBy(closed(service(member)), user,
+        InformationRequestEventType.MANAGER_REFUSAL);
+    ServiceRequest byPrevious = approvedBy(closed(service(member)), previousManager,
+        InformationRequestEventType.MANAGER_ACKNOWLEDGMENT);
     ServiceRequest colleagueService = closed(service(colleague));
     IllnessRequest memberIllness = closed(illness(member));
     IllnessRequest colleagueIllness = closed(illness(colleague));
@@ -186,12 +192,32 @@ public class InformationRequestDaoTest extends UnitTest {
     List<InformationRequest> services =
         approved(user, InformationType.SERVICE_INFORMATION);
     assertTrue(services.contains(approved));
+    assertTrue(services.contains(refused));
+    assertFalse("concluso da un altro responsabile", services.contains(byPrevious));
     assertFalse("collega non nel gruppo", services.contains(colleagueService));
     List<InformationRequest> illnesses =
         approved(user, InformationType.ILLNESS_INFORMATION);
     assertFalse("malattia di un collega", illnesses.contains(colleagueIllness));
     assertFalse("malattia di una persona del gruppo, flusso senza il responsabile di gruppo",
         illnesses.contains(memberIllness));
+  }
+
+  /**
+   * Come in {@link models.flows.Group#getPeople()}, una persona fa parte del gruppo dal primo
+   * giorno di affiliazione: le sue richieste sono subito tra quelle da approvare.
+   */
+  @Test
+  public void groupManagerSeesMembersFromTheirFirstDay() {
+    Person member = h2Examples.activeNormalEmployee(BEGIN_2026);
+    User user = h2Examples.userWithOfficeRole(member.getOffice(), Role.GROUP_MANAGER);
+    Person manager = Person.<Person>find("byUser", user).first();
+    affiliation(member, group(manager), java.time.LocalDate.now());
+
+    ServiceRequest pending = service(member);
+    pending.setManagerApprovalRequired(true);
+    pending.save();
+
+    assertTrue(toApprove(user, InformationType.SERVICE_INFORMATION).contains(pending));
   }
 
   /**
@@ -228,6 +254,19 @@ public class InformationRequestDaoTest extends UnitTest {
         Optional.absent(), type, Person.<Person>find("byUser", user).first());
   }
 
+  private <T extends InformationRequest> T approvedBy(T request, User owner,
+      InformationRequestEventType eventType) {
+    request.setManagerApprovalRequired(true);
+    // il rifiuto azzera le approvazioni (InformationRequestManager.resetFlow)
+    if (eventType == InformationRequestEventType.MANAGER_ACKNOWLEDGMENT) {
+      request.setManagerApproved(LocalDateTime.now());
+    }
+    request.save();
+    InformationRequestEvent.builder().informationRequest(request).owner(owner)
+        .eventType(eventType).build().save();
+    return request;
+  }
+
   private <T extends InformationRequest> T closed(T request) {
     request.setStartAt(LocalDateTime.now().minusDays(1));
     request.setFlowEnded(true);
@@ -245,10 +284,14 @@ public class InformationRequestDaoTest extends UnitTest {
   }
 
   private void affiliation(Person person, Group group) {
+    affiliation(person, group, java.time.LocalDate.of(2026, 1, 1));
+  }
+
+  private void affiliation(Person person, Group group, java.time.LocalDate beginDate) {
     Affiliation affiliation = new Affiliation();
     affiliation.setGroup(group);
     affiliation.setPerson(person);
-    affiliation.setBeginDate(java.time.LocalDate.of(2026, 1, 1));
+    affiliation.setBeginDate(beginDate);
     affiliation.save();
   }
 
