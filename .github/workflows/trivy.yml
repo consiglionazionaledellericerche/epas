@@ -6,9 +6,10 @@ name: Trivy
 #
 # Il job fallisce se trova vulnerabilità CRITICAL o HIGH non elencate in
 # .trivyignore.yaml, dove ogni eccezione ha il motivo e una data di scadenza. La
-# scansione settimanale fa emergere le vulnerabilità pubblicate dopo l'ultimo commit:
-# il suo esito è riportato in una issue (job notify), così chi segue il repository
-# riceve la notifica.
+# scansione settimanale fa emergere le vulnerabilità pubblicate dopo l'ultimo commit e
+# analizza anche l'immagine pubblicata dell'ultima release: l'esito di ciascuna delle
+# due è riportato in una issue (job notify), così chi segue il repository riceve la
+# notifica.
 
 on:
   pull_request:
@@ -47,8 +48,6 @@ jobs:
       -
         # Database delle vulnerabilità (generale e Java): la chiave cambia ogni giorno,
         # così il database è al più di un giorno prima e non viene riscaricato a ogni job.
-        # La cache dei layer analizzati resta in memoria (--cache-backend memory), così
-        # .trivy-cache contiene solo i database e non cresce con le immagini costruite.
         name: Data per la cache del database
         id: date
         run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
@@ -60,39 +59,11 @@ jobs:
           key: trivy-db-${{ steps.date.outputs.day }}
           restore-keys: trivy-db-
       -
-        # Report completo (tutte le severità, eccezioni comprese) da archiviare: non
-        # fa fallire il job.
-        name: Report completo
-        run: |
-          mkdir -p .trivy-cache
-          docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/work" -w /work "$TRIVY_IMAGE" image \
-            --cache-dir /work/.trivy-cache --cache-backend memory --skip-version-check \
-            --input epas.tar --scanners vuln --format json --output trivy-report.json
-      -
-        # Il gate: CRITICAL e HIGH al netto di .trivyignore.yaml. Il report completo ha
-        # già aggiornato il database, quindi qui non si riscarica. L'esito è letto senza
-        # pipe, così non dipende da pipefail: il riepilogo è scritto anche se il gate fallisce.
-        name: Vulnerabilità CRITICAL e HIGH
-        run: |
-          docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/work" -w /work "$TRIVY_IMAGE" image \
-            --cache-dir /work/.trivy-cache --cache-backend memory --skip-db-update \
-            --skip-java-db-update --skip-version-check --quiet --input epas.tar \
-            --scanners vuln --severity CRITICAL,HIGH --ignorefile .trivyignore.yaml \
-            --exit-code 1 --format table --table-mode detailed --show-suppressed \
-            --output trivy-gate.txt \
-            && status=0 || status=$?
-          touch trivy-gate.txt
-          cat trivy-gate.txt
-          {
-            echo '## Trivy: vulnerabilità CRITICAL e HIGH'
-            echo
-            echo 'Le eccezioni (Suppressed) sono motivate in `.trivyignore.yaml`; il report completo, con tutte le severità, è negli artifact del job.'
-            echo
-            echo '```'
-            cat trivy-gate.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          exit $status
+        # Report completo (non fa fallire il job) e gate su CRITICAL e HIGH.
+        name: Analisi Trivy
+        run: >-
+          .github/scripts/trivy-scan.sh epas.tar .trivyignore.yaml
+          'Trivy: vulnerabilità CRITICAL e HIGH'
       -
         name: Archivia i report
         if: always()
@@ -104,59 +75,159 @@ jobs:
             trivy-gate.txt
           if-no-files-found: ignore
 
+  # Immagine pubblicata su Docker Hub dell'ultima release (Latest su GitHub). Non viene
+  # ricostruita: resta con i pacchetti del giorno del rilascio e accumula le
+  # vulnerabilità pubblicate dopo, che la scansione del commit (immagine costruita da
+  # zero, con apt-get upgrade) non vede. Solo per la scansione settimanale e l'avvio
+  # manuale; l'avvio manuale su un branch serve a provare il job, senza issue.
+  release:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      -
+        # Lo script di analisi è quello del commit; le eccezioni sono quelle della release.
+        name: Checkout
+        uses: actions/checkout@v4
+      -
+        name: Ultima release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag=$(gh release view --json tagName --jq .tagName)
+          echo "Ultima release: $tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      -
+        # Le eccezioni sono quelle del tag: i percorsi dei jar dipendono dalla versione
+        # (per esempio di Play) e devono corrispondere all'immagine analizzata.
+        name: Immagine pubblicata ed eccezioni della release
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          image="consiglionazionalericerche/epas:$TAG"
+          docker pull -q "$image"
+          echo "Immagine: $(docker inspect --format '{{index .RepoDigests 0}}' "$image")"
+          docker save "$image" -o epas.tar
+          git fetch --depth 1 --no-tags origin "refs/tags/${TAG}:refs/tags/${TAG}"
+          mkdir -p release
+          if git cat-file -e "${TAG}:.trivyignore.yaml" 2>/dev/null; then
+            git show "${TAG}:.trivyignore.yaml" > release/.trivyignore.yaml
+          else
+            echo "::warning::$TAG non ha .trivyignore.yaml: analisi senza eccezioni"
+            : > release/.trivyignore
+          fi
+      -
+        name: Data per la cache del database
+        id: date
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+      -
+        name: Cache del database di Trivy
+        uses: actions/cache@v4
+        with:
+          path: .trivy-cache
+          key: trivy-db-${{ steps.date.outputs.day }}
+          restore-keys: trivy-db-
+      -
+        name: Analisi Trivy
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          ignorefile=release/.trivyignore.yaml
+          [ -f "$ignorefile" ] || ignorefile=release/.trivyignore
+          .github/scripts/trivy-scan.sh epas.tar "$ignorefile" \
+            "Trivy: vulnerabilità CRITICAL e HIGH nell'immagine pubblicata $TAG"
+      -
+        name: Archivia i report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-report-release
+          path: |
+            trivy-report.json
+            trivy-gate.txt
+          if-no-files-found: ignore
+
   # Esito della scansione settimanale (e dell'avvio manuale su main) in una issue con
-  # titolo fisso: aperta o commentata se il job fallisce, chiusa quando torna a passare.
-  # Le PR e i push non passano di qui: il loro esito lo vede chi ha fatto la modifica.
+  # titolo fisso per ciascuna analisi, il commit di main e l'immagine pubblicata
+  # dell'ultima release: aperta o commentata se il job fallisce, chiusa quando torna a
+  # passare. Le PR e i push non passano di qui: il loro esito lo vede chi ha fatto la
+  # modifica.
   notify:
-    needs: image
+    needs: [ image, release ]
     if: >-
       always() && (github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Un solo notify alla volta, qualunque evento l'abbia avviato: due run contemporanei
-    # (schedule e avvio manuale) non devono aprire due issue o chiuderla nell'ordine sbagliato.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: commit
+            artifact: trivy-report
+            title: 'Trivy: vulnerabilità CRITICAL o HIGH nella scansione settimanale'
+          - target: release
+            artifact: trivy-report-release
+            title: "Trivy: vulnerabilità CRITICAL o HIGH nell'immagine pubblicata dell'ultima release"
+    # Un solo notify alla volta per ciascuna issue, qualunque evento l'abbia avviato: due
+    # run contemporanei (schedule e avvio manuale) non devono aprire due issue o
+    # chiuderla nell'ordine sbagliato.
     concurrency:
-      group: trivy-notify
+      group: trivy-notify-${{ matrix.target }}
     permissions:
       issues: write
+    env:
+      RESULT: ${{ matrix.target == 'release' && needs.release.result || needs.image.result }}
     steps:
       -
         # Manca se il job è fallito prima della scansione: la issue lo dice.
         name: Scarica i report
-        if: needs.image.result == 'failure'
+        if: env.RESULT == 'failure'
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: trivy-report
+          name: ${{ matrix.artifact }}
       -
         name: Apre, aggiorna o chiude la issue
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RESULT: ${{ needs.image.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          TITLE: 'Trivy: vulnerabilità CRITICAL o HIGH nella scansione settimanale'
+          TARGET: ${{ matrix.target }}
+          TITLE: ${{ matrix.title }}
+          TAG: ${{ needs.release.outputs.tag }}
         run: |
           # La issue aperta da questo workflow (autore github-actions[bot]) con il titolo
           # fisso: una issue con lo stesso titolo aperta da una persona non viene toccata.
           issue=$(gh issue list --state open --author 'github-actions[bot]' --limit 1000 \
             --json number,title | jq -r --arg t "$TITLE" 'map(select(.title == $t)) | .[0].number // empty')
-          echo "Issue aperta: ${issue:-nessuna}; esito della scansione: $RESULT"
+          echo "Issue aperta: ${issue:-nessuna}; esito della scansione ($TARGET): $RESULT"
+
+          if [ "$TARGET" = release ]; then
+            subject="sull'immagine pubblicata \`consiglionazionalericerche/epas:${TAG:-?}\` (ultima release)"
+            hint='Quelle che non compaiono nella scansione di main sono già corrette su main (pacchetti di sistema aggiornati o dipendenze cambiate) e si risolvono con una nuova immagine della release o con un nuovo rilascio; le altre vanno trattate come nella scansione di main.'
+          else
+            subject="su \`$GITHUB_REF_NAME\` (${GITHUB_SHA:0:9})"
+            hint='Quelle non segnate come Suppressed vanno corrette aggiornando la dipendenza, oppure motivate con una data di scadenza in `.trivyignore.yaml`.'
+          fi
 
           case "$RESULT" in
             success)
               if [ -n "$issue" ]; then
-                gh issue comment "$issue" --body "La scansione di $(date -u +%Y-%m-%d) non trova più vulnerabilità CRITICAL o HIGH fuori da \`.trivyignore.yaml\`: [run]($RUN_URL)."
+                gh issue comment "$issue" --body "La scansione di $(date -u +%Y-%m-%d) $subject non trova più vulnerabilità CRITICAL o HIGH fuori da \`.trivyignore.yaml\`: [run]($RUN_URL)."
                 gh issue close "$issue"
               fi
               ;;
             failure)
               {
-                echo "Scansione Trivy di $(date -u +%Y-%m-%d) su \`$GITHUB_REF_NAME\` (${GITHUB_SHA:0:9}): [run]($RUN_URL)."
+                echo "Scansione Trivy di $(date -u +%Y-%m-%d) $subject: [run]($RUN_URL)."
                 echo
                 if [ -s trivy-gate.txt ]; then
-                  echo 'Vulnerabilità CRITICAL e HIGH: quelle non segnate come Suppressed vanno corrette aggiornando la dipendenza, oppure motivate con una data di scadenza in `.trivyignore.yaml`. Il report completo, con tutte le severità, è negli artifact del run.'
+                  echo "Vulnerabilità CRITICAL e HIGH. $hint Il report completo, con tutte le severità, è negli artifact del run."
                   echo
                   echo '```'
                   # Il corpo di una issue ha un limite di 65536 caratteri.
@@ -164,7 +235,7 @@ jobs:
                   echo
                   echo '```'
                 else
-                  echo 'Il job è fallito prima di produrre la tabella delle vulnerabilità (build dell'"'"'immagine, download del database di Trivy, ...): vedi il log del run.'
+                  echo 'Il job è fallito prima di produrre la tabella delle vulnerabilità (build o download dell'"'"'immagine, download del database di Trivy, ...): vedi il log del run.'
                 fi
               } > body.md
               if [ -n "$issue" ]; then
