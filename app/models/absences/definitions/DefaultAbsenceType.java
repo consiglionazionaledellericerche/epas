@@ -1588,7 +1588,7 @@ public enum DefaultAbsenceType {
   A_142("142", "malattia secondo figlio non retribuita", false,
       ImmutableSet.of(JustifiedTypeName.all_day), 0, true, 
       MealTicketBehaviour.notAllowMealTicket, 0, null, Sets.newHashSet(),
-      new LocalDate(1990, 1, 1), new LocalDate(2008, 12, 31), false, true, true, null),
+      null, null, false, true, true, null),
 
   A_123("123", "malattia terzo figlio/a <= 3 anni retribuita 100%", false,
       ImmutableSet.of(JustifiedTypeName.all_day), 0, true, 
@@ -1603,7 +1603,7 @@ public enum DefaultAbsenceType {
   A_143("143", "malattia terzo figlio non retribuita", false,
       ImmutableSet.of(JustifiedTypeName.all_day), 0, true, 
       MealTicketBehaviour.notAllowMealTicket, 0, null, Sets.newHashSet(),
-      new LocalDate(1990, 1, 1), new LocalDate(2008, 12, 31), false, true, true, null),
+      null, null, false, true, true, null),
 
   A_124("124", "malattia quarto figlio/a <= 3 anni retribuita 100%", false,
       ImmutableSet.of(JustifiedTypeName.all_day), 0, true, 
@@ -1618,7 +1618,7 @@ public enum DefaultAbsenceType {
   A_144("144", "malattia quarto figlio non retribuita", false,
       ImmutableSet.of(JustifiedTypeName.all_day), 0, true, 
       MealTicketBehaviour.notAllowMealTicket, 0, null, Sets.newHashSet(),
-      new LocalDate(1990, 1, 1), new LocalDate(2008, 12, 31), false, true, true, null),
+      null, null, false, true, true, null),
   
   A_125("125", "malattia quinto figlio/a <= 3 anni retribuita 100%", false,
       ImmutableSet.of(JustifiedTypeName.all_day), 0, true, 
