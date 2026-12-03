@@ -43,7 +43,8 @@ import play.data.validation.Unique;
  *
  * @author Cristian Lucchesi
  */
-@ToString
+// i token non vanno nei log
+@ToString(exclude = {"idToken", "accessToken", "refreshToken"})
 @Getter
 @Setter
 @Entity

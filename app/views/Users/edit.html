@@ -18,8 +18,9 @@
 			#{f.hidden 'user.id', value: user.id /}
 		#{/if}
 		#{f.input 'user.username', value:username?:user?.username /}
-		#{f.input 'password' , type:'password', value: password?:'' /}
-		#{f.input 'confirmPassword' , type:'password', value: confirmPassword?:'' /}
+		#{f.input 'password' , type:'password', value:'' /}
+		#{f.input 'confirmPassword' , type:'password', value:'' /}
+		#{passwordRequirements badgeReader:user?.badgeReader != null /}
 		#{f.input 'user.subjectId' /}
 		#{f.selectModel 'user.owner' , items: templateUtility.technicalAdminOffices /}
 
@@ -68,7 +69,7 @@
 			<li class="list-group-item clearfix">
 				<strong><em>${uro.role}</em></strong> della sede di <strong><em>${uro.office}</em></strong>
 				#{secure.check 'Users.removeRole', target: uro }
-        <a href="@{removeRole(uro.id)}" class="badge" style="color:white;">
+        <a data-method="post" href="@{removeRole(uro.id)}" class="badge" style="color:white;">
           &{'crud.delete'} <i class="fa fa-trash" aria-hidden="true"></i>
         </a>
 				#{/secure.check}

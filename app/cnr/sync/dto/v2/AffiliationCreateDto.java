@@ -37,6 +37,18 @@ import play.data.validation.Required;
 @Data
 public class AffiliationCreateDto {
 
+  /**
+   * Mapper condiviso e configurato una sola volta: ricrearlo a ogni chiamata ricalcolerebbe ogni
+   * volta i mapping (vedi PersonShowDto).
+   */
+  private static final ModelMapper MODEL_MAPPER = modelMapper();
+
+  private static ModelMapper modelMapper() {
+    ModelMapper modelMapper = new ModelMapper();
+    modelMapper.getConfiguration().setAmbiguityIgnored(true);
+    return modelMapper;
+  }
+
   @Required
   private Long groupId;
   @Required
@@ -52,9 +64,7 @@ public class AffiliationCreateDto {
    * valori presenti nel rispettivo DTO.
    */
   public static Affiliation build(AffiliationCreateDto affiliationDto) {
-    ModelMapper modelMapper = new ModelMapper();
-    modelMapper.getConfiguration().setAmbiguityIgnored(true);
-    val affiliation = modelMapper.map(affiliationDto, Affiliation.class);
+    val affiliation = MODEL_MAPPER.map(affiliationDto, Affiliation.class);
     if (affiliationDto.getGroupId() != null) {
       affiliation.setGroup(Group.findById(affiliationDto.getGroupId()));  
     }

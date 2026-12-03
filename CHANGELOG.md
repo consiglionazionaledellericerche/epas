@@ -5,10 +5,54 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+  - Requisiti delle nuove password, uguali in tutti i punti in cui si impostano (cambio e
+    recupero password, modifica utente, creazione e cambio password dei lettori badge): almeno
+    12 caratteri per gli utenti e 16 per i lettori badge; sotto i 16 caratteri servono tre tipi
+    di carattere fra minuscole, maiuscole, cifre e simboli; non sono accettate le password
+    comuni (`conf/password-blocklist.txt`), anche con cifre e simboli aggiunti, né quelle che
+    contengono username, nome, cognome, email o codice del lettore. Le soglie si configurano
+    con `security.password.*` in `application.conf`; le password già salvate restano valide.
+    I requisiti sono mostrati sotto i campi della password (#779).
+  - Lettori badge: campo di conferma della password e pulsante per generare una password
+    casuale (#779).
 ### Fixed
+  - Flussi informativi da approvare: il responsabile di sede e l'amministratore del personale
+    vedono, anche nei badge del menu, solo le richieste delle sedi su cui hanno quel ruolo e non
+    quelle delle sedi su cui hanno altri ruoli. Le condizioni dei due ruoli non si sommano più
+    per chi li ha entrambi (#724).
+  - Flussi informativi terminati: il responsabile di sede e l'amministratore del personale
+    vedono quelli delle sedi su cui hanno il ruolo, il responsabile di gruppo quelli che ha
+    approvato o respinto, di cui può anche aprire il dettaglio. Tra le richieste da approvare, una persona fa parte del gruppo dal
+    primo giorno di affiliazione.
+  - Selettori di persona, sede e giorno nel menu, scelta dell'attività nei calendari di turni
+    e reperibilità e riquadri laterali dei calendari: le richieste sono in GET perché non
+    modificano dati. Con una pagina aperta prima di un nuovo login non vengono più segnalate
+    (o, con `csrf.mode=enforce`, rifiutate) per il token anti-CSRF non valido (#789).
+  - Selettori del menu: tolto l'handler `onChange` dei form, che a ogni cambio di persona,
+    sede o giorno dava un errore JavaScript (`this.form` non definito) (#789).
+  - Lettori badge: il cambio password con errori di validazione dava un errore 500 invece di
+    mostrare gli errori (#779).
+  - Le password inserite (anche quella attuale nel cambio password) non vengono più rimandate
+    nella pagina quando il salvataggio non supera la validazione (#779).
+  - Modifica di un utente esistente: i permessi sono verificati prima della validazione (#779).
+  - Log delle richieste lente: oscurata anche la nuova password dei lettori badge (#779).
+  - Cancellazione dell'ultima timbratura in telelavoro di un giorno: la situazione della
+    persona viene ricalcolata una sola volta invece di due (#670).
   - Cancellazione delle timbrature: la timbratura cancellata viene tolta anche dalla lista
     delle timbrature del giorno già caricata, che viene poi salvata. Prima il ricalcolo
     successivo poteva fallire con "detached entity passed to persist" (#669).
+  - Invio attestati: il riepilogo delle persone senza blocchetti di buoni pasto consegnati
+    falliva ("Errore nel caricamento delle informazioni da Attestati") nelle sedi create dopo
+    gennaio 2023, che avevano "false" come tipo di blocchetto predefinito. Un valore non
+    valido è ora trattato come `electronic`, come già avveniva negli altri calcoli dei buoni
+    da inviare ad Attestati, e le nuove sedi hanno `electronic` come valore predefinito
+    (#771). Per gli utenti associati a una persona, nelle nuove sedi la gestione dei buoni
+    pasto usa quindi l'interfaccia dei buoni elettronici (report Repas, schede dei buoni
+    elettronici); con "false" la sede era trattata come cartacea. Le nuove sedi con buoni
+    cartacei devono impostare il parametro "Tipologia blocchetti buoni pasto". I valori
+    "false" già salvati non sono modificati e quelle sedi restano con l'interfaccia dei
+    buoni cartacei.
   - Competenze: il salvataggio di una S2 che non supera la validazione mostra il messaggio di
     errore invece di un errore 500; mese o anno non validi danno 400 (#748).
   - Situazioni ferie in cache: le situazioni dell'anno Y e dell'anno Y-1 condividevano la
@@ -20,6 +64,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     impostate a null, che in EhCache occupavano elementi della cache per 30 giorni e facevano
     uscire le situazioni valide. La cache del contratto viene svuotata anche al salvataggio di
     un piano ferie e al collegamento o scollegamento del contratto precedente (#711).
+  - Orari di lavoro della sede: un orario orizzontale che non supera la validazione (es. nome
+    già presente) ripresenta il form con gli errori invece di un errore 500 (#782).
+  - Sincronizzazione delle persone con Perseo: il log di debug della richiesta non contiene
+    più la password dell'utente usato per Perseo (#784).
+  - Login OAuth: i messaggi di log non contengono più id, access e refresh token né la
+    chiave jwt.key generata quando non è configurata (#786).
 ### Changed
   - Cache di Play: `conf/ehcache.xml` porta gli elementi in memoria da 10.000 a 50.000;
     le situazioni ferie in cache non contengono più l'entità del contratto (#711).
@@ -34,6 +84,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `RemoveInvalidStampingsJob`, mai usato: non calcolava la validità delle timbrature e
     avrebbe cancellato tutte quelle del periodo (#669).
   - Le view `save.html` di Competences, Persons e Stampings, mai mostrate (#778).
+### Security
+  - Le azioni che modificano dati (cancellazioni, approvazioni, salvataggi, sincronizzazioni)
+    non sono più eseguibili con una richiesta GET, cioè con un semplice link anche da un altro
+    sito, ma solo in POST con il token anti-CSRF. I link dell'interfaccia che eseguivano
+    direttamente queste azioni inviano ora un form POST, che parte una sola volta anche con più
+    clic mentre la richiesta è in corso; anche l'invio dei dati ad Attestati
+    (di tutta la sede o della singola persona) è fatto in POST. La verifica segue il parametro
+    csrf.mode (CSRF_MODE in docker): con report le GET rifiutate sono solo segnalate nel log,
+    con enforce sono rifiutate con 403.
 
 ## [2.44.0] - 2026-11-30
 ### Added

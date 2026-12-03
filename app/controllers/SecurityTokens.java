@@ -76,7 +76,9 @@ public class SecurityTokens extends Controller {
     if (Strings.isNullOrEmpty(encodedKey)) {
       val key = MacProvider.generateKey();
       encodedKey = Base64.getEncoder().encodeToString(key.getEncoded());
-      log.warn("the new jwt.key = \"{}\" must be saved into application.conf", encodedKey);
+      // la chiave non va nel log: chi la legge può firmare JWT validi
+      log.warn("jwt.key non configurata: generata una chiave valida fino al riavvio. "
+          + "Impostare jwt.key (JWT_KEY in docker), es. con: openssl rand -base64 64");
       Play.configuration.setProperty("jwt.key", encodedKey);
       return key;
     } else {
@@ -184,16 +186,13 @@ public class SecurityTokens extends Controller {
     //dimensione non è sufficiente per contenere anche l'access token.
     OauthToken oauthToken = 
         new Gson().fromJson(oauthResponse.httpResponse.getJson(), OauthToken.class);
-    log.trace("oauthToken = {}", oauthToken);
     val jwtToken = jwtTokenDao.persist(byOauthToken(oauthToken));
     log.debug("Effettuato salvataggio sul db del jwt token {}", jwtToken);
 
     Session.current().put(Resecure.REFRESH_TOKEN, jwtToken.getRefreshToken());
-    log.trace("put REFRESH_TOKEN in sessione. Length = {}, value = {}", 
-        jwtToken.getRefreshToken().length(), jwtToken.getRefreshToken()); 
+    log.trace("put REFRESH_TOKEN in sessione. Length = {}", jwtToken.getRefreshToken().length());
     Session.current().put(Resecure.ID_TOKEN, jwtToken.getIdToken());
-    log.debug("put ID_TOKEN in sessione. Length = {}, value = {}", 
-        jwtToken.getIdToken().length(), jwtToken.getIdToken());
+    log.debug("put ID_TOKEN in sessione. Length = {}", jwtToken.getIdToken().length());
   }
 
   @Util

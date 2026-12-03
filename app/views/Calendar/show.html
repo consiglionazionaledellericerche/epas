@@ -20,7 +20,7 @@
 #{title title:'Calendario turni' /}
 <div class="row">
     <div class="col-sm-6 col-sm-offset-3">
-        #{form action:@Calendar.show(), method:'POST', class:'form form-horizontal',
+        #{form action:@Calendar.show(), method:'GET', class:'form form-horizontal',
         'data-calendar-switcher':'true' }
         #{f.hidden 'date' /}
         #{f.selectModel 'activity', items:activities, value: activitySelected /}
