@@ -33,6 +33,12 @@ import org.modelmapper.ModelMapper;
  */ 
 @Data
 public class AffiliationShowDto {
+
+  /**
+   * Mapper condiviso e configurato una sola volta: ricrearlo a ogni chiamata ricalcolerebbe ogni
+   * volta i mapping (vedi PersonShowDto).
+   */
+  private static final ModelMapper MODEL_MAPPER = new ModelMapper();
   
   private Long id;
   private GroupShowTerseDto group;
@@ -48,8 +54,7 @@ public class AffiliationShowDto {
    * dell'oggetto group passato.
    */
   public static AffiliationShowDto build(Affiliation affiliation) {
-    val modelMapper = new ModelMapper();
-    val affilationDto = modelMapper.map(affiliation, AffiliationShowDto.class);
+    val affilationDto = MODEL_MAPPER.map(affiliation, AffiliationShowDto.class);
     affilationDto.setGroup(GroupShowTerseDto.build(affiliation.getGroup()));
     affilationDto.setPerson(PersonShowTerseDto.build(affiliation.getPerson()));
     return affilationDto;
