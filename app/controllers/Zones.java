@@ -137,7 +137,7 @@ public class Zones extends Controller {
     }
     //controllo che il link non sia tra le stesse zone
     if (link.getZoneBase() == link.getZoneLinked()) {
-      flash.error("Il collegamento tra una zona e se stessa non è possibile.");
+      flash.now("error", "Il collegamento tra una zona e se stessa non è possibile.");
       List<Zone> zones = reader.getZones();
       List<ZoneToZones> list = zoneDao.getZonesByBadgeReader(reader);
       render("@linkZones", zones, link, reader, list);
@@ -150,7 +150,7 @@ public class Zones extends Controller {
             || (l.getZoneBase() == link.getZoneLinked() 
             && l.getZoneLinked() == link.getZoneBase()));
     if (found) {
-      flash.error("Esiste già un collegamento tra le zone selezionate!");
+      flash.now("error", "Esiste già un collegamento tra le zone selezionate!");
       List<Zone> zones = reader.getZones();
       render("@linkZones", zones, link, reader, list);
     }

@@ -137,6 +137,11 @@ public class ContentSecurityPolicyHeaderTest extends FunctionalTest {
   }
 
   @Test
+  public void multipartReportIsLeftToTheAction() {
+    assertStatus(204, POST("/csp/report", "multipart/form-data", "non è multipart"));
+  }
+
+  @Test
   public void sameViolationForAnotherPersonIsDuplicate() throws InterruptedException {
     final String page = "https://epas.example.org/test-" + System.nanoTime() + "/";
     // il limite di una riga al secondo accumula un permesso dopo un secondo di inattività

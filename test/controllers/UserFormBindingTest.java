@@ -485,6 +485,13 @@ public class UserFormBindingTest extends FunctionalTest {
     assertStatus(302, POST(Router.reverse("Zones.saveLinks").url, params));
     JPA.em().clear();
     assertEquals(links + 1, linkCount());
+    // lo stesso collegamento non si ripete e l'errore non resta per la pagina successiva
+    Response duplicate = POST(Router.reverse("Zones.saveLinks").url, params);
+    assertIsOk(duplicate);
+    assertTrue(getContent(duplicate).contains("Esiste gi"));
+    final play.mvc.Http.Cookie flashCookie = duplicate.cookies.get("PLAY_FLASH");
+    assertTrue(flashCookie == null || !flashCookie.value.contains("Esiste"));
+    assertEquals(links + 1, linkCount());
 
     Map<String, String> zone = new HashMap<>();
     zone.put("readerId", reader.id.toString());

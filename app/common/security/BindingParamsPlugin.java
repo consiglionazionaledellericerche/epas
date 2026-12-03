@@ -62,7 +62,10 @@ public class BindingParamsPlugin extends PlayPlugin {
     }
     // Per le richieste senza form bastano i parametri già decodificati da Play (query string e
     // route): params.all() leggerebbe il corpo, che deve restare disponibile all'azione.
-    final boolean formBody = hasFormBody(request.contentType);
+    // le azioni senza argomenti non legano nulla dal corpo (gli intercettori @Before non hanno
+    // argomenti): il corpo resta all'azione, es. i report CSP
+    final boolean formBody = hasFormBody(request.contentType)
+        && actionMethod.getParameterCount() > 0;
     final Collection<String> names = formBody ? params.all().keySet() : params.data.keySet();
     List<String> removed = new ArrayList<>();
     for (String name : names) {
