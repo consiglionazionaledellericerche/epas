@@ -42,8 +42,8 @@ public class DenyPrecedenceTest extends UnitTest {
     user.setUsername("deny-precedence");
     Person person = new Person();
     person.id = 900002L;
-    person.setUser(user);
-    user.setPerson(person);
+    person.assignUser(user);
+    user.assignPerson(person);
     Office office = new Office();
     office.id = 900003L;
     person.setOffice(office);

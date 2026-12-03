@@ -50,7 +50,7 @@ public class PasswordMigrationTest extends FunctionalTest {
     User user = new User();
     user.setUsername("legacy." + UUID.randomUUID());
     user.setPassword(User.cryptPasswordMd5(PASSWORD));
-    user.setPasswordSha512(User.cryptPasswordSha512(PASSWORD));
+    user.assignPasswordSha512(User.cryptPasswordSha512(PASSWORD));
     user.save();
 
     assertFalse(Security.authenticate(user.getUsername(), "sbagliata"));
@@ -69,7 +69,7 @@ public class PasswordMigrationTest extends FunctionalTest {
   public void legacySha512OnlyPasswordIsAccepted() {
     User user = new User();
     user.setUsername("legacy.sha." + UUID.randomUUID());
-    user.setPasswordSha512(User.cryptPasswordSha512(PASSWORD));
+    user.assignPasswordSha512(User.cryptPasswordSha512(PASSWORD));
     user.save();
 
     assertTrue(Security.authenticate(user.getUsername(), PASSWORD));
