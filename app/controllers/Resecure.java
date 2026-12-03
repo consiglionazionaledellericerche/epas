@@ -26,6 +26,7 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import javax.inject.Inject;
@@ -108,20 +109,28 @@ public class Resecure extends Controller {
   }
 
   /**
-   * L'utente della sessione non esiste più o è stato disattivato: la richiesta viene rifiutata.
-   * Non si rimanda al login perché con il login OAuth il provider riautenticherebbe subito lo
-   * stesso utente, in un ciclo di redirect. La sessione locale viene chiusa; quella OAuth resta,
-   * perché il logout deve poter chiudere anche la sessione sul provider (serve l'id token).
+   * L'utente della sessione non esiste più o è stato disattivato: la sessione viene chiusa e la
+   * richiesta rifiutata con 403. Non si rimanda al login perché con il login OAuth il provider
+   * riautenticherebbe subito lo stesso utente, in un ciclo di redirect.
+   *
+   * <p>Con una sessione OAuth si chiude anche la sessione sul provider (con l'id token della
+   * sessione): il ritorno è {@link #logout()}, che mostra la pagina di login con il motivo. Così
+   * dallo stesso browser si può entrare con un altro account.</p>
    */
   @Util
   static void rejectMissingUser() {
-    log.warn("L'utente {} della sessione non esiste o è disattivato: accesso negato",
+    final String message = "Utente non abilitato all'accesso a ePAS";
+    log.warn("L'utente {} della sessione non esiste o è disattivato: sessione chiusa",
         Secure.Security.connected());
-    if (!session.contains(OAUTH)) {
-      session.clear();
-      response.removeCookie("rememberme");
+    final Map<String, String> sessionCopy = new HashMap<>(session.all());
+    session.clear();
+    // altrimenti Secure.login rimetterebbe in sessione lo stesso utente
+    response.removeCookie("rememberme");
+    if (sessionCopy.containsKey(OAUTH) && sessionCopy.get(ID_TOKEN) != null) {
+      flash.error(message);
+      oauthLogout(sessionCopy);
     }
-    forbidden("Utente non abilitato all'accesso a ePAS");
+    forbidden(message);
   }
 
 
