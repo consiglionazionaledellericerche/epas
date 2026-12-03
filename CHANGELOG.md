@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     per chi li ha entrambi (#724).
   - Flussi informativi terminati: il responsabile di sede e l'amministratore del personale
     vedono quelli delle sedi su cui hanno il ruolo, il responsabile di gruppo quelli che ha
-    approvato o respinto. Tra le richieste da approvare, una persona fa parte del gruppo dal
+    approvato o respinto, di cui può anche aprire il dettaglio. Tra le richieste da approvare, una persona fa parte del gruppo dal
     primo giorno di affiliazione.
   - Selettori di persona, sede e giorno nel menu, scelta dell'attività nei calendari di turni
     e reperibilità e riquadri laterali dei calendari: le richieste sono in GET perché non
