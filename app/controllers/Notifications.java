@@ -25,7 +25,6 @@ import dao.NotificationDao.NotificationFilter;
 import lombok.val;
 import manager.NotificationManager;
 
-import java.util.List;
 import javax.inject.Inject;
 import models.Notification;
 import play.mvc.Controller;
@@ -114,15 +113,10 @@ public class Notifications extends Controller {
   public static void readAll(String message, NotificationFilter filter) {
 
     rules.checkIfPermitted();
-    List<Notification> list = notificationDao.listAllFor(Security.getUser().get(),
-        Optional.fromNullable(message), Optional.fromNullable(filter), Optional.absent());
-    for (Notification notification : list) {
-      if (notification.isRead()) {
-        continue;
-      }
-      notification.setRead(true);
-      notification.save();
-    }
+    // Un solo UPDATE: il salvataggio di una notifica alla volta (con un flush ciascuna) durava
+    // decine di minuti per gli utenti con molte notifiche (issue #793).
+    notificationDao.markAllRead(Security.getUser().get(),
+        Optional.fromNullable(message), Optional.fromNullable(filter));
 
     list(message, filter);
   }

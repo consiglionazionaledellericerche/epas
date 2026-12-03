@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     posto di gelfj: la nuova variabile GRAYLOG_PROTOCOL sceglie UDP (default) o TCP; su UDP i
     messaggi oltre la dimensione di un pacchetto vengono scartati, per gli stack trace lunghi
     conviene TCP. Valori non validi delle variabili dei log impediscono l'avvio (#758).
+### Fixed
+  - Notifiche: "Archivia tutte" segna come lette le notifiche con un solo aggiornamento sul
+    database invece di salvarle una alla volta; per gli utenti con molte notifiche non lette
+    poteva durare decine di minuti (#793).
 
 ## [2.45.0] - 2026-12-03
 ### Added
