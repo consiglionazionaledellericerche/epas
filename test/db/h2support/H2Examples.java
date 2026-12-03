@@ -102,7 +102,7 @@ public class H2Examples {
     Person person = new Person();
     person.setName("Name " + username);
     person.setSurname("Surname " + username);
-    person.setUser(user);
+    person.assignUser(user);
     person.setOffice(office);
     person.setQualification(Qualification.findById(DEFAULT_PERSON_QUALIFICATION));
     person.save();

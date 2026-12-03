@@ -294,7 +294,7 @@ public enum EpasParam {
       EpasParamCategory.GENERAL,
       EpasParamTimeType.GENERAL,
       EpasParamValueType.ENUM,
-      EpasParamValueType.formatValue(false),
+      EpasParamValueType.formatValue(BlockType.electronic),
       Lists.<RecomputationType>newArrayList(),
       Office.class),
 

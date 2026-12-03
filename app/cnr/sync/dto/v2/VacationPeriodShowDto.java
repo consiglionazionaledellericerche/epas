@@ -38,6 +38,12 @@ import helpers.JodaConverters;
 @Data
 public class VacationPeriodShowDto {
 
+  /**
+   * Mapper condiviso e configurato una sola volta: ricrearlo a ogni chiamata ricalcolerebbe ogni
+   * volta i mapping (vedi PersonShowDto).
+   */
+  private static final ModelMapper MODEL_MAPPER = new ModelMapper();
+
   private Long contractId;
   private LocalDate beginDate;
   private LocalDate endDate;
@@ -48,8 +54,7 @@ public class VacationPeriodShowDto {
    * dell'oggetto vacationPeriod passato.
    */
   public static VacationPeriodShowDto build(VacationPeriod vp) {
-    val modelMapper = new ModelMapper();
-    val dto = modelMapper.map(vp, VacationPeriodShowDto.class);
+    val dto = MODEL_MAPPER.map(vp, VacationPeriodShowDto.class);
     dto.setContractId(vp.getContract().getId());
     dto.setBeginDate(JodaConverters.jodaToJavaLocalDate(vp.getBeginDate()));
     dto.setEndDate(JodaConverters.jodaToJavaLocalDate(vp.getEndDate()));

@@ -465,19 +465,18 @@ public class VacationSituation {
   }
   
   /**
-   * Versione cachata del riepilogo.
+   * Versione cachata del riepilogo. Contiene solo i valori mostrati, non le entity.
    *
    * @author Alessandro Martelli
    */
   public static class VacationSummaryCached implements Serializable {
 
-    private static final long serialVersionUID = -8968069510648138668L;
+    private static final long serialVersionUID = -8968069510648138669L;
 
     public boolean exists = true;
     public TypeSummary type;
     public int year;
     public LocalDate date; 
-    public Contract contract;
     
     public int total;
     public int postPartum;
@@ -495,7 +494,7 @@ public class VacationSituation {
      * Costruttore. Se il vacationSummary è null significa che il riepilogo non esiste:
      * Setto exists = false;
      */
-    public VacationSummaryCached(VacationSummary vacationSummary, Contract contract, int year, 
+    public VacationSummaryCached(VacationSummary vacationSummary, int year, 
         LocalDate date, TypeSummary type) {
       
       if (vacationSummary == null) {
@@ -503,14 +502,10 @@ public class VacationSituation {
         this.type = type;
         this.year = year;
         this.date = date;
-        this.contract = contract;
-        this.contract.merge();
       } else {
         this.type = vacationSummary.type;
         this.year = vacationSummary.year;
         this.date = vacationSummary.date;
-        this.contract = vacationSummary.contract;
-        this.contract.merge();
         this.total = vacationSummary.total();
         this.postPartum = vacationSummary.postPartum().size();
         this.accrued = vacationSummary.accrued();
@@ -523,6 +518,31 @@ public class VacationSituation {
         this.isContractUpperLimit = vacationSummary.isContractUpperLimit();
         this.upperLimit = vacationSummary.upperLimit();
       }
+    }
+  }
+
+  /**
+   * I riepiloghi in cache della situazione di un contratto per un anno, con la data per cui sono
+   * stati calcolati: valgono solo per quella data (maturazione e scadenze cambiano ogni giorno).
+   */
+  public static class VacationSituationCached implements Serializable {
+
+    private static final long serialVersionUID = 4473019215823407711L;
+
+    public final LocalDate date;
+    public final VacationSummaryCached lastYear;
+    public final VacationSummaryCached currentYear;
+    public final VacationSummaryCached permissions;
+
+    /**
+     * Costruttore.
+     */
+    public VacationSituationCached(LocalDate date, VacationSummaryCached lastYear,
+        VacationSummaryCached currentYear, VacationSummaryCached permissions) {
+      this.date = date;
+      this.lastYear = lastYear;
+      this.currentYear = currentYear;
+      this.permissions = permissions;
     }
   }
 

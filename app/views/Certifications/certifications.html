@@ -130,7 +130,7 @@
   #{/if}
 
     #{ifnot process}
-      #{b.link @processAll(office.id, validYear, validMonth), color:'warning', fa:'cloud-upload'}
+      #{b.link @processAll(office.id, validYear, validMonth), 'data-method':'post', color:'warning', fa:'cloud-upload'}
         <span class="text-default">Carica tutti i dati su Attestati</span>
       #{/b.link}
     #{/ifnot}
@@ -169,7 +169,7 @@
     #{if !matchNumbers.empty && person.number in matchNumbers}
       #{if process}
         <!-- INVIO INFORMAZIONI AD ATTESTATI-->
-      <div data-load-async="@{process(person.id, validYear, validMonth, false)}">
+      <div data-load-async="@{process(person.id, validYear, validMonth, false)}" data-load-method="post">
       #{/if}
     #{else}
     <!-- CARICAMENTO INFORMAZIONI DA ATTESTATI -->

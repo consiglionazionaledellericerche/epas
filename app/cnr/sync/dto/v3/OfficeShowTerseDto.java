@@ -48,6 +48,18 @@ import play.data.validation.Unique;
 @Data
 public class OfficeShowTerseDto {
 
+  /**
+   * Mapper condiviso e configurato una sola volta: ricrearlo a ogni chiamata ricalcolerebbe ogni
+   * volta i mapping (vedi PersonShowDto).
+   */
+  private static final ModelMapper MODEL_MAPPER = modelMapper();
+
+  private static ModelMapper modelMapper() {
+    ModelMapper modelMapper = new ModelMapper();
+    modelMapper.getConfiguration().setAmbiguityIgnored(true);
+    return modelMapper;
+  }
+
   private Long id;
   private Long perseoId;
   private String name;
@@ -71,9 +83,7 @@ public class OfficeShowTerseDto {
    * dell'oggetto Office passato.
    */
   public static OfficeShowTerseDto build(Office office) {
-    ModelMapper modelMapper = new ModelMapper();
-    modelMapper.getConfiguration().setAmbiguityIgnored(true);
-    val officeDto = modelMapper.map(office, OfficeShowTerseDto.class);
+    val officeDto = MODEL_MAPPER.map(office, OfficeShowTerseDto.class);
     if (office.getInstitute() != null) {
       officeDto.setInstituteId(office.getInstitute().getId());
     }

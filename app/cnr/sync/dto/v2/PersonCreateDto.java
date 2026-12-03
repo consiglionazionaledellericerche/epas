@@ -34,6 +34,12 @@ import play.data.validation.Required;
  */
 @Data
 public class PersonCreateDto {
+
+  /**
+   * Mapper condiviso e configurato una sola volta: ricrearlo a ogni chiamata ricalcolerebbe ogni
+   * volta i mapping (vedi PersonShowDto).
+   */
+  private static final ModelMapper MODEL_MAPPER = new ModelMapper();
   
   @Required
   private String name;
@@ -60,8 +66,7 @@ public class PersonCreateDto {
    * valori presenti nel rispettivo DTO.
    */
   public static Person build(PersonCreateDto personDto) {
-    ModelMapper modelMapper = new ModelMapper();
-    val person = modelMapper.map(personDto, Person.class);
+    val person = MODEL_MAPPER.map(personDto, Person.class);
     if (personDto.getQualification() != null) {
       person.setQualification(
           ((Qualification) Qualification.findAll().stream()

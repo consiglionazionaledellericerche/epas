@@ -21,7 +21,9 @@ import com.google.common.base.Joiner;
 import com.google.common.base.Optional;
 import com.google.common.base.Strings;
 import com.google.common.base.Verify;
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Lists;
+import common.security.PostOnly;
 import common.security.SecurityRules;
 import dao.AbsenceDao;
 import dao.AbsenceRequestDao;
@@ -74,11 +76,13 @@ import models.flows.enumerate.AbsenceRequestEventType;
 import models.flows.enumerate.AbsenceRequestType;
 import org.joda.time.LocalDate;
 import org.joda.time.LocalDateTime;
+import org.joda.time.LocalTime;
 import org.joda.time.YearMonth;
 import play.data.validation.Required;
 import play.data.validation.Valid;
 import play.data.validation.Validation;
 import play.mvc.Controller;
+import play.mvc.Util;
 import play.mvc.With;
 
 
@@ -90,6 +94,16 @@ import play.mvc.With;
 @Slf4j
 @With(Resecure.class)
 public class AbsenceRequests extends Controller {
+
+  /**
+   * Mesi selezionabili per l'elenco dei flussi terminati.
+   */
+  private static final List<Integer> APPROVED_MONTHS = ImmutableList.of(1, 3, 6, 12);
+
+  /**
+   * Mesi mostrati per default nell'elenco dei flussi terminati.
+   */
+  private static final int DEFAULT_APPROVED_MONTHS = 3;
 
   private static final String PERSONAL_PERMISSION_NOT_INSERTABLE = 
       "Non tutti i giorni richiesti possono essere inseriti: il residuo dei permessi personali "
@@ -270,14 +284,40 @@ public class AbsenceRequests extends Controller {
         absenceRequestDao.allResults(roleList, fromDate, Optional.absent(), type, groups, person);
     Set<AbsenceRequest> myResults = absenceRequestDao.toApproveResults(roleList, Optional.absent(),
         Optional.absent(), type, groups, person);
-    List<AbsenceRequest> approvedResults = absenceRequestDao.totallyApproved(roleList, fromDate,
-        Optional.absent(), type, groups, person);
     val config = absenceRequestManager.getConfiguration(type, person);
     val onlyOwn = false;
     log.debug("Preparate richieste da approvare per {} in {} ms. "
         + "Da approvare = {}. Flussi attivi = {}", 
         person.getFullname(), System.currentTimeMillis() - start, myResults.size(), results.size());
-    render(config, results, type, onlyOwn, approvedResults, myResults);
+    // i flussi terminati sono caricati da listApproved all'apertura della loro scheda
+    render(config, results, type, onlyOwn, myResults);
+  }
+
+  /**
+   * Flussi terminati delle richieste di assenza che l'utente corrente può approvare, con inizio
+   * negli ultimi mesi indicati. Frammento caricato dalla scheda dei flussi terminati di
+   * {@link #listToApprove(AbsenceRequestType)}.
+   *
+   * @param type tipo di richiesta di assenza.
+   * @param months numero di mesi da mostrare, tra quelli di {@link #APPROVED_MONTHS}.
+   */
+  public static void listApproved(AbsenceRequestType type, Integer months) {
+    Verify.verifyNotNull(type);
+    if (months == null || !APPROVED_MONTHS.contains(months)) {
+      months = DEFAULT_APPROVED_MONTHS;
+    }
+    val person = Security.getUser().get().getPerson();
+    val fromDate = LocalDate.now().minusMonths(months).toLocalDateTime(LocalTime.MIDNIGHT);
+    List<Group> groups =
+        groupDao.groupsByOffice(person.getOffice(), Optional.absent(), Optional.of(false));
+    List<UsersRolesOffices> roleList =
+        uroDao.getAdministrativeUsersRolesOfficesByUser(person.getUser());
+    List<AbsenceRequest> approvedResults = absenceRequestDao.totallyApproved(roleList, fromDate,
+        Optional.absent(), type, groups, person);
+    val config = absenceRequestManager.getConfiguration(type, person);
+    val onlyOwn = false;
+    val approvedMonths = APPROVED_MONTHS;
+    render(config, type, onlyOwn, approvedResults, months, approvedMonths);
   }
 
 
@@ -637,6 +677,7 @@ public class AbsenceRequests extends Controller {
   /**
    * Salvataggio di una richiesta di assenza.
    */
+  @PostOnly
   public static void save(@Required @Valid AbsenceRequest absenceRequest, 
       Integer hours, Integer minutes, boolean allDay, AbsenceType absenceType, String absenceCode) {
 
@@ -724,7 +765,7 @@ public class AbsenceRequests extends Controller {
       } else if (absenceRequest.getPerson().isSeatSupervisor() 
           || (absenceRequest.getPerson().isGroupManager()
           && !absenceRequest.isOfficeHeadApprovalForManagerRequired())) {
-        approval(absenceRequest.id);
+        approve(absenceRequest.id);
       } else {
         // invio la notifica al primo che deve validare la mia richiesta
         notificationManager.notificationAbsenceRequestPolicy(absenceRequest.getPerson().getUser(),
@@ -763,7 +804,20 @@ public class AbsenceRequests extends Controller {
    *
    * @param id l'id della richiesta da approvare
    */
+  @PostOnly
   public static void approval(long id) {
+    approve(id);
+  }
+
+  /**
+   * Approva la richiesta. Non è un'azione: è chiamata anche dopo il salvataggio di una
+   * richiesta che non richiede altre approvazioni, senza il redirect in GET che passerebbe
+   * da approval.
+   *
+   * @param id l'id della richiesta da approvare
+   */
+  @Util
+  static void approve(long id) {
 
     AbsenceRequest absenceRequest = AbsenceRequest.findById(id);
     notFoundIfNull(absenceRequest);
@@ -794,6 +848,7 @@ public class AbsenceRequests extends Controller {
    *
    * @param id l'id della richiesta di assenza
    */
+  @PostOnly(confirmParam = "disapproval")
   public static void disapproval(long id, boolean disapproval, String reason) {
     AbsenceRequest absenceRequest = AbsenceRequest.findById(id);
     notFoundIfNull(absenceRequest);
@@ -839,6 +894,7 @@ public class AbsenceRequests extends Controller {
    *
    * @param id id della richiesta di assenza da modificare.
    */
+  @PostOnly
   public static void delete(long id) {
     AbsenceRequest absenceRequest = AbsenceRequest.findById(id);
     notFoundIfNull(absenceRequest);

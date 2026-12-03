@@ -301,26 +301,88 @@ public enum DefaultGroup {
       DefaultCategoryType.VISITA_MEDICA_TERAPIE, 0, GroupAbsenceTypePattern.simpleGrouping,
       PeriodType.always, DefaultTakable.T_VISITE_MEDICHE_TERAPIE, null, null, false, false),
 
-  MALATTIA_FIGLIO_1("12/13/14 - Malattia primo figlio", "", DefaultCategoryType.MALATTIA_FIGLIO_1,
-      0, GroupAbsenceTypePattern.simpleGrouping, PeriodType.always,
-      DefaultTakable.T_MALATTIA_FIGLIO_1, null, null, false, false),
+  // Malattia figlio: per ogni figlio la catena 12 -> 14 -> 13. Le code della catena vanno
+  // enumerate prima del gruppo di testa (vedi EnumAllineator).
+  MALATTIA_FIGLIO_1_13("13 - Malattia primo figlio 3-14 anni 10 giorni per anno di vita", "",
+      DefaultCategoryType.MALATTIA_FIGLIO_1, 0, GroupAbsenceTypePattern.programmed,
+      PeriodType.child1_3_14_lifeyear, DefaultTakable.T_MALATTIA_FIGLIO_1_13, null, null,
+      false, false),
 
-  MALATTIA_FIGLIO_2("122/132/142 - Malattia secondo figlio", "",
-      DefaultCategoryType.MALATTIA_FIGLIO_2, 1, GroupAbsenceTypePattern.simpleGrouping,
-      PeriodType.always, DefaultTakable.T_MALATTIA_FIGLIO_2, null, null, false, false),
+  MALATTIA_FIGLIO_1_14("14 - Malattia primo figlio 0-3 anni non retribuita", "",
+      DefaultCategoryType.MALATTIA_FIGLIO_1, 0, GroupAbsenceTypePattern.programmed,
+      PeriodType.child1_0_3, DefaultTakable.T_MALATTIA_FIGLIO_1_14, null,
+      DefaultGroup.MALATTIA_FIGLIO_1_13, false, false),
 
-  MALATTIA_FIGLIO_3("123/133/143 - Malattia terzo figlio", "",
-      DefaultCategoryType.MALATTIA_FIGLIO_3, 2, GroupAbsenceTypePattern.simpleGrouping,
-      PeriodType.always, DefaultTakable.T_MALATTIA_FIGLIO_3, null, null, false, false),
+  MALATTIA_FIGLIO_1("12/12U - Malattia primo figlio 0-3 anni 30 giorni per anno di vita",
+      "12/13/14 - Malattia primo figlio",
+      DefaultCategoryType.MALATTIA_FIGLIO_1, 0, GroupAbsenceTypePattern.programmed,
+      PeriodType.child1_0_3_lifeyear, DefaultTakable.T_MALATTIA_FIGLIO_1, null,
+      DefaultGroup.MALATTIA_FIGLIO_1_14, false, false),
 
-  MALATTIA_FIGLIO_4("124/134/144 - Malattia quarto figlio", "",
-      DefaultCategoryType.MALATTIA_FIGLIO_4, 2, GroupAbsenceTypePattern.simpleGrouping,
-      PeriodType.always, DefaultTakable.T_MALATTIA_FIGLIO_4, null, null, false, false),
-  
-  MALATTIA_FIGLIO_5("125/135/145 - Malattia quinto figlio", "",
-      DefaultCategoryType.MALATTIA_FIGLIO_5, 2, GroupAbsenceTypePattern.simpleGrouping,
-      PeriodType.always, DefaultTakable.T_MALATTIA_FIGLIO_5, null, null, false, false),
-  
+  MALATTIA_FIGLIO_2_13("132 - Malattia secondo figlio 3-14 anni 10 giorni per anno di vita", "",
+      DefaultCategoryType.MALATTIA_FIGLIO_2, 1, GroupAbsenceTypePattern.programmed,
+      PeriodType.child2_3_14_lifeyear, DefaultTakable.T_MALATTIA_FIGLIO_2_13, null, null,
+      false, false),
+
+  MALATTIA_FIGLIO_2_14("142 - Malattia secondo figlio 0-3 anni non retribuita", "",
+      DefaultCategoryType.MALATTIA_FIGLIO_2, 1, GroupAbsenceTypePattern.programmed,
+      PeriodType.child2_0_3, DefaultTakable.T_MALATTIA_FIGLIO_2_14, null,
+      DefaultGroup.MALATTIA_FIGLIO_2_13, false, false),
+
+  MALATTIA_FIGLIO_2("122 - Malattia secondo figlio 0-3 anni 30 giorni per anno di vita",
+      "122/132/142 - Malattia secondo figlio",
+      DefaultCategoryType.MALATTIA_FIGLIO_2, 1, GroupAbsenceTypePattern.programmed,
+      PeriodType.child2_0_3_lifeyear, DefaultTakable.T_MALATTIA_FIGLIO_2, null,
+      DefaultGroup.MALATTIA_FIGLIO_2_14, false, false),
+
+  MALATTIA_FIGLIO_3_13("133 - Malattia terzo figlio 3-14 anni 10 giorni per anno di vita", "",
+      DefaultCategoryType.MALATTIA_FIGLIO_3, 2, GroupAbsenceTypePattern.programmed,
+      PeriodType.child3_3_14_lifeyear, DefaultTakable.T_MALATTIA_FIGLIO_3_13, null, null,
+      false, false),
+
+  MALATTIA_FIGLIO_3_14("143 - Malattia terzo figlio 0-3 anni non retribuita", "",
+      DefaultCategoryType.MALATTIA_FIGLIO_3, 2, GroupAbsenceTypePattern.programmed,
+      PeriodType.child3_0_3, DefaultTakable.T_MALATTIA_FIGLIO_3_14, null,
+      DefaultGroup.MALATTIA_FIGLIO_3_13, false, false),
+
+  MALATTIA_FIGLIO_3("123 - Malattia terzo figlio 0-3 anni 30 giorni per anno di vita",
+      "123/133/143 - Malattia terzo figlio",
+      DefaultCategoryType.MALATTIA_FIGLIO_3, 2, GroupAbsenceTypePattern.programmed,
+      PeriodType.child3_0_3_lifeyear, DefaultTakable.T_MALATTIA_FIGLIO_3, null,
+      DefaultGroup.MALATTIA_FIGLIO_3_14, false, false),
+
+  MALATTIA_FIGLIO_4_13("134 - Malattia quarto figlio 3-14 anni 10 giorni per anno di vita", "",
+      DefaultCategoryType.MALATTIA_FIGLIO_4, 2, GroupAbsenceTypePattern.programmed,
+      PeriodType.child4_3_14_lifeyear, DefaultTakable.T_MALATTIA_FIGLIO_4_13, null, null,
+      false, false),
+
+  MALATTIA_FIGLIO_4_14("144 - Malattia quarto figlio 0-3 anni non retribuita", "",
+      DefaultCategoryType.MALATTIA_FIGLIO_4, 2, GroupAbsenceTypePattern.programmed,
+      PeriodType.child4_0_3, DefaultTakable.T_MALATTIA_FIGLIO_4_14, null,
+      DefaultGroup.MALATTIA_FIGLIO_4_13, false, false),
+
+  MALATTIA_FIGLIO_4("124 - Malattia quarto figlio 0-3 anni 30 giorni per anno di vita",
+      "124/134/144 - Malattia quarto figlio",
+      DefaultCategoryType.MALATTIA_FIGLIO_4, 2, GroupAbsenceTypePattern.programmed,
+      PeriodType.child4_0_3_lifeyear, DefaultTakable.T_MALATTIA_FIGLIO_4, null,
+      DefaultGroup.MALATTIA_FIGLIO_4_14, false, false),
+
+  MALATTIA_FIGLIO_5_13("135 - Malattia quinto figlio 3-14 anni 10 giorni per anno di vita", "",
+      DefaultCategoryType.MALATTIA_FIGLIO_5, 2, GroupAbsenceTypePattern.programmed,
+      PeriodType.child5_3_14_lifeyear, DefaultTakable.T_MALATTIA_FIGLIO_5_13, null, null,
+      false, false),
+
+  MALATTIA_FIGLIO_5_14("145 - Malattia quinto figlio 0-3 anni non retribuita", "",
+      DefaultCategoryType.MALATTIA_FIGLIO_5, 2, GroupAbsenceTypePattern.programmed,
+      PeriodType.child5_0_3, DefaultTakable.T_MALATTIA_FIGLIO_5_14, null,
+      DefaultGroup.MALATTIA_FIGLIO_5_13, false, false),
+
+  MALATTIA_FIGLIO_5("125 - Malattia quinto figlio 0-3 anni 30 giorni per anno di vita",
+      "125/135/145 - Malattia quinto figlio",
+      DefaultCategoryType.MALATTIA_FIGLIO_5, 2, GroupAbsenceTypePattern.programmed,
+      PeriodType.child5_0_3_lifeyear, DefaultTakable.T_MALATTIA_FIGLIO_5, null,
+      DefaultGroup.MALATTIA_FIGLIO_5_14, false, false),
+
   G_25A("25A - Astensione facoltativa post partum 30% primo figlio 0-14 anni 90 giorni",
       "", DefaultCategoryType.ASTENSIONE_POSTPARTUM, 0, GroupAbsenceTypePattern.programmed,
       PeriodType.child1_0_14, DefaultTakable.T_25A, DefaultComplation.C_25A, null,
@@ -758,10 +820,10 @@ public enum DefaultGroup {
     List<String> g254a = getCodes(DefaultGroup.G_254A);
     
     List<String> g25P = getCodes(DefaultGroup.G_25P);
-    List<String> gmal1 = getCodes(DefaultGroup.MALATTIA_FIGLIO_1);
-    List<String> gmal2 = getCodes(DefaultGroup.MALATTIA_FIGLIO_2);
-    List<String> gmal3 = getCodes(DefaultGroup.MALATTIA_FIGLIO_3);
-    List<String> gmal4 = getCodes(DefaultGroup.MALATTIA_FIGLIO_4);    
+    List<String> gmal1 = getChainCodes(DefaultGroup.MALATTIA_FIGLIO_1);
+    List<String> gmal2 = getChainCodes(DefaultGroup.MALATTIA_FIGLIO_2);
+    List<String> gmal3 = getChainCodes(DefaultGroup.MALATTIA_FIGLIO_3);
+    List<String> gmal4 = getChainCodes(DefaultGroup.MALATTIA_FIGLIO_4);
 
     return Stream.of(g23, g232, g233, g234, /*g24, g242, g243, g244,*/ g25, g252, g253, g254,
         g25a, g252a, g253a, g254a,
@@ -782,6 +844,27 @@ public enum DefaultGroup {
 
   public static List<String> employeeAdditionalHoursCodes() {
     return getCodes(DefaultGroup.G_OA_DIPENDENTI);
+  }
+
+  /**
+   * Se il gruppo è uno di quelli della malattia figlio (gruppi di testa e code delle catene).
+   * Per questi gruppi il codice va sempre scelto: la scelta automatica, superati i giorni del
+   * 12, inserirebbe senza avvisi il 14 non retribuito.
+   */
+  public static boolean isChildIllness(GroupAbsenceType group) {
+    return group != null && group.getName() != null
+        && group.getName().startsWith("MALATTIA_FIGLIO_");
+  }
+
+  /**
+   * I codici prendibili di tutti i gruppi della catena che parte da defaultGroup.
+   */
+  private static List<String> getChainCodes(DefaultGroup defaultGroup) {
+    List<String> codes = Lists.newArrayList();
+    for (DefaultGroup group = defaultGroup; group != null; group = group.nextGroupToCheck) {
+      codes.addAll(getCodes(group));
+    }
+    return codes;
   }
 
   private static List<String> getCodes(DefaultGroup defaultGroup) {
