@@ -94,15 +94,12 @@ public class Zones extends Controller {
    *
    * @param badgeReaderId l'id del badgereader che preleva timbrature dalle zone.
    */
-  public static void linkZones(long badgeReaderId, ZoneToZones link) {
+  public static void linkZones(long badgeReaderId) {
     BadgeReader reader = badgeReaderDao.byId(badgeReaderId);
     notFoundIfNull(reader);
     rules.checkIfPermitted(BadgeReaders.persistedOwnerTarget(reader.getUser()));
     List<Zone> zones = reader.getZones();
-    if (link == null || link.getId() != null) {
-      link = new ZoneToZones();
-    }
-    log.debug("Link = {}", link);
+    ZoneToZones link = new ZoneToZones();
     List<ZoneToZones> list = zoneDao.getZonesByBadgeReader(reader);
     render(zones, link, reader, list);
   }
@@ -154,12 +151,13 @@ public class Zones extends Controller {
             && l.getZoneLinked() == link.getZoneBase()));
     if (found) {
       flash.error("Esiste già un collegamento tra le zone selezionate!");
-      linkZones(reader.id, link);
+      List<Zone> zones = reader.getZones();
+      render("@linkZones", zones, link, reader, list);
     }
     
     link.save();
     flash.success("Collegamento salvato correttamente");
-    linkZones(reader.id, null);
+    linkZones(reader.id);
   }
   
   /**
@@ -208,6 +206,6 @@ public class Zones extends Controller {
 
     flash.success("Eliminato collegamento tra %s e %s ", 
         link.getZoneBase().getName(), link.getZoneLinked().getName());
-    linkZones(reader.id, null);
+    linkZones(reader.id);
   }
 }

@@ -542,6 +542,15 @@ public class UserFormBindingTest extends FunctionalTest {
     zone.put("zone.badgeReader.badgeSystems.id", "");
     assertStatus(302, POST(Router.reverse("Zones.save").url, zone));
 
+    // il form dei collegamenti non mostra zone di altre sedi indicate nei parametri
+    ZoneToZones ownLink = ZoneToZones.find("zoneBase = ?1", own).first();
+    Map<String, Object> linkArgs = new HashMap<>();
+    linkArgs.put("badgeReaderId", reader.id);
+    Response page = GET(Router.reverse("Zones.linkZones", linkArgs).url + "&link.id="
+        + ownLink.id + "&link.zoneBase.id=" + foreign.id);
+    assertIsOk(page);
+    assertFalse(getContent(page).contains(foreign.getName()));
+
     JPA.em().clear();
     assertEquals(links + 1, linkCount());
     Zone stored = Zone.findById(foreign.id);

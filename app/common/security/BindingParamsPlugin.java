@@ -17,6 +17,7 @@
 
 package common.security;
 
+import com.google.common.util.concurrent.RateLimiter;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -48,6 +49,8 @@ import play.mvc.Scope;
 public class BindingParamsPlugin extends PlayPlugin {
 
   static final String WILL_BE_SAVED = "willBeSaved";
+  @SuppressWarnings("UnstableApiUsage")
+  private static final RateLimiter LOG_LIMITER = RateLimiter.create(1.0);
   private static final Pattern SEPARATORS = Pattern.compile("[.\\[\\]]+");
 
   @Override
@@ -59,8 +62,8 @@ public class BindingParamsPlugin extends PlayPlugin {
     }
     // Per le richieste senza form bastano i parametri già decodificati da Play (query string e
     // route): params.all() leggerebbe il corpo, che deve restare disponibile all'azione.
-    final Collection<String> names = hasFormBody(request.contentType)
-        ? params.all().keySet() : params.data.keySet();
+    final boolean formBody = hasFormBody(request.contentType);
+    final Collection<String> names = formBody ? params.all().keySet() : params.data.keySet();
     List<String> removed = new ArrayList<>();
     for (String name : names) {
       if (isInternal(name)) {
@@ -68,9 +71,15 @@ public class BindingParamsPlugin extends PlayPlugin {
       }
     }
     for (String name : removed) {
-      params.remove(name);
+      if (formBody) {
+        params.remove(name);
+      } else {
+        // params.remove leggerebbe il corpo; l'albero dei parametri non è ancora generato
+        params.data.remove(name);
+      }
     }
-    if (!removed.isEmpty()) {
+    // al più una riga al secondo: le richieste possono essere anonime
+    if (!removed.isEmpty() && LOG_LIMITER.tryAcquire()) {
       log.warn("Ignorati {} parametri interni nella richiesta a {}.{}", removed.size(),
           actionMethod.getDeclaringClass().getSimpleName(), actionMethod.getName());
     }
