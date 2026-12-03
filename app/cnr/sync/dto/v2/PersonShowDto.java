@@ -37,6 +37,23 @@ import org.modelmapper.ModelMapper;
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class PersonShowDto extends PersonShowTerseDto {
+
+  /**
+   * Mapper condiviso: va configurato una sola volta, perché ricrearlo a ogni chiamata ricalcola
+   * i mapping e, per addMappings, genera ogni volta classi proxy che non vengono mai scaricate
+   * (perdita di classi e Metaspace in crescita, #801).
+   */
+  private static final ModelMapper MODEL_MAPPER = modelMapper();
+
+  private static ModelMapper modelMapper() {
+    ModelMapper modelMapper = new ModelMapper();
+    modelMapper.getConfiguration().setAmbiguityIgnored(true);
+    modelMapper.typeMap(Person.class, PersonShowDto.class).addMappings(mapper -> {
+      mapper.map(src -> src.getQualification().getQualification(),
+          PersonShowDto::setQualification);
+    });
+    return modelMapper;
+  }
   
   private String name;
   private String surname;
@@ -56,13 +73,7 @@ public class PersonShowDto extends PersonShowTerseDto {
    * dell'oggetto person passato.
    */
   public static PersonShowDto build(Person person) {
-    ModelMapper modelMapper = new ModelMapper();
-    modelMapper.getConfiguration().setAmbiguityIgnored(true);
-    modelMapper.typeMap(Person.class, PersonShowDto.class).addMappings(mapper -> {
-      mapper.map(src -> src.getQualification().getQualification(),
-          PersonShowDto::setQualification);
-    });
-    val personDto = modelMapper.map(person, PersonShowDto.class);
+    val personDto = MODEL_MAPPER.map(person, PersonShowDto.class);
     personDto.setBadges(
         person.getBadges().stream().map(b -> b.getCode()).collect(Collectors.toSet()));
     return personDto;
