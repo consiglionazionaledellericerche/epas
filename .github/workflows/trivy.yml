@@ -21,8 +21,10 @@ on:
 permissions:
   contents: read
 
+# La scansione settimanale ha un gruppo suo: nello stesso gruppo dei push su main, una
+# scansione in attesa verrebbe annullata da un secondo push, e la issue non aggiornata.
 concurrency:
-  group: trivy-${{ github.ref }}
+  group: trivy-${{ github.event_name == 'schedule' && 'schedule-' || '' }}${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -132,9 +134,9 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: 'Trivy: vulnerabilità CRITICAL o HIGH nella scansione settimanale'
         run: |
-          # La issue aperta con il titolo fisso: elenco delle aperte filtrato con jq, senza
-          # la ricerca di GitHub, che può non aver ancora indicizzato una issue appena aperta.
-          issue=$(gh issue list --state open --limit 1000 \
+          # La issue aperta da questo workflow (autore github-actions[bot]) con il titolo
+          # fisso: una issue con lo stesso titolo aperta da una persona non viene toccata.
+          issue=$(gh issue list --state open --author 'github-actions[bot]' --limit 100 \
             --json number,title | jq -r --arg t "$TITLE" 'map(select(.title == $t)) | .[0].number // empty')
           echo "Issue aperta: ${issue:-nessuna}; esito della scansione: $RESULT"
 
