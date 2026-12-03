@@ -60,6 +60,7 @@ import models.flows.enumerate.CompetenceRequestType;
 import models.base.InformationRequest;
 import models.informationrequests.IllnessRequest;
 import models.informationrequests.InformationRequestEvent;
+import models.flows.enumerate.InformationRequestEventType;
 import models.informationrequests.ServiceRequest;
 import models.informationrequests.TeleworkRequest;
 import models.informationrequests.ParentalLeaveRequest;
@@ -1136,6 +1137,21 @@ when
 			"InformationRequests.show"
 	), target == $ir, granted == false)
 
+then
+  $c.grant();
+end
+
+/* Il responsabile di gruppo vede il dettaglio dei flussi informativi che ha approvato o
+   respinto, anche dopo la loro conclusione: sono quelli della sua scheda dei flussi terminati
+   (InformationRequestDao.totallyApproved). */
+rule groupManagerShowsHandledInformationRequests
+when
+  UsersRolesOffices(role.name == Role.GROUP_MANAGER)
+  $ir: InformationRequest(flowEnded == true)
+  exists InformationRequestEvent(owner != null && owner.id == currentOperator.id,
+      eventType == InformationRequestEventType.MANAGER_ACKNOWLEDGMENT
+      || eventType == InformationRequestEventType.MANAGER_REFUSAL) from $ir.events
+  $c: PermissionCheck(action == "InformationRequests.show", target == $ir, granted == false)
 then
   $c.grant();
 end
