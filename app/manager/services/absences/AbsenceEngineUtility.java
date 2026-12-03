@@ -32,6 +32,8 @@ import manager.services.absences.model.AbsencePeriod;
 import models.Contract;
 import models.ContractWorkingTimeType;
 import models.Person;
+import models.WorkingTimeType;
+import models.WorkingTimeTypeDay;
 import models.absences.Absence;
 import models.absences.AbsenceType;
 import models.absences.AbsenceTypeJustifiedBehaviour;
@@ -45,7 +47,6 @@ import models.absences.JustifiedType.JustifiedTypeName;
 import models.absences.TakableAbsenceBehaviour;
 import models.absences.TakableAbsenceBehaviour.TakeAmountAdjustment;
 import org.joda.time.LocalDate;
-import org.joda.time.MonthDay;
 import org.testng.collections.Lists;
 
 /**
@@ -254,16 +255,13 @@ public class AbsenceEngineUtility {
           if (cwtt.getWorkingTimeType().getWorkingTimeTypeDays()
               .get(date.getDayOfWeek() - 1).isHoliday()) {
             if (absence.getAbsenceType().isConsideredWeekEnd()) {
-              LocalDate dateToChange = date;
-              while (!DateUtility.isGeneralHoliday(Optional.<MonthDay>absent(), dateToChange)) {
-                dateToChange = dateToChange.plusDays(1);
-              }
-              return cwtt.getWorkingTimeType().getWorkingTimeTypeDays()
-                  .get(dateToChange.getDayOfWeek() - 1)
-                  .getWorkingTime();
+              // Il giorno di riposo conta come un giorno di lavoro: si usa il tempo del primo
+              // giorno lavorativo successivo dello stesso orario, senza dipendere dal
+              // calendario delle festività.
+              return nextWorkingDayTime(cwtt.getWorkingTimeType(), date.getDayOfWeek());
             } else {
               return 0;
-            }            
+            }
           }
           return cwtt.getWorkingTimeType().getWorkingTimeTypeDays().get(date.getDayOfWeek() - 1)
               .getWorkingTime();
@@ -272,7 +270,26 @@ public class AbsenceEngineUtility {
     }
     return 0;
   }
-  
+
+  /**
+   * Il tempo di lavoro del primo giorno lavorativo dell'orario successivo al giorno della
+   * settimana indicato.
+   *
+   * @param workingTimeType orario di lavoro
+   * @param dayOfWeek giorno della settimana di partenza (1 lunedì, 7 domenica)
+   * @return tempo di lavoro, 0 se l'orario non ha giorni lavorativi
+   */
+  private int nextWorkingDayTime(WorkingTimeType workingTimeType, int dayOfWeek) {
+    for (int i = 1; i <= 7; i++) {
+      int nextDayOfWeek = (dayOfWeek - 1 + i) % 7 + 1;
+      WorkingTimeTypeDay day = workingTimeType.getWorkingTimeTypeDays().get(nextDayOfWeek - 1);
+      if (!day.isHoliday()) {
+        return day.getWorkingTime();
+      }
+    }
+    return 0;
+  }
+
   /**
    * Quanto completa il rimpiazzamento.
    * Se non si riesce a stabilire il tempo di completamento si ritorna un numero negativo.
