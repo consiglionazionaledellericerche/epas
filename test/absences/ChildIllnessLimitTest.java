@@ -26,6 +26,7 @@ import db.h2support.H2Examples;
 import db.h2support.base.H2AbsenceSupport;
 import it.cnr.iit.epas.DateInterval;
 import java.util.Set;
+import manager.services.absences.AbsenceEngineUtility;
 import manager.services.absences.AbsenceService;
 import manager.services.absences.AbsenceService.InsertReport;
 import models.Person;
@@ -60,6 +61,8 @@ public class ChildIllnessLimitTest extends UnitTest {
   private static AbsenceService absenceService;
   @Inject
   private static AbsenceComponentDao absenceComponentDao;
+  @Inject
+  private static AbsenceEngineUtility absenceEngineUtility;
 
   /**
    * L'anno di vita del figlio va da un compleanno al giorno prima del successivo, anche per
@@ -206,6 +209,34 @@ public class ChildIllnessLimitTest extends UnitTest {
     allDay(person, DefaultAbsenceType.A_122, new LocalDate(2024, 6, 3), 30);
     assertError(AbsenceProblem.LimitExceeded,
         insert(person, DefaultGroup.MALATTIA_FIGLIO_2, "122", new LocalDate(2024, 7, 15)));
+  }
+
+  /**
+   * Per la malattia figlio non c'è la scelta automatica del codice: superati i 30 giorni di
+   * 12, un inserimento senza codice non diventa un 14 non retribuito.
+   */
+  @Test
+  public void noAutomaticChoice() {
+    absenceService.enumInitializator();
+    for (DefaultGroup group : new DefaultGroup[] {DefaultGroup.MALATTIA_FIGLIO_1,
+        DefaultGroup.MALATTIA_FIGLIO_1_14, DefaultGroup.MALATTIA_FIGLIO_1_13,
+        DefaultGroup.MALATTIA_FIGLIO_5}) {
+      assertTrue(group.name(), absenceEngineUtility.automaticJustifiedType(
+          absenceComponentDao.groupAbsenceTypeByName(group.name()).get()).isEmpty());
+    }
+    // la catena dei congedi parentali mantiene la scelta automatica
+    assertFalse(absenceEngineUtility.automaticJustifiedType(
+        absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.G_23.name()).get()).isEmpty());
+
+    Person person = employeeWithChildren(FIRST_CHILD_BIRTH);
+    allDay(person, DefaultAbsenceType.A_12, new LocalDate(2024, 7, 1), 30);
+    InsertReport report = absenceService.insert(person,
+        absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.MALATTIA_FIGLIO_1.name()).get(),
+        new LocalDate(2024, 9, 2), null, null,
+        absenceComponentDao.getOrBuildJustifiedType(JustifiedTypeName.all_day),
+        null, null, false, null);
+    assertEquals(report.toString(), 0, report.howManySuccess());
+    assertTrue(report.toString(), report.absencesToPersist.isEmpty());
   }
 
   private void assertInterval(DateInterval expected, DateInterval actual) {

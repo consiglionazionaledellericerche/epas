@@ -847,6 +847,16 @@ public enum DefaultGroup {
   }
 
   /**
+   * Se il gruppo è uno di quelli della malattia figlio (gruppi di testa e code delle catene).
+   * Per questi gruppi il codice va sempre scelto: la scelta automatica, superati i giorni del
+   * 12, inserirebbe senza avvisi il 14 non retribuito.
+   */
+  public static boolean isChildIllness(GroupAbsenceType group) {
+    return group != null && group.getName() != null
+        && group.getName().startsWith("MALATTIA_FIGLIO_");
+  }
+
+  /**
    * I codici prendibili di tutti i gruppi della catena che parte da defaultGroup.
    */
   private static List<String> getChainCodes(DefaultGroup defaultGroup) {

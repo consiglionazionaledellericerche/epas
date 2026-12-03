@@ -44,6 +44,7 @@ import models.absences.JustifiedType;
 import models.absences.JustifiedType.JustifiedTypeName;
 import models.absences.TakableAbsenceBehaviour;
 import models.absences.TakableAbsenceBehaviour.TakeAmountAdjustment;
+import models.absences.definitions.DefaultGroup;
 import org.joda.time.LocalDate;
 import org.joda.time.MonthDay;
 import org.testng.collections.Lists;
@@ -94,7 +95,8 @@ public class AbsenceEngineUtility {
     Integer specifiedMinutesFound = 0;
     Integer completeDayAddOvertimeFound = 0;
 
-    if (groupAbsenceType.getTakableAbsenceBehaviour() == null) {
+    if (groupAbsenceType.getTakableAbsenceBehaviour() == null
+        || DefaultGroup.isChildIllness(groupAbsenceType)) {
       return justifiedTypes;
     }
     
