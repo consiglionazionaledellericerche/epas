@@ -209,7 +209,7 @@ jobs:
 
           if [ "$TARGET" = release ]; then
             subject="sull'immagine pubblicata \`consiglionazionalericerche/epas:${TAG:-?}\` (ultima release)"
-            hint='Quelle che non compaiono nella scansione di main sono già corrette su main (pacchetti di sistema aggiornati o dipendenze cambiate) e si risolvono con una nuova immagine della release o con un nuovo rilascio; le altre vanno trattate come nella scansione di main.'
+            hint='Quelle che non compaiono nella scansione di main sono già corrette su main (pacchetti di sistema aggiornati o dipendenze cambiate) e si risolvono con una nuova immagine della release o con un nuovo rilascio; le altre vanno trattate come nella scansione di main. Se a fallire è un'"'"'eccezione scaduta nel `.trivyignore.yaml` della release, va rinnovata (o la vulnerabilità corretta) su main e serve un nuovo rilascio.'
           else
             subject="su \`$GITHUB_REF_NAME\` (${GITHUB_SHA:0:9})"
             hint='Quelle non segnate come Suppressed vanno corrette aggiornando la dipendenza, oppure motivate con una data di scadenza in `.trivyignore.yaml`.'
