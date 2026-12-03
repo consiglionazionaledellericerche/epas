@@ -10,7 +10,7 @@
 # comprese) e trivy-gate.txt (CRITICAL e HIGH al netto delle eccezioni), aggiunge la
 # tabella del gate al riepilogo del job ed esce con 1 se il gate trova vulnerabilità.
 # Richiede TRIVY_IMAGE; il database di Trivy è in .trivy-cache.
-set -uo pipefail
+set -euo pipefail
 
 tar=$1
 ignorefile=$2
