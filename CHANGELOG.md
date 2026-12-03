@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.45.0] - 2026-12-03
 ### Added
   - Requisiti delle nuove password, uguali in tutti i punti in cui si impostano (cambio e
     recupero password, modifica utente, creazione e cambio password dei lettori badge): almeno
@@ -31,6 +31,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     (o, con `csrf.mode=enforce`, rifiutate) per il token anti-CSRF non valido (#789).
   - Selettori del menu: tolto l'handler `onChange` dei form, che a ogni cambio di persona,
     sede o giorno dava un errore JavaScript (`this.form` non definito) (#789).
+  - Gestione di utenti, persone e lettori badge: le form salvano solo i campi previsti (i
+    campi interni dell'utente, l'utente di una persona e quello di un lettore non hanno più
+    setter) e i permessi sono verificati sulla sede salvata, non su quella indicata nella
+    form; un nuovo lettore badge ha sempre un nuovo utente. Al primo avvio il ruolo DEVELOPER
+    dell'utente admin è assegnato da `Bootstrap` invece che da `developer.yml`. Le
+    collezioni delle sedi non si impostano dalle form e i campi interni delle entità sono
+    ignorati nei parametri delle richieste. Zone di timbratura: i permessi sono verificati
+    sul lettore salvato delle zone e le form creano solo zone e collegamenti nuovi.
   - Lettori badge: il cambio password con errori di validazione dava un errore 500 invece di
     mostrare gli errori (#779).
   - Le password inserite (anche quella attuale nel cambio password) non vengono più rimandate

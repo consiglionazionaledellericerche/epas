@@ -72,7 +72,7 @@ public class FlowApproversTest extends UnitTest {
     User user = new User();
     Person person = new Person();
     person.setOffice(office);
-    user.setPerson(person);
+    user.assignPerson(person);
     addRole(user, office, roleName);
     return user;
   }

@@ -133,7 +133,7 @@ public class Users extends Controller {
     if (roles == null) {
       user.getRoles().clear();
     } else {
-      user.setRoles(Sets.newHashSet(roles));
+      user.assignRoles(Sets.newHashSet(roles));
     }
 
     user.save();
@@ -241,9 +241,26 @@ public class Users extends Controller {
 
     notFoundIfNull(user);
     if (user.isPersistent()) {
-      // prima della validazione: gli errori sulla password non devono rivelare i dati
-      // dell'utente di un'altra sede
+      // permessi sull'utente com'è salvato: la sede proprietaria indicata nella form non conta
+      final Office newOwner = user.getOwner();
+      final Office persistedOwner = userDao.persistedOwner(user).orNull();
+      user.setOwner(persistedOwner);
       rules.checkIfPermitted(user);
+      user.setOwner(newOwner);
+      if (newOwner != null && newOwner != persistedOwner) {
+        rules.checkIfPermitted(newOwner);
+      }
+      // togliere la sede proprietaria: amministratori di sistema, oppure chi ha il permesso sulla
+      // sede della persona collegata (il controllo finale sull'utente riuserebbe l'esito
+      // calcolato con la sede salvata)
+      if (newOwner == null && persistedOwner != null
+          && !isSystemAdministrator(Security.getUser().get())
+          && !(user.getPerson() != null && user.getPerson().getOffice() != null
+              && rules.check(user.getPerson().getOffice()))) {
+        forbidden();
+      }
+    } else if (user.getOwner() != null) {
+      rules.checkIfPermitted(user.getOwner());
     }
     // Nuovo utente, nessun ruolo di sistema e nessun owner specificato
     if (!user.isPersistent() && !Security.getUser().get().isSystemUser()
@@ -271,4 +288,15 @@ public class Users extends Controller {
     edit(user.id);
   }
 
+
+  /**
+   * Amministratore di sistema: ruolo ADMIN o DEVELOPER.
+   *
+   * @param user l'utente
+   * @return true se l'utente ha il ruolo di sistema ADMIN o DEVELOPER
+   */
+  static boolean isSystemAdministrator(User user) {
+    return user.getRoles().contains(AccountRole.ADMIN)
+        || user.getRoles().contains(AccountRole.DEVELOPER);
+  }
 }
