@@ -108,6 +108,8 @@ public class NotificationDao {
    * Segna come lette, con un solo UPDATE, le notifiche non lette dell'operatore che
    * corrispondono agli stessi filtri della lista (issue #793). Aggiorna anche updatedAt e la
    * versione, come farebbe il salvataggio delle singole entità.
+   * Le notifiche già caricate nella sessione non vengono aggiornate: chi le usa dopo la chiamata
+   * nella stessa transazione deve ricaricarle.
    *
    * @param operator destinatario delle notifiche
    * @param message filtro sul testo
