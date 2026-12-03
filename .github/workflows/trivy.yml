@@ -114,6 +114,10 @@ jobs:
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Un solo notify alla volta, qualunque evento l'abbia avviato: due run contemporanei
+    # (schedule e avvio manuale) non devono aprire due issue o chiuderla nell'ordine sbagliato.
+    concurrency:
+      group: trivy-notify
     permissions:
       issues: write
     steps:
@@ -136,7 +140,7 @@ jobs:
         run: |
           # La issue aperta da questo workflow (autore github-actions[bot]) con il titolo
           # fisso: una issue con lo stesso titolo aperta da una persona non viene toccata.
-          issue=$(gh issue list --state open --author 'github-actions[bot]' --limit 100 \
+          issue=$(gh issue list --state open --author 'github-actions[bot]' --limit 1000 \
             --json number,title | jq -r --arg t "$TITLE" 'map(select(.title == $t)) | .[0].number // empty')
           echo "Issue aperta: ${issue:-nessuna}; esito della scansione: $RESULT"
 
