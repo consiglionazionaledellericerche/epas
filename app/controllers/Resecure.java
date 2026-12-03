@@ -126,7 +126,10 @@ public class Resecure extends Controller {
     session.clear();
     // altrimenti Secure.login rimetterebbe in sessione lo stesso utente
     response.removeCookie("rememberme");
-    if (sessionCopy.containsKey(OAUTH) && sessionCopy.get(ID_TOKEN) != null) {
+    // una richiesta ajax non può seguire il redirect al provider: riceve il 403 e il logout sul
+    // provider avviene alla prima pagina aperta con il nuovo login
+    if (sessionCopy.containsKey(OAUTH) && sessionCopy.get(ID_TOKEN) != null
+        && !request.isAjax()) {
       flash.error(message);
       oauthLogout(sessionCopy);
     }
@@ -278,6 +281,11 @@ public class Resecure extends Controller {
       error("Could not retrieve jwt");
     } else {
       log.debug("Ricevuta OAuth2 Response, status = {}", response.status);
+      // l'utente è quello del token appena ricevuto, non quello di una sessione precedente
+      // (es. un utente disattivato rimasto in sessione): altrimenti
+      // setSessionUsernameIfAvailable terrebbe lo username vecchio.
+      session.remove(USERNAME);
+      session.remove(OAUTH);
       SecurityTokens.setJwtSession(oauthResponse);
       val jwtUsername = setSessionUsernameIfAvailable();
       if (!isConnected()) {
