@@ -128,6 +128,25 @@ public class VacationPreviousContractTest extends UnitTest {
     assertTrue(openEnded28);
   }
 
+  /**
+   * I piani ferie estesi sono in ordine cronologico anche se quelli del contratto precedente
+   * vengono aggiunti dopo quelli del contratto attuale: il calcolo delle ferie maturate e
+   * l'inizializzazione presuppongono l'ordine per data di inizio.
+   */
+  @Test
+  public void extendedVacationPeriodsAreSortedByBeginDate() {
+    Contract current = buildCurrentContract();
+
+    List<VacationPeriod> extended = current.getExtendedVacationPeriods();
+    assertEquals(2, extended.size());
+    assertEquals(current.getPreviousContract(), extended.get(0).getContract());
+    assertEquals(current, extended.get(1).getContract());
+    for (int i = 1; i < extended.size(); i++) {
+      assertFalse(extended.get(i).getBeginDate()
+          .isBefore(extended.get(i - 1).getBeginDate()));
+    }
+  }
+
   @Test
   public void vacationInsertWithDirtyPreviousContractPeriods() {
     absenceService.enumInitializator();
