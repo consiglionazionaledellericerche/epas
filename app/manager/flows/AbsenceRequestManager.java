@@ -169,6 +169,10 @@ public class AbsenceRequestManager {
    * Gruppo di assenza delle ferie prorogate richiedibili con il flusso.
    */
   public static final DefaultGroup VACATION_DELAY_GROUP = DefaultGroup.PROROGA_FERIE_2025;
+  /**
+   * Prefisso dei nomi dei gruppi di proroga ferie (uno per anno, es. PROROGA_FERIE_2024).
+   */
+  public static final String VACATION_DELAY_GROUP_PREFIX = "PROROGA_FERIE_";
   private static final String FERIE_PROROGA = VACATION_DELAY_GROUP.name();
 
   /**
@@ -901,7 +905,7 @@ public class AbsenceRequestManager {
   private static String vacationDelayGroupName(AbsenceRequest absenceRequest) {
     String code = absenceRequest.getAbsenceCode();
     if (code != null && code.startsWith("31_")) {
-      String groupName = "PROROGA_FERIE_" + code.substring("31_".length());
+      String groupName = VACATION_DELAY_GROUP_PREFIX + code.substring("31_".length());
       for (DefaultGroup defaultGroup : DefaultGroup.values()) {
         if (defaultGroup.name().equals(groupName)) {
           return groupName;
