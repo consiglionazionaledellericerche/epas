@@ -171,7 +171,8 @@ La configurazione di questo appender nel file **log4j2.prod.xml** è la seguente
   <Socket name="graylog2" host="{{GRAYLOG_HOST}}" port="{{GRAYLOG_PORT}}"
       protocol="{{GRAYLOG_PROTOCOL}}" immediateFail="false" ignoreExceptions="true">
     <GelfLayout host="{{GRAYLOG_ORIGIN_HOST}}" compressionType="{{GRAYLOG_COMPRESSION}}"
-        includeNullDelimiter="{{GRAYLOG_NULL_DELIMITER}}" includeStacktrace="true">
+        includeNullDelimiter="{{GRAYLOG_NULL_DELIMITER}}" includeStacktrace="true"
+        includeThreadContext="true">
       <KeyValuePair key="environment" value="PROD"/>
       <KeyValuePair key="tag" value="epas"/>
     </GelfLayout>
