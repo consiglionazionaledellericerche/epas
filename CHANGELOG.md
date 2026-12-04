@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Al salvataggio di una richiesta di ferie prorogate il server ripete i controlli del
     riepilogo (ferie prorogabili disponibili, anno di fruizione, validità del codice) e, se non
     sono superati, mostra di nuovo il form con gli errori senza salvare la richiesta.
+  - Le richieste di ferie prorogate non possono superare i giorni ancora disponibili: si
+    contano i giorni della richiesta (esclusi i festivi) e quelli delle richieste di proroga
+    ancora in attesa di approvazione.
 ### Fixed
   - Notifiche: "Archivia tutte" segna come lette le notifiche con un solo aggiornamento sul
     database invece di salvarle una alla volta; per gli utenti con molte notifiche non lette

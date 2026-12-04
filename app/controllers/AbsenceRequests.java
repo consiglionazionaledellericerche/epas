@@ -508,6 +508,69 @@ public class AbsenceRequests extends Controller {
   }
 
   /**
+   * Giorni di ferie prorogate che la richiesta inserirebbe all'approvazione (esclusi i giorni
+   * festivi e quelli già coperti da assenze giornaliere).
+   */
+  private static int vacationDelayRequestedDays(AbsenceRequest absenceRequest) {
+    AbsenceType absenceType = absenceComponentDao
+        .absenceTypeByCode(AbsenceRequestManager.VACATION_DELAY_CODE).get();
+    GroupAbsenceType vacationDelayGroup = absenceComponentDao
+        .groupAbsenceTypeByName(AbsenceRequestManager.VACATION_DELAY_GROUP.name()).get();
+    AbsenceForm absenceForm = absenceService.buildAbsenceForm(absenceRequest.getPerson(),
+        absenceRequest.startAtAsDate(), null, absenceRequest.endToAsDate(), null,
+        vacationDelayGroup, false, absenceType, null, null, null, false, true);
+    return absenceRequestManager.simulateInsert(absenceRequest, absenceForm).howManySuccess();
+  }
+
+  /**
+   * Giorni di ferie prorogate (codice VACATION_DELAY_CODE) contenuti nelle richieste della
+   * persona ancora in attesa di approvazione.
+   */
+  private static int vacationDelayPendingDays(Person person) {
+    AbsenceType absenceType = absenceComponentDao
+        .absenceTypeByCode(AbsenceRequestManager.VACATION_DELAY_CODE).get();
+    List<AbsenceRequest> pending = absenceRequestDao.findByPersonAndDate(person,
+        absenceType.getValidFrom().minusDays(1).toLocalDateTime(LocalTime.MIDNIGHT),
+        Optional.absent(), AbsenceRequestType.VACATION_DELAY_REQUEST, true);
+    int days = 0;
+    for (AbsenceRequest request : pending) {
+      if (request.getAbsenceCode() == null
+          || request.getAbsenceCode().equals(AbsenceRequestManager.VACATION_DELAY_CODE)) {
+        days += vacationDelayRequestedDays(request);
+      }
+    }
+    return days;
+  }
+
+  /**
+   * Aggiunge un errore di validazione se i giorni della richiesta, sommati a quelli delle
+   * richieste di proroga ferie ancora in attesa, superano le ferie prorogate disponibili.
+   *
+   * @return true se i giorni richiesti sono disponibili.
+   */
+  private static boolean validateVacationDelayDays(AbsenceRequest absenceRequest,
+      VacationDelayStatus vacationDelay) {
+    int requested = vacationDelayRequestedDays(absenceRequest);
+    if (requested <= 0) {
+      return true;
+    }
+    int pending = vacationDelayPendingDays(absenceRequest.getPerson());
+    int available = vacationDelay.available() - pending;
+    if (requested <= available) {
+      return true;
+    }
+    String message = String.format(
+        "Si stanno chiedendo %s giorni di ferie %s prorogate, ma ne restano %s",
+        requested, AbsenceRequestManager.VACATION_DELAY_YEAR, Math.max(available, 0));
+    if (pending > 0) {
+      message += String.format(
+          " (esclusi %s giorni già in richieste in attesa di approvazione)", pending);
+    }
+    Validation.addError("absenceRequest.endTo", message + ".");
+    return false;
+  }
+
+  /**
    * Riepilogo testuale delle ferie prorogabili (anno VACATION_DELAY_YEAR) della persona.
    */
   public static void ferieProrogate(Long personId) {
@@ -586,6 +649,8 @@ public class AbsenceRequests extends Controller {
           || absenceRequest.getStartAt().getYear()
           != AbsenceRequestManager.VACATION_DELAY_USABLE_YEAR) {
         insertable = false;
+      } else {
+        validateVacationDelayDays(absenceRequest, vacationDelay);
       }
       validateAbsenceTypeValidity(absenceRequest, absenceType);
       groupAbsenceType = absenceComponentDao
@@ -824,7 +889,8 @@ public class AbsenceRequests extends Controller {
 
   /**
    * Ripete lato server, al salvataggio di una nuova richiesta di proroga ferie, i controlli che
-   * edit fa nel riepilogo: ferie prorogabili ancora disponibili, inizio nell'anno
+   * edit fa nel riepilogo: ferie prorogabili ancora disponibili e sufficienti per i giorni
+   * richiesti (contando anche le richieste in attesa), inizio nell'anno
    * VACATION_DELAY_USABLE_YEAR e date nel periodo di validità del codice. Se un controllo non
    * è superato mostra di nuovo il form con gli errori, senza salvare.
    */
@@ -846,6 +912,10 @@ public class AbsenceRequests extends Controller {
           "Le ferie %s prorogate si possono richiedere solo per i giorni dell'anno %s.",
           AbsenceRequestManager.VACATION_DELAY_YEAR,
           AbsenceRequestManager.VACATION_DELAY_USABLE_YEAR));
+    }
+    if (vacationDelay.available() > 0
+        && !validateVacationDelayDays(absenceRequest, vacationDelay)) {
+      valid = false;
     }
     if (valid) {
       return;
