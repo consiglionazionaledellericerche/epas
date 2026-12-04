@@ -5,12 +5,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+  - Codice 31_2025 "Ferie anno 2025 prorogate" (valido dal 1/12/2026 al 1/7/2027) con il
+    relativo gruppo "31_2025 - Proroga ferie 2025".
 ### Changed
   - Immagine Docker: il tag `stable` (ultima release) è pubblicato anche su Docker Hub, non
     solo su GitHub Container Registry, e non viene aggiornato da una release con versione
     inferiore a un'altra già pubblicata. La documentazione indica `stable` per le
     installazioni in produzione e `latest` (ultimo commit di `main`) per sviluppo e prove;
     avverte di non passare mai a un'immagine più vecchia di quella in uso (#815).
+  - La richiesta di ferie prorogate (VACATION_DELAY_REQUEST) usa il codice 31_2025 per le ferie
+    2025, richiedibili per i giorni del 2027; le richieste già fatte con il 31_2024 restano
+    associate al gruppo della proroga 2024.
+  - Al salvataggio di una richiesta di ferie prorogate il server ripete i controlli del
+    riepilogo (ferie prorogabili disponibili, anno di fruizione, validità del codice) e, se non
+    sono superati, mostra di nuovo il form con gli errori senza salvare la richiesta.
+  - Le richieste di ferie prorogate non possono superare i giorni ancora disponibili: si
+    contano i giorni della richiesta (esclusi i festivi) e quelli delle richieste di proroga
+    ancora in attesa di approvazione.
+  - All'approvazione di una richiesta di ferie prorogate si ricontrolla che i giorni da
+    inserire siano ancora disponibili; se non lo sono la richiesta non viene approvata e
+    l'approvatore vede il motivo.
 ### Fixed
   - Notifiche: "Archivia tutte" segna come lette le notifiche con un solo aggiornamento sul
     database invece di salvarle una alla volta; per gli utenti con molte notifiche non lette
