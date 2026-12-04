@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `consiglionazionalericerche/epas:stable` (ultima release) invece di quella senza tag
     (`latest`, ultimo commit di `main`). Le installazioni esistenti non cambiano finché non si
     modifica il proprio `docker-compose.yml` (#815).
+  - Immagine Docker `latest` (ultimo commit di `main`): oltre che a ogni push su `main` viene
+    ricostruita ogni lunedì, o con l'avvio manuale del workflow, con i pacchetti di sistema
+    aggiornati, e ripubblicata solo se sono cambiati i pacchetti o il commit. Prima restava
+    con i pacchetti del giorno dell'ultimo push (#816).
 ### Fixed
   - Modifica delle date di un contratto dalla pagina del contratto: la conferma confrontava le
     date inviate con se stesse invece che con quelle salvate, quindi diceva sempre che non
