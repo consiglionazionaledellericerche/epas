@@ -36,7 +36,8 @@ import play.db.jpa.JPA;
 
 /**
  * Invalida gli esiti condivisi dei controlli dei permessi ({@link SharedChecksCache}) quando
- * cambia un'entità letta dalle regole senza target: persona (qualifica, sede), utente, sede,
+ * cambia un'entità letta dalle regole senza target: persona (qualifica), afferenze della persona
+ * alle sedi, utente, sede,
  * configurazioni della sede e della persona, impostazioni generali, categorie di turno,
  * turnisti, tipi di reperibilità e reperibilità.
  *

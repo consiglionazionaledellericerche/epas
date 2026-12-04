@@ -28,6 +28,7 @@ import manager.configurations.ConfigurationManager;
 import manager.configurations.EpasParam;
 import models.Competence;
 import models.CompetenceCode;
+import models.Office;
 import models.Person;
 import models.Role;
 import org.joda.time.LocalDate;
@@ -102,6 +103,60 @@ public class CompetencesSaveTest extends FunctionalTest {
   @Test
   public void invalidMonthIsBadRequest() {
     assertStatus(400, saveNotEnabledCompetence("S1", MONTH.getYear(), 13));
+  }
+
+  /**
+   * L'operatore di una sede non può attribuire alla propria sede la competenza di una persona
+   * che nel mese non vi afferiva, indicando la propria sede nella form.
+   */
+  @Test
+  public void competenceOfForeignPersonCannotBeAssignedToOwnOffice() {
+    CompetenceCode competenceCode = competenceCodeDao.getCompetenceCodeByCode("S1");
+    Person foreign = h2Examples.activeNormalEmployee(BEGIN_2026);
+    Office own = h2Examples.activeNormalEmployee(BEGIN_2026).getOffice();
+    String username = h2Examples.userWithOfficeRole(own, Role.PERSONNEL_ADMIN).getUsername();
+    commit();
+
+    login(username);
+    Map<String, String> params = new HashMap<>();
+    params.put("valueApproved", "5");
+    params.put("competence.month", String.valueOf(MONTH.getMonthOfYear()));
+    params.put("competence.year", String.valueOf(MONTH.getYear()));
+    params.put("competence.person.id", foreign.id.toString());
+    params.put("competence.office.id", own.id.toString());
+    params.put("competence.competenceCode.id", competenceCode.id.toString());
+    assertStatus(403, POST(Router.reverse("Competences.saveCompetence").url, params));
+    JPA.em().clear();
+    assertEquals(0, Competence.count("person.id = ?1", foreign.id));
+  }
+
+  /**
+   * Una competenza esistente di un'altra sede non si modifica indicando la propria sede nella
+   * form.
+   */
+  @Test
+  public void existingCompetenceOfOtherOfficeCannotBeTaken() {
+    CompetenceCode competenceCode = competenceCodeDao.getCompetenceCodeByCode("S1");
+    Person foreign = h2Examples.activeNormalEmployee(BEGIN_2026);
+    Competence competence = new Competence(foreign, competenceCode,
+        MONTH.getYear(), MONTH.getMonthOfYear());
+    competence.setOffice(foreign.getOffice());
+    competence.setValueApproved(3);
+    competence.save();
+    Office own = h2Examples.activeNormalEmployee(BEGIN_2026).getOffice();
+    String username = h2Examples.userWithOfficeRole(own, Role.PERSONNEL_ADMIN).getUsername();
+    commit();
+
+    login(username);
+    Map<String, String> params = new HashMap<>();
+    params.put("valueApproved", "50");
+    params.put("competence.id", competence.id.toString());
+    params.put("competence.office.id", own.id.toString());
+    assertStatus(403, POST(Router.reverse("Competences.saveCompetence").url, params));
+    JPA.em().clear();
+    Competence reloaded = Competence.findById(competence.id);
+    assertEquals(3, reloaded.getValueApproved());
+    assertEquals(foreign.getOffice().id, reloaded.getOffice().id);
   }
 
   private Response saveNotEnabledCompetence(String code, LocalDate month) {

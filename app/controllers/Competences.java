@@ -664,11 +664,31 @@ public class Competences extends Controller {
     notFoundIfNull(office);
     rules.checkIfPermitted(office);
 
+    // la sede arriva dalla form: il binder ha già applicato i parametri, quindi per una
+    // competenza esistente si verificano persona e sede salvate
+    if (competence.isPersistent()) {
+      final Long[] saved = PersistedValues.read(Competence.class, competence.id,
+          c -> new Long[] {c.getPerson().id, c.getOffice() == null ? null : c.getOffice().id});
+      notFoundIfNull(saved);
+      if (!saved[0].equals(competence.getPerson().id)
+          || saved[1] != null && !saved[1].equals(office.id)) {
+        forbidden();
+      }
+    }
+
     if (!validMonth) {
       badRequest("Mese non valido");
     }
     if (!validYear) {
       badRequest("Anno non valido");
+    }
+
+    // la sede deve essere una di quelle a cui la persona ha afferito nel mese
+    final LocalDate monthBegin = new LocalDate(competence.getYear(), competence.getMonth(), 1);
+    if (!competence.getPerson().getPersonOffices().isEmpty()
+        && !competence.getPerson().isInOfficeInPeriod(office, monthBegin,
+            monthBegin.dayOfMonth().withMaximumValue())) {
+      forbidden();
     }
 
     String result = "";

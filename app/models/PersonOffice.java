@@ -18,8 +18,10 @@
 package models;
 
 import com.google.common.collect.Range;
+import common.security.PermissionsDataListener;
 import java.time.LocalDateTime;
 import javax.persistence.Entity;
+import javax.persistence.EntityListeners;
 import javax.persistence.ManyToOne;
 import javax.persistence.PrePersist;
 import javax.persistence.PreUpdate;
@@ -42,6 +44,8 @@ import play.data.validation.Required;
 @Data
 @EqualsAndHashCode(callSuper = true)
 @Audited
+// le regole dei permessi leggono la sede corrente della persona dalle afferenze
+@EntityListeners(PermissionsDataListener.class)
 @Entity
 @Table(name = "person_offices")
 public class PersonOffice extends BaseModel {
