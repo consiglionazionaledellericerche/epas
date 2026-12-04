@@ -10,6 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `consiglionazionalericerche/epas:stable` (ultima release) invece di quella senza tag
     (`latest`, ultimo commit di `main`). Le installazioni esistenti non cambiano finché non si
     modifica il proprio `docker-compose.yml` (#815).
+### Fixed
+  - Modifica delle date di un contratto dalla pagina del contratto: la conferma confrontava le
+    date inviate con se stesse invece che con quelle salvate, quindi diceva sempre che non
+    servivano ricalcoli e il salvataggio ricalcolava solo da oggi, anche spostando l'inizio del
+    contratto nel passato. Ora il ricalcolo parte dalla data giusta, compresa la giornata di oggi
+    quando l'inizio è spostato a oggi o si proroga un contratto che finiva oggi; se cambiano sia
+    l'inizio sia la fine si ricalcola dalla prima delle due date (#770).
 
 ## [2.45.1] - 2026-12-04
 ### Added

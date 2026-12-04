@@ -232,11 +232,8 @@ public class Contracts extends Controller {
     DateInterval newInterval = wrappedContract.getContractDatabaseInterval();
     RecomputeRecap recomputeRecap = periodManager.buildTargetRecap(previousInterval, newInterval,
         wrappedContract.initializationMissing());
-    if (recomputeRecap.recomputeFrom != null) {
-      contractManager.properContractUpdate(contract, recomputeRecap.recomputeFrom, false);
-    } else {
-      contractManager.properContractUpdate(contract, LocalDate.now(), false);
-    }
+    contractManager.properContractUpdate(contract,
+        recomputeRecap.recomputeFromNotAfterToday(), false);
     log.info("Termine procedura di split del contratto {}", contract.toString());
 
     //3) creo il nuovo contratto a partire da dateToSplit
@@ -339,11 +336,8 @@ public class Contracts extends Controller {
     DateInterval newInterval = wrappedContract.getContractDatabaseInterval();
     RecomputeRecap recomputeRecap = periodManager.buildTargetRecap(previousInterval, newInterval,
         wrappedContract.initializationMissing());
-    if (recomputeRecap.recomputeFrom != null) {
-      contractManager.properContractUpdate(previousContract, recomputeRecap.recomputeFrom, false);
-    } else {
-      contractManager.properContractUpdate(previousContract, LocalDate.now(), false);
-    }
+    contractManager.properContractUpdate(previousContract,
+        recomputeRecap.recomputeFromNotAfterToday(), false);
 
     int count = list.size();
 
@@ -390,8 +384,9 @@ public class Contracts extends Controller {
       render("@edit", contract, wrappedContract, sourceDateRecoveryDay, sourceRecoveryDayUsed);
     }
 
-    // Salvo la situazione precedente
-    final DateInterval previousInterval = wrappedContract.getContractDatabaseInterval();
+    // Salvo la situazione precedente: le date del contratto contengono già i valori inviati dal
+    // form, quelle salvate si leggono dal database
+    final DateInterval previousInterval = contractDao.getPersistedDatabaseInterval(contract.id);
 
     // Attribuisco il nuovo stato al contratto per effettuare il controllo incrociato
     contract.setSourceDateRecoveryDay(sourceDateRecoveryDay);
@@ -453,11 +448,8 @@ public class Contracts extends Controller {
           }
         }
       }
-      if (recomputeRecap.recomputeFrom != null) {
-        contractManager.properContractUpdate(contract, recomputeRecap.recomputeFrom, false);
-      } else {
-        contractManager.properContractUpdate(contract, LocalDate.now(), false);
-      }
+      contractManager.properContractUpdate(contract,
+          recomputeRecap.recomputeFromNotAfterToday(), false);
 
       flash.success(Web.msgSaved(Contract.class));
       confirmed = false;
