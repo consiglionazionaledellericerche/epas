@@ -961,7 +961,7 @@ esegui il comando successivo per un setup di esempio.</p>
 <p>Le immagini sono pubblicate su Docker Hub (<code class="docutils literal notranslate"><span class="pre">consiglionazionalericerche/epas</span></code>) e su GitHub
 Container Registry (<code class="docutils literal notranslate"><span class="pre">ghcr.io/consiglionazionaledellericerche/epas</span></code>) con questi tag:</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">stable</span></code>: l'ultima release, consigliato in produzione (su Docker Hub dalla release 2.45.1);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">stable</span></code>: l'ultima release, consigliato in produzione (è il tag del <code class="docutils literal notranslate"><span class="pre">docker-compose.yml</span></code>);</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">vX.Y.Z</span></code> (per esempio <code class="docutils literal notranslate"><span class="pre">v2.45.0</span></code>): una release precisa, per fissare la versione e aggiornarla
 a mano. Le correzioni, anche dei soli pacchetti di sistema, arrivano con una nuova release e
 non ricostruendo i tag già pubblicati;</p></li>
@@ -971,9 +971,10 @@ non ricostruendo i tag già pubblicati;</p></li>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">docker</span> <span class="n">compose</span> <span class="n">pull</span> <span class="n">epas</span> <span class="o">&amp;&amp;</span> <span class="n">docker</span> <span class="n">compose</span> <span class="n">up</span> <span class="o">-</span><span class="n">d</span> <span class="n">epas</span>
 </pre></div>
 </div>
-<p>Il <code class="docutils literal notranslate"><span class="pre">docker-compose.yml</span></code> usa ancora <code class="docutils literal notranslate"><span class="pre">image:</span> <span class="pre">consiglionazionalericerche/epas</span></code> senza tag, cioè
-<code class="docutils literal notranslate"><span class="pre">latest</span></code>: in produzione va cambiato in <code class="docutils literal notranslate"><span class="pre">consiglionazionalericerche/epas:stable</span></code>, per le nuove
-installazioni prima del primo avvio.</p>
+<p>Le installazioni create con una versione precedente del <code class="docutils literal notranslate"><span class="pre">docker-compose.yml</span></code> hanno
+<code class="docutils literal notranslate"><span class="pre">image:</span> <span class="pre">consiglionazionalericerche/epas</span></code> senza tag, cioè <code class="docutils literal notranslate"><span class="pre">latest</span></code>: per passare all'ultima
+release va cambiato in <code class="docutils literal notranslate"><span class="pre">consiglionazionalericerche/epas:stable</span></code>, dopo il controllo descritto
+qui sotto.</p>
 <div class="admonition warning">
 <p class="admonition-title">Avvertimento</p>
 <p>Non passare mai a un'immagine più vecchia di quella in uso. Con <code class="docutils literal notranslate"><span class="pre">EVOLUTIONS_ENABLED=true</span></code>
@@ -1030,7 +1031,7 @@ tra i vari server che ospitano le istanze docker, per esempio tramite l'utilizzo
 è disponibile, grazie ad Andrea Dell'Amico (ISTI - CNR), all'indirizzo:
 <a class="reference external" href="https://gitea-s2i2s.isti.cnr.it/ISTI-ansible-roles/ansible-role-epas.git">https://gitea-s2i2s.isti.cnr.it/ISTI-ansible-roles/ansible-role-epas.git</a></p>
 <p>Attenzione: per usare l'ultima versione opensource è necessario cambiare la variabile
-<em>epas_docker_server_image</em> in <strong>consiglionazionalericerche/epas</strong>.</p>
+<em>epas_docker_server_image</em> in <strong>consiglionazionalericerche/epas:stable</strong>.</p>
 <p>Il role <em>Ansible</em> configura anche un HAProxy, l'autenticazione tramite LDAP (che potrebbe essere
 opzionale ed è eventualmente da personalizzare) e l'SMTP (anche questo da personalizzare).</p>
 </section>
