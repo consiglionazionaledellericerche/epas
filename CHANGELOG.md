@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Codice 31_2025 "Ferie anno 2025 prorogate" (valido dal 1/12/2026 al 1/7/2027) con il
     relativo gruppo "31_2025 - Proroga ferie 2025".
 ### Changed
+  - Immagine Docker: il tag `stable` (ultima release) è pubblicato anche su Docker Hub, non
+    solo su GitHub Container Registry, e non viene aggiornato da una release con versione
+    inferiore a un'altra già pubblicata. La documentazione indica `stable` per le
+    installazioni in produzione e `latest` (ultimo commit di `main`) per sviluppo e prove;
+    avverte di non passare mai a un'immagine più vecchia di quella in uso (#815).
   - La richiesta di ferie prorogate (VACATION_DELAY_REQUEST) usa il codice 31_2025 per le ferie
     2025, richiedibili per i giorni del 2027; le richieste già fatte con il 31_2024 restano
     associate al gruppo della proroga 2024.
@@ -25,6 +30,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Notifiche: "Archivia tutte" segna come lette le notifiche con un solo aggiornamento sul
     database invece di salvarle una alla volta; per gli utenti con molte notifiche non lette
     poteva durare decine di minuti (#793).
+  - Inserimento assenze con scelta automatica del codice (es. congedi parentali 23 → 25 → 25A):
+    se il primo codice della catena era esaurito e l'assenza veniva inserita con il successivo,
+    il riepilogo prima dell'inserimento mostrava anche una riga di errore per il codice esaurito
+    e contava quel giorno fra quelli esclusi. Le assenze salvate erano già corrette. La causa era
+    il confronto fra periodi di assenza, che ignorava il gruppo (#809).
 
 ## [2.45.0] - 2026-12-03
 ### Added
