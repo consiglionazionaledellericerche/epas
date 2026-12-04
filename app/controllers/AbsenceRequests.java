@@ -409,25 +409,11 @@ public class AbsenceRequests extends Controller {
       absenceType = absenceComponentDao
           .absenceTypeByCode(AbsenceRequestManager.VACATION_DELAY_CODE).get();
       periodChain = absenceService.residual(person, groupAbsenceType, LocalDate.now());
-      /**
-       * Qui occorre aggiungere un riepilogo dei giorni dell'anno della proroga disponibili
-       * prendendoli dal recap delle ferie.
-       */
-
-      IWrapperPerson wperson = wrapperFactory.create(person);
-
-      for (Contract contract
-          : wperson.orderedYearContracts(AbsenceRequestManager.VACATION_DELAY_YEAR)) {
-        VacationSituation vacationSituation = absenceService.buildVacationSituation(contract,
-            AbsenceRequestManager.VACATION_DELAY_YEAR, groupAbsenceType, Optional.absent(), false);
-        vacationSituations.add(vacationSituation);
-      }
-      vacationDelayList = absenceDao
-          .absenceInPeriod(person, absenceType.getValidFrom(), absenceType.getValidTo(), absenceType.getCode());
-      if (vacationSituations.size() > 0) {
-        vacationDelayResidual = vacationSituations.get(0).currentYear.usable();
-      }
-      if (vacationDelayResidual - vacationDelayList.size() <= 0
+      VacationDelayStatus vacationDelay = vacationDelayStatus(person);
+      vacationSituations = vacationDelay.vacationSituations;
+      vacationDelayList = vacationDelay.vacationDelayList;
+      vacationDelayResidual = vacationDelay.vacationDelayResidual;
+      if (vacationDelay.available() <= 0
           || absenceRequest.getStartAt().getYear()
           != AbsenceRequestManager.VACATION_DELAY_USABLE_YEAR) {
         insertable = false;
@@ -458,31 +444,77 @@ public class AbsenceRequests extends Controller {
   }
 
   /**
+   * Ferie prorogabili di una persona per il flusso di proroga ferie.
+   */
+  private static class VacationDelayStatus {
+    /** Situazione ferie dell'anno VACATION_DELAY_YEAR, una per contratto. */
+    private final List<VacationSituation> vacationSituations = Lists.newArrayList();
+    /** Assenze già fatte con il codice VACATION_DELAY_CODE. */
+    private List<Absence> vacationDelayList = Lists.newArrayList();
+    /** Ferie residue dell'anno VACATION_DELAY_YEAR, senza la proroga. */
+    private int vacationDelayResidual = 0;
+
+    /** Giorni di ferie prorogate ancora richiedibili. */
+    private int available() {
+      return vacationDelayResidual - vacationDelayList.size();
+    }
+  }
+
+  /**
+   * Calcola le ferie prorogabili (anno VACATION_DELAY_YEAR) della persona e quelle già usate
+   * con il codice VACATION_DELAY_CODE.
+   */
+  private static VacationDelayStatus vacationDelayStatus(Person person) {
+    GroupAbsenceType vacationGroup = absenceComponentDao
+        .groupAbsenceTypeByName(DefaultGroup.FERIE_CNR.name()).get();
+    AbsenceType absenceType = absenceComponentDao
+        .absenceTypeByCode(AbsenceRequestManager.VACATION_DELAY_CODE).get();
+    VacationDelayStatus status = new VacationDelayStatus();
+    IWrapperPerson wperson = wrapperFactory.create(person);
+    for (Contract contract
+        : wperson.orderedYearContracts(AbsenceRequestManager.VACATION_DELAY_YEAR)) {
+      status.vacationSituations.add(absenceService.buildVacationSituation(contract,
+          AbsenceRequestManager.VACATION_DELAY_YEAR, vacationGroup, Optional.absent(), false));
+    }
+    status.vacationDelayList = absenceDao.absenceInPeriod(person, absenceType.getValidFrom(),
+        absenceType.getValidTo(), absenceType.getCode());
+    if (!status.vacationSituations.isEmpty()) {
+      status.vacationDelayResidual = status.vacationSituations.get(0).currentYear.usable();
+    }
+    return status;
+  }
+
+  /**
+   * Aggiunge un errore di validazione per la data di inizio e/o di fine della richiesta se non
+   * sono nel periodo di validità del codice di assenza.
+   *
+   * @return true se entrambe le date sono nel periodo di validità del codice.
+   */
+  private static boolean validateAbsenceTypeValidity(AbsenceRequest absenceRequest,
+      AbsenceType absenceType) {
+    final String message = "Si vuole usare un codice non valido nei giorni richiesti!";
+    boolean valid = true;
+    if (absenceRequest.getStartAt().toLocalDate().isBefore(absenceType.getValidFrom()) 
+        || absenceRequest.getStartAt().toLocalDate().isAfter(absenceType.getValidTo())) {
+      Validation.addError("absenceRequest.startAt", message);
+      valid = false;
+    }
+    if (absenceRequest.getEndTo().toLocalDate().isBefore(absenceType.getValidFrom()) 
+        || absenceRequest.getEndTo().toLocalDate().isAfter(absenceType.getValidTo())) {
+      Validation.addError("absenceRequest.endTo", message);
+      valid = false;
+    }
+    return valid;
+  }
+
+  /**
    * Riepilogo testuale delle ferie prorogabili (anno VACATION_DELAY_YEAR) della persona.
    */
   public static void ferieProrogate(Long personId) {
     Person person = personDao.byId(personId).orNull();
-    List<VacationSituation> vacationSituations = Lists.newArrayList();
-    List<Absence> vacationDelayList = Lists.newArrayList();
-
-    GroupAbsenceType groupAbsenceType = absenceComponentDao
-        .groupAbsenceTypeByName(DefaultGroup.FERIE_CNR.name()).get();
-    AbsenceType absenceType = absenceComponentDao
-        .absenceTypeByCode(AbsenceRequestManager.VACATION_DELAY_CODE).get();
-    IWrapperPerson wperson = wrapperFactory.create(person);
-
-    for (Contract contract
-        : wperson.orderedYearContracts(AbsenceRequestManager.VACATION_DELAY_YEAR)) {
-      VacationSituation vacationSituation = absenceService.buildVacationSituation(contract,
-          AbsenceRequestManager.VACATION_DELAY_YEAR, groupAbsenceType, Optional.absent(), false);
-      vacationSituations.add(vacationSituation);
-    }
-    vacationDelayList = absenceDao
-        .absenceInPeriod(person, absenceType.getValidFrom(), absenceType.getValidTo(), absenceType.getCode());
-    int vacationDelayResidual = 0;
-    if (vacationSituations.size() > 0) {
-      vacationDelayResidual = vacationSituations.get(0).currentYear.usable();
-    }
+    VacationDelayStatus vacationDelay = vacationDelayStatus(person);
+    List<Absence> vacationDelayList = vacationDelay.vacationDelayList;
+    int vacationDelayResidual = vacationDelay.vacationDelayResidual;
     renderText(String.format("%s -> ferie residue %s (senza proroga) = %s. "
         + "Ferie %s prese con %s = %s. Ferie prorogabili = %s.", 
         person.getFullname(), AbsenceRequestManager.VACATION_DELAY_YEAR,
@@ -544,35 +576,18 @@ public class AbsenceRequests extends Controller {
           .groupAbsenceTypeByName(DefaultGroup.FERIE_CNR.name()).get();
       absenceType = absenceComponentDao
           .absenceTypeByCode(AbsenceRequestManager.VACATION_DELAY_CODE).get();
-      periodChain = absenceService.residual(absenceRequest.getPerson(), groupAbsenceType, LocalDate.now());
-      IWrapperPerson wperson = wrapperFactory.create(absenceRequest.getPerson());
-
-      for (Contract contract
-          : wperson.orderedYearContracts(AbsenceRequestManager.VACATION_DELAY_YEAR)) {
-        VacationSituation vacationSituation = absenceService.buildVacationSituation(contract,
-            AbsenceRequestManager.VACATION_DELAY_YEAR, groupAbsenceType, Optional.absent(), false);
-        vacationSituations.add(vacationSituation);
-      }
-      vacationDelayList = absenceDao
-          .absenceInPeriod(absenceRequest.getPerson(), absenceType.getValidFrom(), absenceType.getValidTo(), absenceType.getCode());
-      if (vacationSituations.size() > 0) {
-        vacationDelayResidual = vacationSituations.get(0).currentYear.usable();
-      }
-      if (vacationDelayResidual - vacationDelayList.size() <= 0
+      periodChain = absenceService
+          .residual(absenceRequest.getPerson(), groupAbsenceType, LocalDate.now());
+      VacationDelayStatus vacationDelay = vacationDelayStatus(absenceRequest.getPerson());
+      vacationSituations = vacationDelay.vacationSituations;
+      vacationDelayList = vacationDelay.vacationDelayList;
+      vacationDelayResidual = vacationDelay.vacationDelayResidual;
+      if (vacationDelay.available() <= 0
           || absenceRequest.getStartAt().getYear()
           != AbsenceRequestManager.VACATION_DELAY_USABLE_YEAR) {
         insertable = false;
       }
-      if (absenceRequest.getStartAt().toLocalDate().isBefore(absenceType.getValidFrom()) 
-          || absenceRequest.getStartAt().toLocalDate().isAfter(absenceType.getValidTo())) {
-        //La data inizio richiesta non è contenuta nell'intervallo di validità del codice di assenza.
-        Validation.addError("absenceRequest.startAt", "Si vuole usare un codice non valido nei giorni richiesti!");        
-      }
-      if (absenceRequest.getEndTo().toLocalDate().isBefore(absenceType.getValidFrom()) 
-          || absenceRequest.getEndTo().toLocalDate().isAfter(absenceType.getValidTo())) {
-        //La data inizio richiesta non è contenuta nell'intervallo di validità del codice di assenza.
-        Validation.addError("absenceRequest.endTo", "Si vuole usare un codice non valido nei giorni richiesti!");        
-      }
+      validateAbsenceTypeValidity(absenceRequest, absenceType);
       groupAbsenceType = absenceComponentDao
           .groupAbsenceTypeByName(AbsenceRequestManager.VACATION_DELAY_GROUP.name()).get();
     }
@@ -626,7 +641,8 @@ public class AbsenceRequests extends Controller {
       insertable = false;
       flash.error(Web.msgHasErrors());
 
-      render("@edit", absenceRequest, insertable, retroactiveAbsence, periodChain, absenceForm);
+      render("@edit", absenceRequest, insertable, retroactiveAbsence, periodChain, absenceForm,
+          vacationSituations, vacationDelayList, vacationDelayResidual);
     }
 
     if (absenceRequest.startAtAsDate().isBefore(LocalDate.now())) {
@@ -742,6 +758,7 @@ public class AbsenceRequests extends Controller {
     // dipende da quanto inviato dal form.
     if (absenceRequest.getType().equals(AbsenceRequestType.VACATION_DELAY_REQUEST)) {
       absenceRequest.setAbsenceCode(AbsenceRequestManager.VACATION_DELAY_CODE);
+      validateVacationDelayRequest(absenceRequest, allDay);
     }
 
     // Le richieste di permesso personale devono essere inseribili per intero: i giorni oltre
@@ -804,6 +821,50 @@ public class AbsenceRequests extends Controller {
   }
 
   // }
+
+  /**
+   * Ripete lato server, al salvataggio di una nuova richiesta di proroga ferie, i controlli che
+   * edit fa nel riepilogo: ferie prorogabili ancora disponibili, inizio nell'anno
+   * VACATION_DELAY_USABLE_YEAR e date nel periodo di validità del codice. Se un controllo non
+   * è superato mostra di nuovo il form con gli errori, senza salvare.
+   */
+  private static void validateVacationDelayRequest(AbsenceRequest absenceRequest,
+      boolean allDay) {
+    AbsenceType absenceType = absenceComponentDao
+        .absenceTypeByCode(AbsenceRequestManager.VACATION_DELAY_CODE).get();
+    VacationDelayStatus vacationDelay = vacationDelayStatus(absenceRequest.getPerson());
+    boolean valid = validateAbsenceTypeValidity(absenceRequest, absenceType);
+    if (vacationDelay.available() <= 0) {
+      valid = false;
+      Validation.addError("absenceRequest.startAt", String.format(
+          "Non ci sono ferie %s da utilizzare.", AbsenceRequestManager.VACATION_DELAY_YEAR));
+    }
+    if (absenceRequest.getStartAt().getYear()
+        != AbsenceRequestManager.VACATION_DELAY_USABLE_YEAR) {
+      valid = false;
+      Validation.addError("absenceRequest.startAt", String.format(
+          "Le ferie %s prorogate si possono richiedere solo per i giorni dell'anno %s.",
+          AbsenceRequestManager.VACATION_DELAY_YEAR,
+          AbsenceRequestManager.VACATION_DELAY_USABLE_YEAR));
+    }
+    if (valid) {
+      return;
+    }
+    response.status = 400;
+    boolean insertable = false;
+    flash.error(Web.msgHasErrors());
+    AbsenceForm absenceForm = absenceRequestManager.buildAbsenceForm(absenceRequest);
+    InsertReport insertReport = absenceRequestManager.simulateInsert(absenceRequest, absenceForm);
+    GroupAbsenceType vacationGroup = absenceComponentDao
+        .groupAbsenceTypeByName(DefaultGroup.FERIE_CNR.name()).get();
+    PeriodChain periodChain = absenceService
+        .residual(absenceRequest.getPerson(), vacationGroup, LocalDate.now());
+    List<VacationSituation> vacationSituations = vacationDelay.vacationSituations;
+    List<Absence> vacationDelayList = vacationDelay.vacationDelayList;
+    int vacationDelayResidual = vacationDelay.vacationDelayResidual;
+    render("@edit", absenceRequest, insertable, insertReport, absenceForm, periodChain, allDay,
+        vacationSituations, vacationDelayList, vacationDelayResidual);
+  }
 
   /**
    * Metodo che "pulisce" la richiesta di assenza in caso di errori prima della conferma.

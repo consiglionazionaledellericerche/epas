@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - La richiesta di ferie prorogate (VACATION_DELAY_REQUEST) usa il codice 31_2025 per le ferie
     2025, richiedibili per i giorni del 2027; le richieste già fatte con il 31_2024 restano
     associate al gruppo della proroga 2024.
+  - Al salvataggio di una richiesta di ferie prorogate il server ripete i controlli del
+    riepilogo (ferie prorogabili disponibili, anno di fruizione, validità del codice) e, se non
+    sono superati, mostra di nuovo il form con gli errori senza salvare la richiesta.
 ### Fixed
   - Notifiche: "Archivia tutte" segna come lette le notifiche con un solo aggiornamento sul
     database invece di salvarle una alla volta; per gli utenti con molte notifiche non lette
