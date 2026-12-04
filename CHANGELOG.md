@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Notifiche: "Archivia tutte" segna come lette le notifiche con un solo aggiornamento sul
     database invece di salvarle una alla volta; per gli utenti con molte notifiche non lette
     poteva durare decine di minuti (#793).
+  - Flussi: il salvataggio di una richiesta di assenza non dà più errore 500 se tra i
+    destinatari della mail di approvazione c'è un utente senza persona associata (es. un utente
+    di servizio) o senza indirizzo email. Questi utenti sono esclusi dall'invio con un
+    avviso nel log, anche nelle mail delle richieste di competenza e informative, delle
+    comunicazioni di assenza, delle rimozioni da gruppi, turni e reperibilità e delle missioni
+    con problemi. Un errore nell'invio non fa più fallire il salvataggio della richiesta (#795).
   - Inserimento assenze con scelta automatica del codice (es. congedi parentali 23 → 25 → 25A):
     se il primo codice della catena era esaurito e l'assenza veniva inserita con il successivo,
     il riepilogo prima dell'inserimento mostrava anche una riga di errore per il codice esaurito
