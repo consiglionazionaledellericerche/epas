@@ -24,6 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     posto di gelfj: la nuova variabile GRAYLOG_PROTOCOL sceglie UDP (default) o TCP; su UDP i
     messaggi oltre la dimensione di un pacchetto vengono scartati, per gli stack trace lunghi
     conviene TCP. Valori non validi delle variabili dei log impediscono l'avvio (#758).
+### Fixed
+  - Modifica delle date di un contratto dalla pagina del contratto: la conferma confrontava le
+    date inviate con se stesse invece che con quelle salvate, quindi diceva sempre che non
+    servivano ricalcoli e il salvataggio ricalcolava solo da oggi, anche spostando l'inizio del
+    contratto nel passato. Ora il ricalcolo parte dalla data giusta, compresa la giornata di oggi
+    quando l'inizio è spostato a oggi o si proroga un contratto che finiva oggi; se cambiano sia
+    l'inizio sia la fine si ricalcola dalla prima delle due date (#770).
 
 ## [2.45.1] - 2026-12-04
 ### Added

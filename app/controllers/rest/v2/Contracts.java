@@ -57,7 +57,6 @@ import models.WorkingTimeType;
 import models.enumerate.ContractType;
 import models.enumerate.VacationCode;
 
-import org.joda.time.LocalDate;
 import play.mvc.Controller;
 import play.mvc.Util;
 import play.mvc.With;
@@ -187,7 +186,7 @@ public class Contracts extends Controller {
         wrappedContract.initializationMissing());
 
     contractManager.properContractUpdate(
-        contract, Optional.fromNullable(recomputeRecap.recomputeFrom).or(LocalDate.now()), false);
+        contract, recomputeRecap.recomputeFromNotAfterToday(), false);
 
     log.info("Updated contract {} via REST", contract);
     renderJSON(gson.toJson(ContractShowDto.build(contract)));
