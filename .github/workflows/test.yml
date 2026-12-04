@@ -15,7 +15,54 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Su una PR che cambia solo la documentazione i test non servono. Il filtro non è un
+  # paths-ignore del workflow: autotest ed e2e sono check obbligatori di main e, con il
+  # workflow non avviato, resterebbero in attesa bloccando la PR. Un job saltato per la
+  # sua condizione if conta invece come superato. I job dei test girano se questo
+  # fallisce o non dà una risposta (docs_only vuoto): nel dubbio si fanno i test.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    outputs:
+      docs_only: ${{ steps.files.outputs.docs_only }}
+    steps:
+      -
+        # Su una PR il commit del run è il merge della PR nella base, fissato all'evento
+        # (anche se il run viene rilanciato dopo nuovi push): i file cambiati sono la
+        # differenza dal suo primo genitore, la base. Basta la profondità 2.
+        name: Checkout
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      -
+        # Documentazione: docs/ e i file del suo build (Makefile, requirements.txt,
+        # workflow docs.yml), più ogni file markdown tranne il README.md principale, da
+        # cui gli e2e leggono la password iniziale dell'amministratore
+        # (e2e/support/env.ts). --no-renames: un file spostato conta con entrambi i
+        # percorsi.
+        name: File cambiati
+        id: files
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD > files.txt
+          cat files.txt
+          others=$({ grep -vE '^docs/|\.md$|^Makefile$|^requirements\.txt$|^\.github/workflows/docs\.yml$' files.txt;
+                     grep -xF README.md files.txt; } || true)
+          if [ -s files.txt ] && [ -z "$others" ]; then
+            echo "::notice::La PR cambia solo la documentazione: autotest ed e2e sono saltati."
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          fi
+
   autotest:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -69,6 +116,8 @@ jobs:
   # docker costruita dal commit, con un postgres vuoto. Coprono template e javascript,
   # che play autotest non esegue.
   e2e:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -76,8 +125,31 @@ jobs:
         name: Checkout
         uses: actions/checkout@v4
       -
+        name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      -
+        # I pacchetti di sistema dell'immagine (layer APT_REFRESH del Dockerfile) sono
+        # aggiornati una volta a settimana: per i test non serve di più.
+        name: Settimana per i pacchetti di sistema
+        id: week
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+      -
+        # Cache dei layer nella cache di GitHub Actions: le dipendenze di play (e i
+        # pacchetti di sistema della settimana) non sono riscaricate se non cambiano.
+        # La cache è scritta solo dai push su main, così le PR non la riempiono con i
+        # layer del loro codice; le PR la leggono. Trivy usa la stessa cache (scope).
         name: Build dell'immagine docker
-        run: docker build -t epas:e2e .
+        uses: docker/build-push-action@v6
+        env:
+          # niente artifact .dockerbuild con il record della build
+          DOCKER_BUILD_RECORD_UPLOAD: false
+        with:
+          context: .
+          load: true
+          tags: epas:e2e
+          build-args: APT_REFRESH=${{ steps.week.outputs.week }}
+          cache-from: type=gha,scope=epas-image
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=epas-image,mode=max,ignore-error=true' || '' }}
       -
         name: Avvio di ePAS
         run: e2e/stack.sh up epas:e2e
@@ -89,11 +161,30 @@ jobs:
           cache: npm
           cache-dependency-path: e2e/package-lock.json
       -
-        name: Installazione di Playwright
+        name: Installazione dei pacchetti npm
+        id: npm
         working-directory: e2e
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          echo "playwright=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      -
+        # Il browser scaricato da Playwright dipende solo dalla sua versione.
+        name: Cache del browser di Playwright
+        id: browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.npm.outputs.playwright }}
+      -
+        # Le librerie di sistema del browser (apt) vanno installate a ogni job.
+        name: Installazione di Playwright
+        working-directory: e2e
+        run: |
+          if [ "${{ steps.browsers.outputs.cache-hit }}" = true ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
       -
         name: Test end-to-end
         working-directory: e2e

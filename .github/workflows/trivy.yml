@@ -41,10 +41,25 @@ jobs:
         name: Checkout
         uses: actions/checkout@v4
       -
+        name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      -
+        # Solo il layer delle dipendenze di play (conf/dependencies.yml e jars/, versioni
+        # fisse) può venire dalla cache dei layer scritta dal workflow Test: APT_REFRESH
+        # diverso a ogni esecuzione ricostruisce il layer di apt-get upgrade e tutti i
+        # successivi, così i pacchetti di sistema analizzati sono quelli di una build da
+        # zero fatta adesso. Questo job non scrive nella cache.
         name: Build dell'immagine docker
-        run: |
-          docker build -t epas:trivy .
-          docker save epas:trivy -o epas.tar
+        uses: docker/build-push-action@v6
+        env:
+          # niente artifact .dockerbuild con il record della build
+          DOCKER_BUILD_RECORD_UPLOAD: false
+        with:
+          context: .
+          tags: epas:trivy
+          build-args: APT_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}
+          cache-from: type=gha,scope=epas-image
+          outputs: type=docker,dest=epas.tar
       -
         # Database delle vulnerabilità (generale e Java): la chiave cambia ogni giorno,
         # così il database è al più di un giorno prima e non viene riscaricato a ogni job.
