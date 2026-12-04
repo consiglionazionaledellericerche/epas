@@ -59,15 +59,18 @@ confronta le segnalazioni con il codice attuale.
 Esegui:
 
 ```
-command -v codex && codex login status
+export PATH="$HOME/.local/bin:$PATH"; command -v codex && codex login status
 ```
+
+(Codex può essere installato in `~/.local/bin`, che non sempre è nel PATH della sessione:
+anteponi lo stesso `export PATH=...` a ogni comando Bash che lancia `codex`.)
 
 - `codex` non trovato → Codex non è installato.
 - `codex login status` esce con codice diverso da 0 ("Not logged in") → non è autenticato.
 
 In entrambi i casi **non fingere una review di Codex**: scrivi all'inizio del risultato
 "Codex non disponibile (<motivo>): review eseguita da Claude, non da Codex" con le istruzioni
-per abilitarlo (`npm i -g @openai/codex`, poi `codex login`), e passa al punto 4 facendo tu la
+per abilitarlo (`npm i -g --prefix ~/.local @openai/codex`, poi `codex login`), e passa al punto 4 facendo tu la
 review avversaria con le stesse istruzioni del punto 3 (leggi il diff con i comandi del
 punto 1 e il codice intorno alle modifiche).
 
@@ -84,6 +87,7 @@ un diff grande supera il limite di lunghezza degli argomenti). Scrivilo in un fi
 heredoc dal delimitatore quotato e passalo a Codex da stdin con `-`:
 
 ```
+export PATH="$HOME/.local/bin:$PATH"
 DIR=$(mktemp -d -t codex-review.XXXXXX); echo "$DIR"
 cat >"$DIR/prompt.txt" <<'FINE_PROMPT'
 <BERSAGLIO>
