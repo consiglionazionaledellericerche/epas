@@ -80,6 +80,8 @@ jobs:
   # vulnerabilità pubblicate dopo, che la scansione del commit (immagine costruita da
   # zero, con apt-get upgrade) non vede. Solo per la scansione settimanale e l'avvio
   # manuale; l'avvio manuale su un branch serve a provare il job, senza issue.
+  # I tag di versione restano immutabili: le correzioni arrivano con il rilascio
+  # successivo o, se non è vicino, con un rilascio patch che ricostruisce l'immagine.
   release:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -209,7 +211,7 @@ jobs:
 
           if [ "$TARGET" = release ]; then
             subject="sull'immagine pubblicata \`consiglionazionalericerche/epas:${TAG:-?}\` (ultima release)"
-            hint='Quelle che non compaiono nella scansione di main sono già corrette su main (pacchetti di sistema aggiornati o dipendenze cambiate) e si risolvono con una nuova immagine della release o con un nuovo rilascio; le altre vanno trattate come nella scansione di main. Se a fallire è un'"'"'eccezione scaduta nel `.trivyignore.yaml` della release, va rinnovata (o la vulnerabilità corretta) su main e serve un nuovo rilascio.'
+            hint='Quelle che non compaiono nella scansione di main sono già corrette su main (pacchetti di sistema aggiornati o dipendenze cambiate). I tag di versione pubblicati non vengono ricostruiti: se è previsto un rilascio a breve, la correzione arriva con quello; altrimenti si fa un rilascio patch, anche senza modifiche al codice, che pubblica un'"'"'immagine con i pacchetti aggiornati. Le altre vanno trattate come nella scansione di main. Se a fallire è un'"'"'eccezione scaduta nel `.trivyignore.yaml` della release, va rinnovata (o la vulnerabilità corretta) su main e serve un nuovo rilascio.'
           else
             subject="su \`$GITHUB_REF_NAME\` (${GITHUB_SHA:0:9})"
             hint='Quelle non segnate come Suppressed vanno corrette aggiornando la dipendenza, oppure motivate con una data di scadenza in `.trivyignore.yaml`.'
