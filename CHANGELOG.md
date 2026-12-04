@@ -19,11 +19,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     (#758).
   - La configurazione dei log passa a log4j2 (conf/log4j2.dev.xml, conf/log4j2.prod.xml e il
     template docker_conf/log4j2.prod.xml): le variabili del docker (LOG_LEVEL, APPENDERS,
-    GRAYLOG_*) restano le stesse, ma chi usava un file log4j.prod.properties personalizzato
-    deve riscriverlo in formato log4j2. L'appender graylog2 usa il GelfLayout di log4j2 al
-    posto di gelfj: la nuova variabile GRAYLOG_PROTOCOL sceglie UDP (default) o TCP; su UDP i
-    messaggi oltre la dimensione di un pacchetto vengono scartati, per gli stack trace lunghi
-    conviene TCP. Valori non validi delle variabili dei log impediscono l'avvio (#758).
+    GRAYLOG_*) restano le stesse, ma chi usava un file log4j.prod.properties personalizzato deve
+    riscriverlo in formato log4j2. L'appender graylog2 usa il GelfLayout di log4j2 al posto di
+    gelfj: restano i campi source, environment, tag, logger, thread e user; FATAL ha level 1
+    invece di 0, message contiene il testo completo senza stack trace e full_message solo lo
+    stack trace delle eccezioni; mancano facility, file, line e timestampMs e il prefisso tcp:
+    in GRAYLOG_HOST non è più riconosciuto (docs/sysadmin/configurazioneLog.rst). La nuova
+    variabile GRAYLOG_PROTOCOL sceglie UDP (default, come finora) o TCP, che richiede un input
+    GELF TCP su graylog; su UDP i messaggi oltre la dimensione di un pacchetto vengono scartati,
+    su TCP senza input attivo la scrittura dei log può bloccarsi fino a 30 secondi. Valori non
+    validi delle variabili dei log impediscono l'avvio (#758).
 ### Fixed
   - Modifica delle date di un contratto dalla pagina del contratto: la conferma confrontava le
     date inviate con se stesse invece che con quelle salvate, quindi diceva sempre che non
