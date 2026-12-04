@@ -683,11 +683,13 @@ public class Competences extends Controller {
       badRequest("Anno non valido");
     }
 
-    // la sede deve essere una di quelle a cui la persona ha afferito nel mese
+    // la sede deve essere una di quelle a cui la persona ha afferito nel mese; se nel mese non
+    // ha afferenze, la sede corrente (la stessa proposta dalla form, vedi competenceOffice)
     final LocalDate monthBegin = new LocalDate(competence.getYear(), competence.getMonth(), 1);
-    if (!competence.getPerson().getPersonOffices().isEmpty()
-        && !competence.getPerson().isInOfficeInPeriod(office, monthBegin,
-            monthBegin.dayOfMonth().withMaximumValue())) {
+    final List<Office> monthOffices = competence.getPerson()
+        .getOfficesInPeriod(monthBegin, monthBegin.dayOfMonth().withMaximumValue());
+    if (monthOffices.isEmpty() ? !office.equals(competence.getPerson().getOffice())
+        : !monthOffices.contains(office)) {
       forbidden();
     }
 

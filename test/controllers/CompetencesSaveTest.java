@@ -30,6 +30,7 @@ import models.Competence;
 import models.CompetenceCode;
 import models.Office;
 import models.Person;
+import models.PersonOffice;
 import models.Role;
 import org.joda.time.LocalDate;
 import org.junit.Test;
@@ -157,6 +158,62 @@ public class CompetencesSaveTest extends FunctionalTest {
     Competence reloaded = Competence.findById(competence.id);
     assertEquals(3, reloaded.getValueApproved());
     assertEquals(foreign.getOffice().id, reloaded.getOffice().id);
+  }
+
+  /**
+   * Nei mesi in cui la persona non ha afferenze (es. contratto iniziato prima della prima
+   * afferenza) la competenza si salva sulla sede corrente, quella proposta dalla form: si arriva
+   * alla validazione della competenza (400) e non a un rifiuto per la sede (403).
+   */
+  @Test
+  public void monthWithoutAffiliationUsesCurrentOffice() {
+    CompetenceCode competenceCode = competenceCodeDao.getCompetenceCodeByCode("S1");
+    Person person = h2Examples.activeNormalEmployee(BEGIN_2026);
+    configurationManager.updateBoolean(EpasParam.DISABLE_OVERTIME_LIMIT, person, true,
+        Optional.absent(), Optional.absent(), true);
+    for (PersonOffice personOffice : person.getPersonOffices()) {
+      personOffice.setBeginDate(MONTH.plusMonths(3));
+      personOffice.save();
+    }
+    Office office = person.getOffice();
+    String username = h2Examples.userWithOfficeRole(office, Role.PERSONNEL_ADMIN).getUsername();
+    commit();
+
+    login(username);
+    Map<String, String> params = new HashMap<>();
+    params.put("valueApproved", "5");
+    params.put("competence.month", String.valueOf(MONTH.getMonthOfYear()));
+    params.put("competence.year", String.valueOf(MONTH.getYear()));
+    params.put("competence.person.id", person.id.toString());
+    params.put("competence.office.id", office.id.toString());
+    params.put("competence.competenceCode.id", competenceCode.id.toString());
+    assertStatus(400, POST(Router.reverse("Competences.saveCompetence").url, params));
+  }
+
+  /**
+   * A una persona senza afferenze non si attribuiscono competenze indicando una sede nella
+   * form.
+   */
+  @Test
+  public void personWithoutAffiliationsIsForbidden() {
+    CompetenceCode competenceCode = competenceCodeDao.getCompetenceCodeByCode("S1");
+    Person person = h2Examples.activeNormalEmployee(BEGIN_2026);
+    Office office = person.getOffice();
+    PersonOffice.delete("person = ?1", person);
+    String username = h2Examples.userWithOfficeRole(office, Role.PERSONNEL_ADMIN).getUsername();
+    commit();
+
+    login(username);
+    Map<String, String> params = new HashMap<>();
+    params.put("valueApproved", "5");
+    params.put("competence.month", String.valueOf(MONTH.getMonthOfYear()));
+    params.put("competence.year", String.valueOf(MONTH.getYear()));
+    params.put("competence.person.id", person.id.toString());
+    params.put("competence.office.id", office.id.toString());
+    params.put("competence.competenceCode.id", competenceCode.id.toString());
+    assertStatus(403, POST(Router.reverse("Competences.saveCompetence").url, params));
+    JPA.em().clear();
+    assertEquals(0, Competence.count("person.id = ?1", person.id));
   }
 
   private Response saveNotEnabledCompetence(String code, LocalDate month) {
