@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+  - Immagine Docker: il tag `stable` (ultima release) è pubblicato anche su Docker Hub, non
+    solo su GitHub Container Registry, e non viene aggiornato da una release con versione
+    inferiore a un'altra già pubblicata. La documentazione indica `stable` per le
+    installazioni in produzione e `latest` (ultimo commit di `main`) per sviluppo e prove;
+    avverte di non passare mai a un'immagine più vecchia di quella in uso (#815).
 ### Fixed
   - Notifiche: "Archivia tutte" segna come lette le notifiche con un solo aggiornamento sul
     database invece di salvarle una alla volta; per gli utenti con molte notifiche non lette
