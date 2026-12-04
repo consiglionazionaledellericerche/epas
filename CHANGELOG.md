@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Changed
+  - Lombok è aggiunto come javaagent del compilatore di play dal modulo locale
+    jars/lombok-agent, con il jar di lib/ della versione dichiarata in conf/dependencies.yml,
+    al posto del modulo play-codeborne/lombok 1.2.5 (fermo a Play 1.4, con lombok 1.16.12,
+    scaricato da repo.codeborne.com). Con le classi precompilate dell'immagine docker l'agent
+    non viene più caricato; le run configuration di play eclipsify lo includono da sole e la
+    riga %dev.jvm.memory di application.conf non serve più (#762).
   - `docker-compose.yml` e installazione con Ansible: l'immagine è
     `consiglionazionalericerche/epas:stable` (ultima release) invece di quella senza tag
     (`latest`, ultimo commit di `main`). Le installazioni esistenti non cambiano finché non si

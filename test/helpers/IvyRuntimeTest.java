@@ -44,7 +44,8 @@ public class IvyRuntimeTest extends UnitTest {
   }
 
   /**
-   * L'elenco ordinato dei moduli letto da play contiene tutti i moduli dell'applicazione.
+   * L'elenco ordinato dei moduli letto da play contiene tutti i moduli di dependencies.yml.
+   * Il modulo locale lombok-agent non c'è: è dichiarato in application.conf (#762).
    */
   @Test
   public void playReadsTheOrderedModuleList() throws Exception {
@@ -61,6 +62,5 @@ public class IvyRuntimeTest extends UnitTest {
     assertTrue(names.toString(), names.contains("shibboleth"));
     assertTrue(names.toString(), names.contains("fastergt"));
     assertTrue(names.toString(), names.contains("pdf"));
-    assertTrue(names.toString(), names.contains("lombok"));
   }
 }

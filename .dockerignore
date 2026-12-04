@@ -11,3 +11,4 @@ conf/log4j2.dev.xml
 !LICENZE
 !README.md
 !jars
+**/__pycache__

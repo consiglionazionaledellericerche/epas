@@ -167,7 +167,8 @@ require:
         # ecj vecchio: in lib/ precederebbe il compilatore di play
         - org.eclipse.jdt.core.compiler -> ecj *
         - org.slf4j -> slf4j-log4j12 *
-    - play-codeborne -> lombok 1.2.5
+    # Lombok come javaagent di ecj: il modulo locale jars/lombok-agent (module.lombokagent in
+    # application.conf) lo aggiunge ai comandi di play usando il jar di questa versione in lib/
     - org.projectlombok -> lombok 1.18.48
     - com.fatboyindustrial.gson-jodatime-serialisers -> gson-jodatime-serialisers 1.8.0
     - com.fatboyindustrial.gson-javatime-serialisers -> gson-javatime-serialisers 1.1.1
@@ -246,11 +247,6 @@ require:
 # My custom repository
 
 repositories:
-    - codeborne:
-        type: http
-        artifact: https://repo.codeborne.com/play-[module]/[module]-[revision].zip
-        contains:
-            - play-codeborne -> *
     - github:
          type:      http
          artifact:  "https://github.com/jackmoore/colorbox"
