@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Notifiche: "Archivia tutte" segna come lette le notifiche con un solo aggiornamento sul
     database invece di salvarle una alla volta; per gli utenti con molte notifiche non lette
     poteva durare decine di minuti (#793).
+  - Inserimento assenze con scelta automatica del codice (es. congedi parentali 23 → 25 → 25A):
+    se il primo codice della catena era esaurito e l'assenza veniva inserita con il successivo,
+    il riepilogo prima dell'inserimento mostrava anche una riga di errore per il codice esaurito
+    e contava quel giorno fra quelli esclusi. Le assenze salvate erano già corrette. La causa era
+    il confronto fra periodi di assenza, che ignorava il gruppo (#809).
 
 ## [2.45.0] - 2026-12-03
 ### Added
