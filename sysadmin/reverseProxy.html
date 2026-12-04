@@ -1053,10 +1053,10 @@ diverse CDN, e la policy va preparata insieme all'applicazione.</p>
 </section>
 <section id="il-server-http-di-epas-netty-3">
 <h2><span class="section-number">10.2.3. </span>Il server HTTP di ePAS (Netty 3)<a class="headerlink" href="#il-server-http-di-epas-netty-3" title="Permalink to this heading">¶</a></h2>
-<p>Le richieste HTTP le riceve Netty 3.10.6, il server integrato in Play 1.5.3. Netty 3 non è
-più mantenuto e ha vulnerabilità note che non saranno corrette: si eliminano solo cambiando
-versione di Play. Le più rilevanti permettono l'<em>HTTP request smuggling</em>, cioè di far
-interpretare una richiesta in modo diverso al proxy e a ePAS:</p>
+<p>Le richieste HTTP le riceve Netty 3.10.6, il server integrato in Play 1.9.0 (lo stesso di
+Play 1.5.3). Netty 3 non è più mantenuto e ha vulnerabilità note che non saranno corrette:
+si eliminano solo cambiando versione di Play. Le più rilevanti permettono l'<em>HTTP request
+smuggling</em>, cioè di far interpretare una richiesta in modo diverso al proxy e a ePAS:</p>
 <ul class="simple">
 <li><p><a class="reference external" href="https://nvd.nist.gov/vuln/detail/CVE-2019-20444">CVE-2019-20444</a>: righe di header
 senza i due punti;</p></li>

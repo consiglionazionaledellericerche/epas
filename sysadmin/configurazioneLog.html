@@ -946,7 +946,7 @@
   <section id="configurazione-dei-log-di-epas">
 <h1><span class="section-number">10.7. </span>Configurazione dei log di ePAS<a class="headerlink" href="#configurazione-dei-log-di-epas" title="Permalink to this heading">¶</a></h1>
 <dl>
-<dt>I log in ePAS sono gestiti tramite la Log4J e la loro configurazione può essere</dt><dd><p>effettuata tramite alcuni parametri impostabili nel <em>docker_compose.yml</em>.</p>
+<dt>I log in ePAS sono gestiti tramite Log4j 2 e la loro configurazione può essere</dt><dd><p>effettuata tramite alcuni parametri impostabili nel <em>docker_compose.yml</em>.</p>
 <p>È possibile utilizzare quattro tipo di appender diversi a cui inviare i log:
 <em>stdout</em>, <em>stderr</em>, <em>file</em> e <em>graylog2</em>.</p>
 </dd>
@@ -962,6 +962,7 @@ appender da utilizzare e gli eventuali parametri per l'invio dei log ad un
 <span class="c1">#      - GRAYLOG_HOST=                         # Obbligatorio se attivato log sull&#39;appender graylog2. default: null</span>
 <span class="c1">#      - GRAYLOG_PORT=                         # Opzionale. default: 3514</span>
 <span class="c1">#      - GRAYLOG_ORIGIN_HOST=                  # Opzionale. default: valore in VIRTUAL_HOST</span>
+<span class="c1">#      - GRAYLOG_PROTOCOL=                     # Opzionale. default: UDP -- (UDP, TCP). Protocollo dell&#39;input GELF di graylog</span>
 </pre></div>
 </div>
 <p>Se non specificato tramite la variabile APPENDERS gli appender abilitati
@@ -970,34 +971,80 @@ standard error a seconda del livello di log (ERROR e FATAL vanno su <em>stderr</
 <p>Gli appender possono essere combinati tra di loro, nel senso che possono essere
 abilitati più appender contemporanemente, per utilizzare più appender scrivere
 i nomi degli appender separati da virgola (es.: APPENDERS=file, graylog2).</p>
+<p>All'avvio del container il file <strong>docker_conf/log4j2.prod.xml</strong> è copiato in
+<strong>conf/log4j2.prod.xml</strong> sostituendo i valori delle variabili; gli appender non
+elencati in <em>APPENDERS</em> sono tolti dalla configurazione. Un valore non valido di
+<em>LOG_LEVEL</em>, <em>APPENDERS</em> o <em>GRAYLOG_PROTOCOL</em>, o l'appender <em>graylog2</em> senza
+<em>GRAYLOG_HOST</em>, impedisce l'avvio del container.</p>
+<section id="aggiornamento-dalle-versioni-con-play-1-5-3">
+<h2><span class="section-number">10.7.1. </span>Aggiornamento dalle versioni con Play 1.5.3<a class="headerlink" href="#aggiornamento-dalle-versioni-con-play-1-5-3" title="Permalink to this heading">¶</a></h2>
+<p>Fino alla versione con Play 1.5.3 i log erano gestiti da Log4j 1 e configurati nel file
+<strong>log4j.prod.properties</strong>. Dalla versione con Play 1.9.0 (#758):</p>
+<ul>
+<li><p>le variabili <em>LOG_LEVEL</em>, <em>APPENDERS</em>, <em>GRAYLOG_HOST</em>, <em>GRAYLOG_PORT</em> e
+<em>GRAYLOG_ORIGIN_HOST</em> restano le stesse, ma i valori sono controllati all'avvio:
+<em>APPENDERS</em> accetta solo <em>stdout</em>, <em>stderr</em>, <em>file</em> e <em>graylog2</em>; con <em>graylog2</em>
+<em>GRAYLOG_HOST</em> deve essere un nome host o un indirizzo IP, <em>GRAYLOG_PORT</em> un numero e
+<em>GRAYLOG_ORIGIN_HOST</em> non può contenere i caratteri <code class="docutils literal notranslate"><span class="pre">&quot;</span> <span class="pre">'</span> <span class="pre">&lt;</span> <span class="pre">&gt;</span> <span class="pre">&amp;</span> <span class="pre">#</span> <span class="pre">\</span></code> né caratteri di
+controllo (es. a capo);</p></li>
+<li><p>un template <strong>docker_conf/log4j.prod.properties</strong> personalizzato non è più letto: va
+riscritto nel formato xml di Log4j 2 come <strong>docker_conf/log4j2.prod.xml</strong>, mantenendo i
+segnaposto <code class="docutils literal notranslate"><span class="pre">{{...}}</span></code>, i commenti <code class="docutils literal notranslate"><span class="pre">&lt;!--</span> <span class="pre">appender:nome</span> <span class="pre">--&gt;</span></code> che delimitano gli appender
+e i loro quattro nomi. Il file <strong>conf/log4j2.prod.xml</strong> è rigenerato dal template a ogni
+avvio del container: non va modificato né montato al suo posto;</p></li>
+<li><p>l'appender <em>graylog2</em> non usa più la libreria gelfj ma il <em>GelfLayout</em> di Log4j 2.
+Restano <em>source</em> (da <em>GRAYLOG_ORIGIN_HOST</em>) e i campi aggiuntivi <em>environment</em>, <em>tag</em>,
+<em>logger</em>, <em>thread</em> e <em>user</em> (l'utente della richiesta, <code class="docutils literal notranslate"><span class="pre">anonymous</span></code> se non autenticato):
+stream, ricerche, dashboard e alert basati su questi campi continuano a funzionare.
+Cambia invece:</p>
+<ul class="simple">
+<li><p><em>level</em>: i livelli syslog restano gli stessi (3 per ERROR, 4 per WARN, 6 per INFO, 7
+per DEBUG) tranne FATAL, che passa da 0 a 1;</p></li>
+<li><p><em>message</em>: gelfj lo troncava a 250 caratteri e, nei log con un'eccezione, poteva
+contenere l'inizio dello stack trace; ora contiene il testo completo del log, senza
+stack trace. Le ricerche su una frase del testo (es. <code class="docutils literal notranslate"><span class="pre">message:&quot;Inserita</span> <span class="pre">timbratura&quot;</span></code>)
+continuano a funzionare, quelle sul nome di un'eccezione vanno spostate su
+<em>full_message</em>;</p></li>
+<li><p><em>full_message</em>: con gelfj conteneva il testo del log seguito dall'eventuale stack
+trace; ora c'è solo quando il log ha un'eccezione e contiene solo lo stack trace. Il
+testo del log è in <em>message</em>;</p></li>
+<li><p>non ci sono più i campi di gelfj <em>facility</em> (sempre <code class="docutils literal notranslate"><span class="pre">gelf-java</span></code>), <em>file</em>, <em>line</em> e
+<em>timestampMs</em> (l'ora del messaggio resta in <em>timestamp</em>).</p></li>
+</ul>
+<p>Vanno verificati gli stream, le ricerche, le dashboard e gli alert che usano i campi e i
+valori cambiati;</p>
+</li>
+<li><p>la porta di default resta la 3514 su UDP, come l'input GELF UDP usato finora: con
+<em>GRAYLOG_HOST</em> senza prefisso non serve cambiare nulla su graylog. I messaggi UDP non
+sono più suddivisi in <em>chunk</em> (vedi sotto). gelfj accettava il protocollo come prefisso
+dell'host (es. <code class="docutils literal notranslate"><span class="pre">GRAYLOG_HOST=tcp:graylog</span></code>): il prefisso non è più riconosciuto, va
+tolto e, per un input GELF TCP, va impostato <em>GRAYLOG_PROTOCOL=TCP</em>. <em>GRAYLOG_PROTOCOL=TCP</em>
+funziona solo se su graylog c'è un input GELF TCP sulla porta indicata in
+<em>GRAYLOG_PORT</em>: altrimenti i log non arrivano a graylog e gli errori di connessione
+compaiono solo nell'output del container, come messaggi di stato di Log4j 2 con livello
+<code class="docutils literal notranslate"><span class="pre">ERROR</span></code>. Inoltre, finché la connessione TCP non riesce, la scrittura di un log può
+restare bloccata fino al tentativo di riconnessione successivo (30 secondi), rallentando
+l'avvio o le richieste in corso.</p></li>
+</ul>
+</section>
 <section id="appender-di-tipo-stdout-e-stderr">
-<h2><span class="section-number">10.7.1. </span>Appender di tipo stdout e stderr<a class="headerlink" href="#appender-di-tipo-stdout-e-stderr" title="Permalink to this heading">¶</a></h2>
+<h2><span class="section-number">10.7.2. </span>Appender di tipo stdout e stderr<a class="headerlink" href="#appender-di-tipo-stdout-e-stderr" title="Permalink to this heading">¶</a></h2>
 <p>Gli appender di tipo <em>stdout</em> e <em>stderr</em> inviano i log sullo standard output e
 standard error a seconda del livello di log (ERROR e FATAL vanno su <em>stderr</em>).</p>
-<p>La configurazione specifica per questi appender da impostare nel file
-<strong>log4j.prod.properties</strong> è la seguente:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="c1"># Standard output appender</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">stdout</span><span class="o">=</span><span class="n">org</span><span class="o">.</span><span class="n">apache</span><span class="o">.</span><span class="n">log4j</span><span class="o">.</span><span class="n">ConsoleAppender</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">stdout</span><span class="o">.</span><span class="n">Target</span><span class="o">=</span><span class="n">System</span><span class="o">.</span><span class="n">out</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">stdout</span><span class="o">.</span><span class="n">layout</span><span class="o">=</span><span class="n">org</span><span class="o">.</span><span class="n">apache</span><span class="o">.</span><span class="n">log4j</span><span class="o">.</span><span class="n">PatternLayout</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">stdout</span><span class="o">.</span><span class="n">layout</span><span class="o">.</span><span class="n">ConversionPattern</span><span class="o">=%</span><span class="n">d</span><span class="p">{</span><span class="n">yyyy</span><span class="o">-</span><span class="n">MM</span><span class="o">-</span><span class="n">dd</span> <span class="n">HH</span><span class="p">:</span><span class="n">mm</span><span class="p">:</span><span class="n">ss</span><span class="p">,</span><span class="n">SSS</span><span class="p">}</span> <span class="p">[</span><span class="o">%</span><span class="n">p</span><span class="p">](</span><span class="o">%</span><span class="n">c</span><span class="p">)</span> <span class="o">-</span> <span class="o">%</span><span class="n">m</span><span class="o">%</span><span class="n">n</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">stdout</span><span class="o">.</span><span class="n">filter</span><span class="o">.</span><span class="n">a</span><span class="o">=</span><span class="n">org</span><span class="o">.</span><span class="n">apache</span><span class="o">.</span><span class="n">log4j</span><span class="o">.</span><span class="n">varia</span><span class="o">.</span><span class="n">LevelRangeFilter</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">stdout</span><span class="o">.</span><span class="n">filter</span><span class="o">.</span><span class="n">a</span><span class="o">.</span><span class="n">LevelMin</span><span class="o">=</span><span class="n">DEBUG</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">stdout</span><span class="o">.</span><span class="n">filter</span><span class="o">.</span><span class="n">a</span><span class="o">.</span><span class="n">LevelMax</span><span class="o">=</span><span class="n">WARN</span>
-
-<span class="c1"># Standard error appender</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">stderr</span><span class="o">=</span><span class="n">org</span><span class="o">.</span><span class="n">apache</span><span class="o">.</span><span class="n">log4j</span><span class="o">.</span><span class="n">ConsoleAppender</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">Target</span><span class="o">=</span><span class="n">System</span><span class="o">.</span><span class="n">err</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">layout</span><span class="o">=</span><span class="n">org</span><span class="o">.</span><span class="n">apache</span><span class="o">.</span><span class="n">log4j</span><span class="o">.</span><span class="n">PatternLayout</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">layout</span><span class="o">.</span><span class="n">ConversionPattern</span><span class="o">=%</span><span class="n">d</span><span class="p">{</span><span class="n">yyyy</span><span class="o">-</span><span class="n">MM</span><span class="o">-</span><span class="n">dd</span> <span class="n">HH</span><span class="p">:</span><span class="n">mm</span><span class="p">:</span><span class="n">ss</span><span class="p">,</span><span class="n">SSS</span><span class="p">}</span> <span class="p">[</span><span class="o">%</span><span class="n">p</span><span class="p">](</span><span class="o">%</span><span class="n">c</span><span class="p">)</span> <span class="o">-</span> <span class="o">%</span><span class="n">m</span><span class="o">%</span><span class="n">n</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">filter</span><span class="o">.</span><span class="n">a</span><span class="o">=</span><span class="n">org</span><span class="o">.</span><span class="n">apache</span><span class="o">.</span><span class="n">log4j</span><span class="o">.</span><span class="n">varia</span><span class="o">.</span><span class="n">LevelRangeFilter</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">filter</span><span class="o">.</span><span class="n">a</span><span class="o">.</span><span class="n">LevelMin</span><span class="o">=</span><span class="n">ERROR</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">filter</span><span class="o">.</span><span class="n">a</span><span class="o">.</span><span class="n">LevelMax</span><span class="o">=</span><span class="n">FATAL</span>
+<p>La configurazione di questi appender nel file <strong>log4j2.prod.xml</strong> è la seguente:</p>
+<div class="highlight-xml notranslate"><div class="highlight"><pre><span></span><span class="nt">&lt;Console</span><span class="w"> </span><span class="na">name=</span><span class="s">&quot;stdout&quot;</span><span class="w"> </span><span class="na">target=</span><span class="s">&quot;SYSTEM_OUT&quot;</span><span class="nt">&gt;</span>
+<span class="w">  </span><span class="nt">&lt;PatternLayout</span><span class="w"> </span><span class="na">pattern=</span><span class="s">&quot;${pattern}&quot;</span><span class="nt">/&gt;</span>
+<span class="w">  </span><span class="nt">&lt;ThresholdFilter</span><span class="w"> </span><span class="na">level=</span><span class="s">&quot;ERROR&quot;</span><span class="w"> </span><span class="na">onMatch=</span><span class="s">&quot;DENY&quot;</span><span class="w"> </span><span class="na">onMismatch=</span><span class="s">&quot;ACCEPT&quot;</span><span class="nt">/&gt;</span>
+<span class="nt">&lt;/Console&gt;</span>
+<span class="nt">&lt;Console</span><span class="w"> </span><span class="na">name=</span><span class="s">&quot;stderr&quot;</span><span class="w"> </span><span class="na">target=</span><span class="s">&quot;SYSTEM_ERR&quot;</span><span class="nt">&gt;</span>
+<span class="w">  </span><span class="nt">&lt;PatternLayout</span><span class="w"> </span><span class="na">pattern=</span><span class="s">&quot;${pattern}&quot;</span><span class="nt">/&gt;</span>
+<span class="w">  </span><span class="nt">&lt;ThresholdFilter</span><span class="w"> </span><span class="na">level=</span><span class="s">&quot;ERROR&quot;</span><span class="w"> </span><span class="na">onMatch=</span><span class="s">&quot;ACCEPT&quot;</span><span class="w"> </span><span class="na">onMismatch=</span><span class="s">&quot;DENY&quot;</span><span class="nt">/&gt;</span>
+<span class="nt">&lt;/Console&gt;</span>
 </pre></div>
 </div>
 </section>
 <section id="appender-di-tipo-file">
-<h2><span class="section-number">10.7.2. </span>Appender di tipo file<a class="headerlink" href="#appender-di-tipo-file" title="Permalink to this heading">¶</a></h2>
+<h2><span class="section-number">10.7.3. </span>Appender di tipo file<a class="headerlink" href="#appender-di-tipo-file" title="Permalink to this heading">¶</a></h2>
 <p>Nel caso si utilizzi l'appender di tipo file i log vengono salvati all'interno
 del container nel file log/epas.log, si consiglia quindi di effettuare all'interno
 del <strong>docker-compose.yml</strong> un mapping del volume tipo:</p>
@@ -1006,35 +1053,52 @@ del <strong>docker-compose.yml</strong> un mapping del volume tipo:</p>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${PWD}/logs:/home/epas/epas/logs</span>
 </pre></div>
 </div>
-<p>I log sono di tipo DailyRollingFileAppender, quindi vengono ruotati automaticamente
-ogni giorno.</p>
-<p>La configurazione specifica per questo appender da impostare nel file
-<strong>log4j.prod.properties</strong> è la seguente:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">Threshold</span><span class="o">=</span><span class="n">DEBUG</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">file</span><span class="o">=</span><span class="n">org</span><span class="o">.</span><span class="n">apache</span><span class="o">.</span><span class="n">log4j</span><span class="o">.</span><span class="n">DailyRollingFileAppender</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">File</span><span class="o">=</span><span class="n">logs</span><span class="o">/</span><span class="n">epas</span><span class="o">.</span><span class="n">log</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">DatePattern</span><span class="o">=</span><span class="s1">&#39;.&#39;</span><span class="n">yyyy</span><span class="o">-</span><span class="n">MM</span><span class="o">-</span><span class="n">dd</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">layout</span><span class="o">=</span><span class="n">org</span><span class="o">.</span><span class="n">apache</span><span class="o">.</span><span class="n">log4j</span><span class="o">.</span><span class="n">PatternLayout</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">layout</span><span class="o">.</span><span class="n">ConversionPattern</span><span class="o">=%</span><span class="n">d</span><span class="p">{</span><span class="n">yyyy</span><span class="o">-</span><span class="n">MM</span><span class="o">-</span><span class="n">dd</span> <span class="n">HH</span><span class="p">:</span><span class="n">mm</span><span class="p">:</span><span class="n">ss</span><span class="p">,</span><span class="n">SSS</span><span class="p">}</span> <span class="p">[</span><span class="o">%</span><span class="n">p</span><span class="p">](</span><span class="o">%</span><span class="n">c</span><span class="p">)</span> <span class="o">-</span> <span class="o">%</span><span class="n">m</span><span class="o">%</span><span class="n">n</span>
+<p>I log sono scritti da un RollingFile con rotazione giornaliera: il file del
+giorno precedente è rinominato in <em>epas.log.AAAA-MM-GG</em>.</p>
+<p>La configurazione di questo appender nel file <strong>log4j2.prod.xml</strong> è la seguente:</p>
+<div class="highlight-xml notranslate"><div class="highlight"><pre><span></span><span class="nt">&lt;RollingFile</span><span class="w"> </span><span class="na">name=</span><span class="s">&quot;file&quot;</span><span class="w"> </span><span class="na">fileName=</span><span class="s">&quot;logs/epas.log&quot;</span><span class="w"> </span><span class="na">filePattern=</span><span class="s">&quot;logs/epas.log.%d{yyyy-MM-dd}&quot;</span><span class="nt">&gt;</span>
+<span class="w">  </span><span class="nt">&lt;PatternLayout</span><span class="w"> </span><span class="na">pattern=</span><span class="s">&quot;${pattern}&quot;</span><span class="nt">/&gt;</span>
+<span class="w">  </span><span class="nt">&lt;TimeBasedTriggeringPolicy/&gt;</span>
+<span class="nt">&lt;/RollingFile&gt;</span>
 </pre></div>
 </div>
 </section>
 <section id="appender-di-tipo-graylog">
-<h2><span class="section-number">10.7.3. </span>Appender di tipo Graylog<a class="headerlink" href="#appender-di-tipo-graylog" title="Permalink to this heading">¶</a></h2>
+<h2><span class="section-number">10.7.4. </span>Appender di tipo Graylog<a class="headerlink" href="#appender-di-tipo-graylog" title="Permalink to this heading">¶</a></h2>
 <p>Le informazioni sull'host graylog a cui inviare i log sono configurabili tramite
-i parametri: <em>GRAYLOG_HOST</em>, <em>GRAYLOG_PORT</em> e <em>GRAYLOG_ORIGIN_HOST</em>, vedere i
-commenti nel <em>docker-compose.yml</em> per maggiori informazioni.</p>
-<p>La configurazione specifica per questo appender da impostare nel file
-<strong>log4j.prod.properties</strong> è la seguente:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="c1"># Define the graylog2 destination</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">graylog2</span><span class="o">=</span><span class="n">org</span><span class="o">.</span><span class="n">graylog2</span><span class="o">.</span><span class="n">log</span><span class="o">.</span><span class="n">GelfAppender</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">graylog2</span><span class="o">.</span><span class="n">graylogHost</span><span class="o">=</span><span class="p">{{</span><span class="n">GRAYLOG_HOST</span><span class="p">}}</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">graylog2</span><span class="o">.</span><span class="n">graylogPort</span><span class="o">=</span><span class="p">{{</span><span class="n">GRAYLOG_PORT</span><span class="p">}}</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">graylog2</span><span class="o">.</span><span class="n">originHost</span><span class="o">=</span><span class="p">{{</span><span class="n">GRAYLOG_ORIGIN_HOST</span><span class="p">}}</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">graylog2</span><span class="o">.</span><span class="n">layout</span><span class="o">=</span><span class="n">org</span><span class="o">.</span><span class="n">apache</span><span class="o">.</span><span class="n">log4j</span><span class="o">.</span><span class="n">PatternLayout</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">graylog2</span><span class="o">.</span><span class="n">extractStacktrace</span><span class="o">=</span><span class="n">true</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">graylog2</span><span class="o">.</span><span class="n">addExtendedInformation</span><span class="o">=</span><span class="n">true</span>
-<span class="n">log4j</span><span class="o">.</span><span class="n">appender</span><span class="o">.</span><span class="n">graylog2</span><span class="o">.</span><span class="n">additionalFields</span><span class="o">=</span><span class="p">{</span><span class="s1">&#39;environment&#39;</span><span class="p">:</span> <span class="s1">&#39;PROD&#39;</span><span class="p">,</span> <span class="s1">&#39;tag&#39;</span><span class="p">:</span> <span class="s1">&#39;epas&#39;</span><span class="p">}</span>
+i parametri: <em>GRAYLOG_HOST</em>, <em>GRAYLOG_PORT</em>, <em>GRAYLOG_ORIGIN_HOST</em> e
+<em>GRAYLOG_PROTOCOL</em>, vedere i commenti nel <em>docker-compose.yml</em> per maggiori
+informazioni.</p>
+<p>I log sono inviati in formato GELF tramite il <em>GelfLayout</em> di Log4j 2. Su UDP
+(il default) i messaggi sono compressi con gzip: Log4j 2 non li suddivide in
+<em>chunk</em>, quindi un messaggio che anche compresso supera la dimensione massima di
+un datagramma viene perso: se supera il limite di UDP (circa 64 KB) l'invio
+fallisce e l'errore compare solo nell'output del container, se supera quello
+dell'input di graylog è scartato da graylog senza errori. Il limite dell'input
+dipende dalla versione di graylog; per stare sul sicuro si consideri
+quello di un <em>chunk</em> GELF, 8192 byte compressi. Con la compressione uno stack
+trace di ePAS, anche di decine di KB, occupa di norma pochi KB. Per inviare
+messaggi di qualsiasi dimensione creare su graylog un input GELF TCP e impostare
+<em>GRAYLOG_PROTOCOL=TCP</em> e <em>GRAYLOG_PORT</em> con la sua porta: i messaggi sono
+inviati non compressi e terminati dal carattere nullo, come richiesto
+dall'input.</p>
+<p>Oltre ai campi standard ogni messaggio contiene i campi aggiuntivi
+<em>_environment</em> (PROD), <em>_tag</em> (epas), <em>_logger</em> (la classe che scrive il log),
+<em>_thread</em> e, nei log scritti durante le richieste ai controller che usano
+<code class="docutils literal notranslate"><span class="pre">LogEnhancer</span></code>, <em>_user</em> (lo username o <code class="docutils literal notranslate"><span class="pre">anonymous</span></code> se l'utente non è
+autenticato); altri log, ad esempio quelli dei job o dei login falliti, non hanno
+il campo. In graylog i
+campi compaiono senza il carattere <code class="docutils literal notranslate"><span class="pre">_</span></code> iniziale (es. <em>tag</em>, <em>user</em>).</p>
+<p>La configurazione di questo appender nel file <strong>log4j2.prod.xml</strong> è la seguente:</p>
+<div class="highlight-xml notranslate"><div class="highlight"><pre><span></span><span class="nt">&lt;Socket</span><span class="w"> </span><span class="na">name=</span><span class="s">&quot;graylog2&quot;</span><span class="w"> </span><span class="na">host=</span><span class="s">&quot;{{GRAYLOG_HOST}}&quot;</span><span class="w"> </span><span class="na">port=</span><span class="s">&quot;{{GRAYLOG_PORT}}&quot;</span>
+<span class="w">    </span><span class="na">protocol=</span><span class="s">&quot;{{GRAYLOG_PROTOCOL}}&quot;</span><span class="w"> </span><span class="na">immediateFail=</span><span class="s">&quot;false&quot;</span><span class="w"> </span><span class="na">ignoreExceptions=</span><span class="s">&quot;true&quot;</span><span class="nt">&gt;</span>
+<span class="w">  </span><span class="nt">&lt;GelfLayout</span><span class="w"> </span><span class="na">host=</span><span class="s">&quot;{{GRAYLOG_ORIGIN_HOST}}&quot;</span><span class="w"> </span><span class="na">compressionType=</span><span class="s">&quot;{{GRAYLOG_COMPRESSION}}&quot;</span>
+<span class="w">      </span><span class="na">includeNullDelimiter=</span><span class="s">&quot;{{GRAYLOG_NULL_DELIMITER}}&quot;</span><span class="w"> </span><span class="na">includeStacktrace=</span><span class="s">&quot;true&quot;</span>
+<span class="w">      </span><span class="na">includeThreadContext=</span><span class="s">&quot;true&quot;</span><span class="nt">&gt;</span>
+<span class="w">    </span><span class="nt">&lt;KeyValuePair</span><span class="w"> </span><span class="na">key=</span><span class="s">&quot;environment&quot;</span><span class="w"> </span><span class="na">value=</span><span class="s">&quot;PROD&quot;</span><span class="nt">/&gt;</span>
+<span class="w">    </span><span class="nt">&lt;KeyValuePair</span><span class="w"> </span><span class="na">key=</span><span class="s">&quot;tag&quot;</span><span class="w"> </span><span class="na">value=</span><span class="s">&quot;epas&quot;</span><span class="nt">/&gt;</span>
+<span class="w">  </span><span class="nt">&lt;/GelfLayout&gt;</span>
+<span class="nt">&lt;/Socket&gt;</span>
 </pre></div>
 </div>
 </section>
