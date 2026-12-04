@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Changed
+  - `docker-compose.yml` e installazione con Ansible: l'immagine è
+    `consiglionazionalericerche/epas:stable` (ultima release) invece di quella senza tag
+    (`latest`, ultimo commit di `main`). Le installazioni esistenti non cambiano finché non si
+    modifica il proprio `docker-compose.yml` (#815).
   - Aggiornato Play Framework dalla 1.5.3 alla 1.9.0 (Hibernate 5.6.5, log4j2, Groovy 3, script
     in python3), sempre su Java 11. La nuova immagine docker di base è
     ghcr.io/criluc/play1:1.9.0-temurin-11-patched, con le patch per l'attributo SameSite dei
@@ -20,10 +24,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     posto di gelfj: la nuova variabile GRAYLOG_PROTOCOL sceglie UDP (default) o TCP; su UDP i
     messaggi oltre la dimensione di un pacchetto vengono scartati, per gli stack trace lunghi
     conviene TCP. Valori non validi delle variabili dei log impediscono l'avvio (#758).
+
+## [2.45.1] - 2026-12-04
+### Added
+  - Codice 31_2025 "Ferie anno 2025 prorogate" (valido dal 1/12/2026 al 1/7/2027) con il
+    relativo gruppo "31_2025 - Proroga ferie 2025".
+### Changed
+  - Immagine Docker: il tag `stable` (ultima release) è pubblicato anche su Docker Hub, non
+    solo su GitHub Container Registry, e non viene aggiornato da una release con versione
+    inferiore a un'altra già pubblicata. La documentazione indica `stable` per le
+    installazioni in produzione e `latest` (ultimo commit di `main`) per sviluppo e prove;
+    avverte di non passare mai a un'immagine più vecchia di quella in uso (#815).
+  - CI più veloce: nel Dockerfile le dipendenze di Play sono risolte in un layer che dipende
+    solo da `conf/dependencies.yml` e `jars/`, preso dalla cache dei layer nei job `e2e` e
+    Trivy; la scansione Trivy ricostruisce sempre i pacchetti di sistema (`apt-get upgrade`).
+    Il browser di Playwright è in cache e sulle PR che cambiano solo la documentazione
+    `autotest` ed `e2e` sono saltati, così come su quelle che aggiornano solo la versione
+    (`VERSION`, `publiccode.yml`, `CHANGELOG.md`) (#824).
+  - La richiesta di ferie prorogate (VACATION_DELAY_REQUEST) usa il codice 31_2025 per le ferie
+    2025, richiedibili per i giorni del 2027; le richieste già fatte con il 31_2024 restano
+    associate al gruppo della proroga 2024.
+  - Al salvataggio di una richiesta di ferie prorogate il server ripete i controlli del
+    riepilogo (ferie prorogabili disponibili, anno di fruizione, validità del codice) e, se non
+    sono superati, mostra di nuovo il form con gli errori senza salvare la richiesta.
+  - Le richieste di ferie prorogate non possono superare i giorni ancora disponibili: si
+    contano i giorni della richiesta (esclusi i festivi) e quelli delle richieste di proroga
+    ancora in attesa di approvazione.
+  - All'approvazione di una richiesta di ferie prorogate si ricontrolla che i giorni da
+    inserire siano ancora disponibili; se non lo sono la richiesta non viene approvata e
+    l'approvatore vede il motivo.
 ### Fixed
   - Notifiche: "Archivia tutte" segna come lette le notifiche con un solo aggiornamento sul
     database invece di salvarle una alla volta; per gli utenti con molte notifiche non lette
     poteva durare decine di minuti (#793).
+  - Flussi: il salvataggio di una richiesta di assenza non dà più errore 500 se tra i
+    destinatari della mail di approvazione c'è un utente senza persona associata (es. un utente
+    di servizio) o senza indirizzo email. Questi utenti sono esclusi dall'invio con un
+    avviso nel log, anche nelle mail delle richieste di competenza e informative, delle
+    comunicazioni di assenza, delle rimozioni da gruppi, turni e reperibilità e delle missioni
+    con problemi. Un errore nell'invio non fa più fallire il salvataggio della richiesta (#795).
+  - Inserimento assenze con scelta automatica del codice (es. congedi parentali 23 → 25 → 25A):
+    se il primo codice della catena era esaurito e l'assenza veniva inserita con il successivo,
+    il riepilogo prima dell'inserimento mostrava anche una riga di errore per il codice esaurito
+    e contava quel giorno fra quelli esclusi. Le assenze salvate erano già corrette. La causa era
+    il confronto fra periodi di assenza, che ignorava il gruppo (#809).
 
 ## [2.45.0] - 2026-12-03
 ### Added

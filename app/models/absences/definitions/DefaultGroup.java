@@ -267,6 +267,11 @@ public enum DefaultGroup {
       DefaultCategoryType.PROROGA_FERIE_2024, 2, // must be greater than FERIE_CNR
       GroupAbsenceTypePattern.simpleGrouping, PeriodType.always, 
       DefaultTakable.T_FERIE_CNR_PROROGA_2024, null, null, false, false),
+
+  PROROGA_FERIE_2025("31_2025 - Proroga ferie 2025", "", 
+      DefaultCategoryType.PROROGA_FERIE_2025, 2, // must be greater than FERIE_CNR
+      GroupAbsenceTypePattern.simpleGrouping, PeriodType.always, 
+      DefaultTakable.T_FERIE_CNR_PROROGA_2025, null, null, false, false),
   
   FERIE_CNR_DIPENDENTI("Ferie e permessi legge", "",
       DefaultCategoryType.FERIE_DIPENDENTI, 2, // must be greater than FERIE_CNR

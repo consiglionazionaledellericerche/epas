@@ -10,7 +10,11 @@ services:
    ### inalterati i path sui container docker
 
   epas:
-    image: consiglionazionalericerche/epas
+    ### stable è l'ultima release; per fissare una versione usare il suo tag (es. v2.45.1).
+    ### latest è l'ultimo commit di main: solo per sviluppo e prove. Non passare mai a
+    ### un'immagine più vecchia di quella in uso: all'avvio verrebbero eseguite le Downs
+    ### delle evoluzioni del database (vedi docs/sysadmin/startup.rst).
+    image: consiglionazionalericerche/epas:stable
     container_name: epas
     platform: linux/amd64
     volumes:

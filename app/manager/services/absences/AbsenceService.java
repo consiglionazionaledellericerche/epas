@@ -37,6 +37,7 @@ import manager.PersonDayManager;
 import manager.SecureManager;
 import manager.configurations.ConfigurationManager;
 import manager.configurations.EpasParam;
+import manager.flows.AbsenceRequestManager;
 import manager.response.AbsenceInsertReport;
 import manager.response.AbsencesResponse;
 import manager.services.absences.errors.AbsenceError;
@@ -580,14 +581,19 @@ public class AbsenceService {
         absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.RIPOSI_CNR.name()).get();
     final GroupAbsenceType permissions =
         absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.G_661.name()).get();
-    
-    final GroupAbsenceType vacationDelay =
-        absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.PROROGA_FERIE_2024.name()).get();
     groupsPermitted.add(vacation);
     groupsPermitted.add(compensatory);
     groupsPermitted.add(permissions);
-    
-    groupsPermitted.add(vacationDelay);
+
+    // Tutti i gruppi di proroga ferie definiti, non solo quello corrente del flusso: le
+    // richieste fatte con il codice di un anno precedente (es. 31_2024) devono restare
+    // approvabili con il gruppo del loro anno.
+    for (DefaultGroup defaultGroup : DefaultGroup.values()) {
+      if (defaultGroup.name().startsWith(AbsenceRequestManager.VACATION_DELAY_GROUP_PREFIX)) {
+        absenceComponentDao.groupAbsenceTypeByName(defaultGroup.name())
+            .toJavaUtil().ifPresent(groupsPermitted::add);
+      }
+    }
     return groupsPermitted;
   }
 
