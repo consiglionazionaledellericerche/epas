@@ -162,11 +162,12 @@ public class CompetencesSaveTest extends FunctionalTest {
 
   /**
    * Nei mesi in cui la persona non ha afferenze (es. contratto iniziato prima della prima
-   * afferenza) la competenza si salva sulla sede corrente, quella proposta dalla form: si arriva
-   * alla validazione della competenza (400) e non a un rifiuto per la sede (403).
+   * afferenza) la competenza si salva sulla sede dell'afferenza più vicina, quella proposta
+   * dalla form: si arriva alla validazione della competenza (400) e non a un rifiuto per la
+   * sede (403).
    */
   @Test
-  public void monthWithoutAffiliationUsesCurrentOffice() {
+  public void monthWithoutAffiliationUsesNearestAffiliation() {
     CompetenceCode competenceCode = competenceCodeDao.getCompetenceCodeByCode("S1");
     Person person = h2Examples.activeNormalEmployee(BEGIN_2026);
     configurationManager.updateBoolean(EpasParam.DISABLE_OVERTIME_LIMIT, person, true,
@@ -187,6 +188,46 @@ public class CompetencesSaveTest extends FunctionalTest {
     params.put("competence.person.id", person.id.toString());
     params.put("competence.office.id", office.id.toString());
     params.put("competence.competenceCode.id", competenceCode.id.toString());
+    assertStatus(400, POST(Router.reverse("Competences.saveCompetence").url, params));
+  }
+
+  /**
+   * Dopo un trasferimento le competenze di un mese passato senza afferenze restano della sede
+   * dell'afferenza più vicina a quel mese, non passano alla sede corrente.
+   */
+  @Test
+  public void pastMonthWithoutAffiliationStaysWithNearestOffice() {
+    CompetenceCode competenceCode = competenceCodeDao.getCompetenceCodeByCode("S1");
+    Person person = h2Examples.activeNormalEmployee(BEGIN_2026);
+    configurationManager.updateBoolean(EpasParam.DISABLE_OVERTIME_LIMIT, person, true,
+        Optional.absent(), Optional.absent(), true);
+    Office first = person.getOffice();
+    for (PersonOffice personOffice : person.getPersonOffices()) {
+      personOffice.setBeginDate(MONTH.plusMonths(3));
+      personOffice.setEndDate(MONTH.plusMonths(6).minusDays(1));
+      personOffice.save();
+    }
+    Office current = h2Examples.activeNormalEmployee(BEGIN_2026).getOffice();
+    person.changeOffice(current, MONTH.plusMonths(6)).save();
+    String firstAdmin =
+        h2Examples.userWithOfficeRole(first, Role.PERSONNEL_ADMIN).getUsername();
+    String currentAdmin =
+        h2Examples.userWithOfficeRole(current, Role.PERSONNEL_ADMIN).getUsername();
+    commit();
+
+    Map<String, String> params = new HashMap<>();
+    params.put("valueApproved", "5");
+    params.put("competence.month", String.valueOf(MONTH.getMonthOfYear()));
+    params.put("competence.year", String.valueOf(MONTH.getYear()));
+    params.put("competence.person.id", person.id.toString());
+    params.put("competence.competenceCode.id", competenceCode.id.toString());
+
+    login(currentAdmin);
+    params.put("competence.office.id", current.id.toString());
+    assertStatus(403, POST(Router.reverse("Competences.saveCompetence").url, params));
+
+    login(firstAdmin);
+    params.put("competence.office.id", first.id.toString());
     assertStatus(400, POST(Router.reverse("Competences.saveCompetence").url, params));
   }
 
@@ -252,6 +293,7 @@ public class CompetencesSaveTest extends FunctionalTest {
   }
 
   private void login(String username) {
+    clearCookies();
     POST("/login?username=" + username + "&password=" + H2Examples.DEFAULT_PASSWORD);
   }
 }

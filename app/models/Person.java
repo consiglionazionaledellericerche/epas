@@ -393,6 +393,30 @@ public class Person extends PeriodModel implements IPropertiesInPeriodOwner {
   }
 
   /**
+   * La sede dell'afferenza più vicina a un intervallo in cui la persona non afferisce a nessuna
+   * sede: la prima afferenza che inizia dopo l'intervallo o, in mancanza, l'ultima terminata
+   * prima. Non dipende dalla data odierna, quindi per un periodo passato resta la stessa anche
+   * dopo i trasferimenti successivi.
+   *
+   * @param begin inizio dell'intervallo
+   * @param end fine dell'intervallo
+   * @return la sede più vicina, null se la persona non ha afferenze.
+   */
+  @Transient
+  public Office getNearestOffice(LocalDate begin, LocalDate end) {
+    Optional<PersonOffice> next = personOffices.stream()
+        .filter(po -> po.getBeginDate().isAfter(end))
+        .min(Comparator.comparing(PersonOffice::getBeginDate));
+    if (next.isPresent()) {
+      return next.get().getOffice();
+    }
+    return personOffices.stream()
+        .filter(po -> po.getEndDate() != null && po.getEndDate().isBefore(begin))
+        .max(Comparator.comparing(PersonOffice::getEndDate))
+        .map(PersonOffice::getOffice).orElse(null);
+  }
+
+  /**
    * Verifica se la persona ha afferito alla sede in almeno un giorno dell'intervallo.
    */
   @Transient

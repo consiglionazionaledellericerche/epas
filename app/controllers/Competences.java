@@ -565,6 +565,7 @@ public class Competences extends Controller {
     Person person = personDao.getPersonById(personId);
     notFoundIfNull(person);
     Office office = competenceOffice(person, year, month);
+    notFoundIfNull(office);
     rules.checkIfPermitted(office);
     CompetenceCode code = competenceCodeDao.getCompetenceCodeById(competenceId);
     notFoundIfNull(code);
@@ -580,18 +581,35 @@ public class Competences extends Controller {
 
   /**
    * La sede a cui attribuire le competenze inserite dall'operatore per la persona nel mese:
-   * l'ultima sede di afferenza del mese su cui l'operatore ha i permessi.
+   * l'ultima sede ammessa per il mese (vedi {@link #competenceOffices}) su cui l'operatore ha i
+   * permessi.
    */
   private static Office competenceOffice(Person person, int year, int month) {
-    final LocalDate begin = new LocalDate(year, month, 1);
-    final List<Office> offices =
-        Lists.reverse(person.getOfficesInPeriod(begin, begin.dayOfMonth().withMaximumValue()));
+    final List<Office> offices = Lists.reverse(competenceOffices(person, year, month));
     for (Office office : offices) {
       if (rules.check(office)) {
         return office;
       }
     }
-    return offices.isEmpty() ? person.getOffice() : offices.get(0);
+    return offices.isEmpty() ? null : offices.get(0);
+  }
+
+  /**
+   * Le sedi a cui si possono attribuire le competenze della persona nel mese, in ordine di
+   * afferenza: quelle a cui la persona ha afferito nel mese o, se nel mese non ha afferenze
+   * (es. contratto iniziato prima della prima afferenza), quella dell'afferenza più vicina.
+   * Non dipendono dalla data odierna: dopo un trasferimento le competenze di un mese passato
+   * restano della stessa sede.
+   */
+  private static List<Office> competenceOffices(Person person, int year, int month) {
+    final LocalDate begin = new LocalDate(year, month, 1);
+    final LocalDate end = begin.dayOfMonth().withMaximumValue();
+    final List<Office> offices = person.getOfficesInPeriod(begin, end);
+    if (!offices.isEmpty()) {
+      return offices;
+    }
+    final Office nearest = person.getNearestOffice(begin, end);
+    return nearest == null ? Lists.newArrayList() : Lists.newArrayList(nearest);
   }
 
   /**
@@ -607,6 +625,7 @@ public class Competences extends Controller {
     Person person = personDao.getPersonById(personId);
     notFoundIfNull(person);
     Office office = competenceOffice(person, year, month);
+    notFoundIfNull(office);
     rules.checkIfPermitted(office);
     CompetenceCode code = competenceCodeDao.getCompetenceCodeById(competenceCodeId);
     notFoundIfNull(code);
@@ -656,10 +675,12 @@ public class Competences extends Controller {
     final boolean validYear = competence.getYear() >= 1900 && competence.getYear() <= 9999;
     // con mese o anno non validi non si può calcolare la sede del periodo: i permessi si
     // verificano sulla sede corrente prima di rifiutare la richiesta
+    final List<Office> monthOffices = validMonth && validYear
+        ? competenceOffices(competence.getPerson(), competence.getYear(), competence.getMonth())
+        : Lists.newArrayList();
     Office office = competence.getOffice() != null ? competence.getOffice()
         : validMonth && validYear
-            ? competence.getPerson().getOfficeAtOrCurrent(new LocalDate(competence.getYear(),
-                competence.getMonth(), 1).dayOfMonth().withMaximumValue())
+            ? (monthOffices.isEmpty() ? null : monthOffices.get(monthOffices.size() - 1))
             : competence.getPerson().getOffice();
     notFoundIfNull(office);
     rules.checkIfPermitted(office);
@@ -683,13 +704,8 @@ public class Competences extends Controller {
       badRequest("Anno non valido");
     }
 
-    // la sede deve essere una di quelle a cui la persona ha afferito nel mese; se nel mese non
-    // ha afferenze, la sede corrente (la stessa proposta dalla form, vedi competenceOffice)
-    final LocalDate monthBegin = new LocalDate(competence.getYear(), competence.getMonth(), 1);
-    final List<Office> monthOffices = competence.getPerson()
-        .getOfficesInPeriod(monthBegin, monthBegin.dayOfMonth().withMaximumValue());
-    if (monthOffices.isEmpty() ? !office.equals(competence.getPerson().getOffice())
-        : !monthOffices.contains(office)) {
+    // la sede deve essere una di quelle ammesse per il mese, le stesse proposte dalla form
+    if (!monthOffices.contains(office)) {
       forbidden();
     }
 
