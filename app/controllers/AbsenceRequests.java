@@ -571,6 +571,31 @@ public class AbsenceRequests extends Controller {
   }
 
   /**
+   * Ricontrolla all'approvazione di una richiesta di proroga ferie con il codice corrente che i
+   * giorni da inserire siano ancora disponibili: nel frattempo potrebbero essere state inserite
+   * altre assenze con il codice di proroga o potrebbe essere cambiato il residuo. Le altre
+   * richieste in attesa non sono contate perché non hanno ancora inserito assenze.
+   *
+   * @return il messaggio da mostrare se la richiesta non può essere approvata.
+   */
+  private static Optional<String> vacationDelayApprovalProblem(AbsenceRequest absenceRequest) {
+    if (!absenceRequest.getType().equals(AbsenceRequestType.VACATION_DELAY_REQUEST)
+        || (absenceRequest.getAbsenceCode() != null
+          && !absenceRequest.getAbsenceCode().equals(AbsenceRequestManager.VACATION_DELAY_CODE))) {
+      return Optional.absent();
+    }
+    int requested = vacationDelayRequestedDays(absenceRequest);
+    int available = vacationDelayStatus(absenceRequest.getPerson()).available();
+    if (requested <= available) {
+      return Optional.absent();
+    }
+    return Optional.of(String.format(
+        "Impossibile approvare la richiesta: comprende %s giorni di ferie %s prorogate, "
+        + "ma a %s ne restano %s.", requested, AbsenceRequestManager.VACATION_DELAY_YEAR,
+        absenceRequest.getPerson().getFullname(), Math.max(available, 0)));
+  }
+
+  /**
    * Riepilogo testuale delle ferie prorogabili (anno VACATION_DELAY_YEAR) della persona.
    */
   public static void ferieProrogate(Long personId) {
@@ -977,6 +1002,12 @@ public class AbsenceRequests extends Controller {
     User user = Security.getUser().get();
     if (!absenceRequestManager.isApprover(absenceRequest, user)) {
       forbidden();
+    }
+
+    Optional<String> vacationDelayProblem = vacationDelayApprovalProblem(absenceRequest);
+    if (vacationDelayProblem.isPresent()) {
+      flash.error(vacationDelayProblem.get());
+      AbsenceRequests.listToApprove(absenceRequest.getType());
     }
 
     boolean approved = absenceRequestManager.approval(absenceRequest, user);

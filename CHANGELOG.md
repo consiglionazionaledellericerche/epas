@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Le richieste di ferie prorogate non possono superare i giorni ancora disponibili: si
     contano i giorni della richiesta (esclusi i festivi) e quelli delle richieste di proroga
     ancora in attesa di approvazione.
+  - All'approvazione di una richiesta di ferie prorogate si ricontrolla che i giorni da
+    inserire siano ancora disponibili; se non lo sono la richiesta non viene approvata e
+    l'approvatore vede il motivo.
 ### Fixed
   - Notifiche: "Archivia tutte" segna come lette le notifiche con un solo aggiornamento sul
     database invece di salvarle una alla volta; per gli utenti con molte notifiche non lette
