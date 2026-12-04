@@ -15,7 +15,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Su una PR che cambia solo la documentazione i test non servono. Il filtro non è un
+  # Su una PR che cambia solo la documentazione (o solo i metadati della versione) i test
+  # non servono. Il filtro non è un
   # paths-ignore del workflow: autotest ed e2e sono check obbligatori di main e, con il
   # workflow non avviato, resterebbero in attesa bloccando la PR. Un job saltato per la
   # sua condizione if conta invece come superato. I job dei test girano se questo
@@ -38,7 +39,9 @@ jobs:
           fetch-depth: 2
       -
         # Documentazione: docs/ e i file del suo build (Makefile, requirements.txt,
-        # workflow docs.yml), più ogni file markdown tranne il README.md principale, da
+        # workflow docs.yml), VERSION e publiccode.yml (il commit che aggiorna la
+        # versione: VERSION è solo mostrato nell'interfaccia, nessun test lo legge), più
+        # ogni file markdown, CHANGELOG compreso, tranne il README.md principale, da
         # cui gli e2e leggono la password iniziale dell'amministratore
         # (e2e/support/env.ts). --no-renames: un file spostato conta con entrambi i
         # percorsi.
@@ -51,10 +54,10 @@ jobs:
           fi
           git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD > files.txt
           cat files.txt
-          others=$({ grep -vE '^docs/|\.md$|^Makefile$|^requirements\.txt$|^\.github/workflows/docs\.yml$' files.txt;
+          others=$({ grep -vE '^docs/|\.md$|^Makefile$|^requirements\.txt$|^VERSION$|^publiccode\.yml$|^\.github/workflows/docs\.yml$' files.txt;
                      grep -xF README.md files.txt; } || true)
           if [ -s files.txt ] && [ -z "$others" ]; then
-            echo "::notice::La PR cambia solo la documentazione: autotest ed e2e sono saltati."
+            echo "::notice::La PR cambia solo documentazione o metadati della versione: autotest ed e2e sono saltati."
             echo "docs_only=true" >> "$GITHUB_OUTPUT"
           else
             echo "docs_only=false" >> "$GITHUB_OUTPUT"

@@ -18,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     solo da `conf/dependencies.yml` e `jars/`, preso dalla cache dei layer nei job `e2e` e
     Trivy; la scansione Trivy ricostruisce sempre i pacchetti di sistema (`apt-get upgrade`).
     Il browser di Playwright è in cache e sulle PR che cambiano solo la documentazione
-    `autotest` ed `e2e` sono saltati (#824).
+    `autotest` ed `e2e` sono saltati, così come su quelle che aggiornano solo la versione
+    (`VERSION`, `publiccode.yml`, `CHANGELOG.md`) (#824).
   - La richiesta di ferie prorogate (VACATION_DELAY_REQUEST) usa il codice 31_2025 per le ferie
     2025, richiedibili per i giorni del 2027; le richieste già fatte con il 31_2024 restano
     associate al gruppo della proroga 2024.
