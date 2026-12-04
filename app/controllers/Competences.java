@@ -652,16 +652,22 @@ public class Competences extends Controller {
 
     notFoundIfNull(competence);
 
+    final boolean validMonth = competence.getMonth() >= 1 && competence.getMonth() <= 12;
+    final boolean validYear = competence.getYear() >= 1900 && competence.getYear() <= 9999;
+    // con mese o anno non validi non si può calcolare la sede del periodo: i permessi si
+    // verificano sulla sede corrente prima di rifiutare la richiesta
     Office office = competence.getOffice() != null ? competence.getOffice()
-        : competence.getPerson().getOfficeAtOrCurrent(new LocalDate(competence.getYear(),
-            competence.getMonth(), 1).dayOfMonth().withMaximumValue());
+        : validMonth && validYear
+            ? competence.getPerson().getOfficeAtOrCurrent(new LocalDate(competence.getYear(),
+                competence.getMonth(), 1).dayOfMonth().withMaximumValue())
+            : competence.getPerson().getOffice();
     notFoundIfNull(office);
     rules.checkIfPermitted(office);
 
-    if (competence.getMonth() < 1 || competence.getMonth() > 12) {
+    if (!validMonth) {
       badRequest("Mese non valido");
     }
-    if (competence.getYear() < 1900 || competence.getYear() > 9999) {
+    if (!validYear) {
       badRequest("Anno non valido");
     }
 

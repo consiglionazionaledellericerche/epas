@@ -224,6 +224,8 @@ public class Person extends PeriodModel implements IPropertiesInPeriodOwner {
   @Required
   private Qualification qualification;
 
+  // letture in blocco: la sede corrente di ogni persona di un elenco deriva dalle afferenze
+  @BatchSize(size = 16)
   @OneToMany(mappedBy = "person", cascade = {CascadeType.REMOVE})
   @NoBinding
   @Setter(AccessLevel.NONE)
