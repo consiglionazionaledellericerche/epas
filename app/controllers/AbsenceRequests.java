@@ -536,7 +536,10 @@ public class AbsenceRequests extends Controller {
           + "Eventualmente effettuare più richieste di assenza.");
     }
     
-    if (groupAbsenceType.getName().equals(AbsenceRequestManager.VACATION_DELAY_GROUP.name())) {
+    // Le nuove richieste di proroga ferie usano sempre gruppo e codice correnti, anche se dal
+    // form arriva il gruppo della proroga di un anno precedente (es. form aperto da prima).
+    if (groupAbsenceType.getName()
+        .startsWith(AbsenceRequestManager.VACATION_DELAY_GROUP_PREFIX)) {
       groupAbsenceType = absenceComponentDao
           .groupAbsenceTypeByName(DefaultGroup.FERIE_CNR.name()).get();
       absenceType = absenceComponentDao
@@ -734,6 +737,11 @@ public class AbsenceRequests extends Controller {
     }
     if (!absenceCode.isBlank()) {
       absenceRequest.setAbsenceCode(absenceCode);
+    }
+    // Le nuove richieste di proroga ferie sono sempre con il codice corrente: il codice non
+    // dipende da quanto inviato dal form.
+    if (absenceRequest.getType().equals(AbsenceRequestType.VACATION_DELAY_REQUEST)) {
+      absenceRequest.setAbsenceCode(AbsenceRequestManager.VACATION_DELAY_CODE);
     }
 
     // Le richieste di permesso personale devono essere inseribili per intero: i giorni oltre
