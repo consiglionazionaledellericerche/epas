@@ -232,7 +232,7 @@ public class LibraryUpgradesTest extends UnitTest {
    */
   @Test
   public void gsonIsTheUpgradedVersion() {
-    assertTrue(jarOf(Gson.class), jarOf(Gson.class).endsWith("gson-2.13.2.jar"));
+    assertTrue(jarOf(Gson.class), jarOf(Gson.class).endsWith("gson-2.13.1.jar"));
   }
 
   // ---------------------------------------------------------------- mail

@@ -1,10 +1,10 @@
 ePAS - Electronic Personnel Attendance System
 ==============================================
 
-ePAS è un'applicazione java basata su Play Framework versione 1.5.x e
+ePAS è un'applicazione java basata su Play Framework versione 1.9.x e
 database postgresql.
 Per il setup dell'ambiente di sviluppo è necessario aver installato sul 
-proprio PC java 11, il [play framework 1.5.x](https://www.playframework.com/documentation/1.5.x/install)
+proprio PC java 11, python 3, il [play framework 1.9.0](https://github.com/playframework/play1/releases/tag/1.9.0)
 ed avere accesso ad un dabatase postgresql (dalla versione 9.5 in poi).
 
 Di seguito alcune istruzioni per poter eseguire il debug o aggiungere nuove
@@ -32,18 +32,21 @@ all'interno della quale è necessario rimuovere dagli _arguments_ questa opzione
 ```
 visto che non più compatibile con Java 11 (naturalmente verificate il path corretto della vostra home).
 
-L'immagine docker di ePAS usa un play 1.5.3 con alcune correzioni (compatibilità con envers,
-attributo SameSite dei cookie). Per avere lo stesso comportamento in locale il
-_play-1.5.3.jar_ dell'installazione di play va sostituito con quello dell'immagine indicata
-nella riga FROM del _Dockerfile_:
+L'immagine docker di ePAS usa un play 1.9.0 con alcune correzioni (attributo SameSite dei
+cookie, copia dei moduli con _play deps --forProd_). Per avere lo stesso comportamento in
+locale il _play-1.9.0.jar_ dell'installazione di play va sostituito con quello dell'immagine
+indicata nella riga FROM del _Dockerfile_:
 
 ```
-docker run --rm --entrypoint cat ghcr.io/criluc/play1:1.5.3-temurin-11-patched-2 \
-  /opt/play/play-1.5.3/framework/play-1.5.3.jar > play-1.5.3.jar
-cp play-1.5.3.jar <installazione di play>/framework/
+docker run --rm --entrypoint cat ghcr.io/criluc/play1:1.9.0-temurin-11-patched \
+  /opt/play/play-1.9.0/framework/play-1.9.0.jar > play-1.9.0.jar
+cp play-1.9.0.jar <installazione di play>/framework/
 ```
 
 Con il jar originale il parametro _application.session.sameSite_ è ignorato.
+
+Il modulo fastergt usato da ePAS è una versione corretta per play 1.9 inclusa nel
+repository (_jars/fastergt-1.10-epas1.zip_, vedi _jars/fastergt-patch/README.md_).
 
 La configurazione per l'accesso al db e per sovrascriscrivere i paremetri tipici
 dello sviluppo è nel file _conf/dev.conf_.
