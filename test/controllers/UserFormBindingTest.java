@@ -28,6 +28,7 @@ import models.BadgeReader;
 import models.BadgeSystem;
 import models.Office;
 import models.Person;
+import models.PersonOffice;
 import models.Qualification;
 import models.Role;
 import models.User;
@@ -366,7 +367,7 @@ public class UserFormBindingTest extends FunctionalTest {
   }
 
   @Test
-  public void registryManagerAccountFixesPersonsWithoutOffice() {
+  public void registryManagerAccountEditsPersonsWithoutOffice() {
     Person person = h2Examples.activeNormalEmployee(BEGIN_2026);
     Office office = person.getOffice();
     Qualification qualification = Qualification.find("byQualification", 4).first();
@@ -378,8 +379,9 @@ public class UserFormBindingTest extends FunctionalTest {
     }
     person.setQualification(qualification);
     person.setEmail("persona." + UUID.randomUUID() + "@example.org");
-    person.setOffice(null);
     person.save();
+    // persona senza afferenze
+    PersonOffice.delete("person = ?1", person);
     User registry = h2Examples.activeNormalEmployee(BEGIN_2026).getUser();
     registry.getRoles().add(AccountRole.REGISTRY_MANAGER);
     registry.save();
@@ -387,10 +389,14 @@ public class UserFormBindingTest extends FunctionalTest {
 
     login(registry.getUsername());
     Map<String, String> params = personParams(person, office);
+    params.put("person.surname", "Corretto");
     assertStatus(302, POST(Router.reverse("Persons.update").url, params));
 
+    // l'anagrafica è aggiornata; la sede non si assegna da qui ma dalle afferenze
     JPA.em().clear();
-    assertEquals(office.id, ((Person) Person.findById(person.id)).getOffice().id);
+    Person reloaded = Person.findById(person.id);
+    assertEquals("Corretto", reloaded.getSurname());
+    assertNull(reloaded.getOffice());
   }
 
   @Test
