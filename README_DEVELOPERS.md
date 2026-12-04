@@ -32,6 +32,12 @@ all'interno della quale è necessario rimuovere dagli _arguments_ questa opzione
 ```
 visto che non più compatibile con Java 11 (naturalmente verificate il path corretto della vostra home).
 
+Lombok è usato come javaagent del compilatore di play: il modulo locale _jars/lombok-agent_
+lo aggiunge ai comandi di play (_run_, _test_, _autotest_, _precompile_, ...) e alle _run
+configuration_ generate da _play eclipsify_, usando il jar di _lib/_ della versione dichiarata
+in _conf/dependencies.yml_. Per questo _play eclipsify_ va eseguito dopo _play deps_, e
+rieseguito dopo un aggiornamento di Lombok.
+
 L'immagine docker di ePAS usa un play 1.9.0 con alcune correzioni (attributo SameSite dei
 cookie, copia dei moduli con _play deps --forProd_). Per avere lo stesso comportamento in
 locale il _play-1.9.0.jar_ dell'installazione di play va sostituito con quello dell'immagine
