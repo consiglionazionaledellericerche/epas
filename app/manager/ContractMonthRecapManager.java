@@ -29,6 +29,7 @@ import dao.wrapper.IWrapperContract;
 import dao.wrapper.IWrapperFactory;
 import it.cnr.iit.epas.DateInterval;
 import it.cnr.iit.epas.DateUtility;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -605,9 +606,12 @@ public class ContractMonthRecapManager {
 
       cmr.setRiposiCompensativiMinutiPrint(cmr.getRiposiCompensativiMinuti());
       if (compensatoryRestClosureSeatRecovering.isPresent()) {
+        // si riparte da zero anche se il riepilogo è già stato costruito in questa sessione
+        cmr.setRiposiCompensativiChiusuraEnteMinuti(0);
         for (TimeVariation tv : compensatoryRestClosureSeatRecovering.get()) {
           if (tv.getDateVariation().getYear() == cmr.getYear() 
-              && tv.getDateVariation().getMonthOfYear() == cmr.getMonth()) {
+              && tv.getDateVariation().getMonthOfYear() == cmr.getMonth()
+              && isRecoveryOfContract(wrContract.getValue(), tv.getDateVariation())) {
             cmr.setRiposiCompensativiChiusuraEnteMinuti(
                 cmr.getRiposiCompensativiChiusuraEnteMinuti() + tv.getTimeVariation());
           }          
@@ -617,6 +621,46 @@ public class ContractMonthRecapManager {
       }
 
     }
+  }
+
+  /**
+   * Una variazione oraria di recupero dei 91CE va a un solo contratto del dipendente, fra quelli
+   * che hanno il riepilogo del mese della variazione (stesse regole della costruzione dei
+   * riepiloghi): l'ultimo iniziato entro la data della
+   * variazione (quello in vigore quel giorno o, dopo la sua fine, l'ultimo concluso); se nessuno
+   * è iniziato entro quella data, il primo che inizia nel mese.
+   */
+  private boolean isRecoveryOfContract(Contract contract, LocalDate dateVariation) {
+    YearMonth month = new YearMonth(dateVariation);
+    List<Contract> inMonth = contract.getPerson().getContracts().stream()
+        .filter(c -> hasRecapIn(wrapperFactory.create(c), month))
+        .collect(Collectors.toList());
+    java.util.Optional<Contract> owner = inMonth.stream()
+        .filter(c -> !c.getBeginDate().isAfter(dateVariation))
+        .max(Comparator.comparing(Contract::getBeginDate));
+    if (!owner.isPresent()) {
+      owner = inMonth.stream().min(Comparator.comparing(Contract::getBeginDate));
+    }
+    return owner.isPresent() && owner.get().equals(contract);
+  }
+
+  /**
+   * Se il riepilogo del mese del contratto viene costruito considerando le variazioni dei 91CE:
+   * non lo sono quelli dei contratti senza piano ferie (saltati) e quello del mese di
+   * inizializzazione dei residui (costruito dai dati iniziali).
+   */
+  private static boolean hasRecapIn(IWrapperContract wrContract, YearMonth month) {
+    Contract contract = wrContract.getValue();
+    if (contract.getExtendedVacationPeriods().isEmpty()) {
+      return false;
+    }
+    if (contract.getSourceDateResidual() != null
+        && month.isEqual(new YearMonth(contract.getSourceDateResidual()))) {
+      return false;
+    }
+    Optional<YearMonth> first = wrContract.getFirstMonthToRecap();
+    return first.isPresent() && !month.isBefore(first.get())
+        && !month.isAfter(wrContract.getLastMonthToRecap());
   }
 
   private void assegnaProgressivoFinaleNegativo(ContractMonthRecap monthRecap) {
