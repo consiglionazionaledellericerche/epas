@@ -1,0 +1,267 @@
+name: Trivy
+
+# Analisi delle vulnerabilità note (SCA) dell'immagine docker costruita dal commit:
+# pacchetti del sistema operativo e jar di Play e dell'applicazione. Dependabot non
+# legge conf/dependencies.yml, quindi per le librerie Java è l'unico controllo.
+#
+# Il job fallisce se trova vulnerabilità CRITICAL o HIGH non elencate in
+# .trivyignore.yaml, dove ogni eccezione ha il motivo e una data di scadenza. La
+# scansione settimanale fa emergere le vulnerabilità pubblicate dopo l'ultimo commit e
+# analizza anche l'immagine pubblicata dell'ultima release: l'esito di ciascuna delle
+# due è riportato in una issue (job notify), così chi segue il repository riceve la
+# notifica.
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# La scansione settimanale ha un gruppo suo: nello stesso gruppo dei push su main, una
+# scansione in attesa verrebbe annullata da un secondo push, e la issue non aggiornata.
+concurrency:
+  group: trivy-${{ github.event_name == 'schedule' && 'schedule-' || '' }}${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Immagine fissata per digest: un tag può essere spostato.
+  TRIVY_IMAGE: aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      -
+        name: Checkout
+        uses: actions/checkout@v4
+      -
+        name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      -
+        # Solo il layer delle dipendenze di play (conf/dependencies.yml e jars/, versioni
+        # fisse) può venire dalla cache dei layer scritta dal workflow Test: APT_REFRESH
+        # diverso a ogni esecuzione ricostruisce il layer di apt-get upgrade e tutti i
+        # successivi, così i pacchetti di sistema analizzati sono quelli di una build da
+        # zero fatta adesso. Questo job non scrive nella cache.
+        name: Build dell'immagine docker
+        uses: docker/build-push-action@v6
+        env:
+          # niente artifact .dockerbuild con il record della build
+          DOCKER_BUILD_RECORD_UPLOAD: false
+        with:
+          context: .
+          tags: epas:trivy
+          build-args: APT_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}
+          cache-from: type=gha,scope=epas-image
+          outputs: type=docker,dest=epas.tar
+      -
+        # Database delle vulnerabilità (generale e Java): la chiave cambia ogni giorno,
+        # così il database è al più di un giorno prima e non viene riscaricato a ogni job.
+        name: Data per la cache del database
+        id: date
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+      -
+        name: Cache del database di Trivy
+        uses: actions/cache@v4
+        with:
+          path: .trivy-cache
+          key: trivy-db-${{ steps.date.outputs.day }}
+          restore-keys: trivy-db-
+      -
+        # Report completo (non fa fallire il job) e gate su CRITICAL e HIGH.
+        name: Analisi Trivy
+        run: >-
+          .github/scripts/trivy-scan.sh epas.tar .trivyignore.yaml
+          'Trivy: vulnerabilità CRITICAL e HIGH'
+      -
+        name: Archivia i report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-report
+          path: |
+            trivy-report.json
+            trivy-gate.txt
+          if-no-files-found: ignore
+
+  # Immagine pubblicata su Docker Hub dell'ultima release (Latest su GitHub). Non viene
+  # ricostruita: resta con i pacchetti del giorno del rilascio e accumula le
+  # vulnerabilità pubblicate dopo, che la scansione del commit (immagine costruita da
+  # zero, con apt-get upgrade) non vede. Solo per la scansione settimanale e l'avvio
+  # manuale; l'avvio manuale su un branch serve a provare il job, senza issue.
+  # I tag di versione restano immutabili: le correzioni arrivano con il rilascio
+  # successivo o, se non è vicino, con un rilascio patch che ricostruisce l'immagine.
+  release:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      -
+        # Lo script di analisi è quello del commit; le eccezioni sono quelle della release.
+        name: Checkout
+        uses: actions/checkout@v4
+      -
+        name: Ultima release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag=$(gh release view --json tagName --jq .tagName)
+          echo "Ultima release: $tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      -
+        # Le eccezioni sono quelle del tag: i percorsi dei jar dipendono dalla versione
+        # (per esempio di Play) e devono corrispondere all'immagine analizzata.
+        name: Immagine pubblicata ed eccezioni della release
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          image="consiglionazionalericerche/epas:$TAG"
+          docker pull -q "$image"
+          echo "Immagine: $(docker inspect --format '{{index .RepoDigests 0}}' "$image")"
+          docker save "$image" -o epas.tar
+          git fetch --depth 1 --no-tags origin "refs/tags/${TAG}:refs/tags/${TAG}"
+          mkdir -p release
+          if git cat-file -e "${TAG}:.trivyignore.yaml" 2>/dev/null; then
+            git show "${TAG}:.trivyignore.yaml" > release/.trivyignore.yaml
+          else
+            echo "::warning::$TAG non ha .trivyignore.yaml: analisi senza eccezioni"
+            : > release/.trivyignore
+          fi
+      -
+        name: Data per la cache del database
+        id: date
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+      -
+        name: Cache del database di Trivy
+        uses: actions/cache@v4
+        with:
+          path: .trivy-cache
+          key: trivy-db-${{ steps.date.outputs.day }}
+          restore-keys: trivy-db-
+      -
+        name: Analisi Trivy
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          ignorefile=release/.trivyignore.yaml
+          [ -f "$ignorefile" ] || ignorefile=release/.trivyignore
+          .github/scripts/trivy-scan.sh epas.tar "$ignorefile" \
+            "Trivy: vulnerabilità CRITICAL e HIGH nell'immagine pubblicata $TAG"
+      -
+        name: Archivia i report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-report-release
+          path: |
+            trivy-report.json
+            trivy-gate.txt
+          if-no-files-found: ignore
+
+  # Esito della scansione settimanale (e dell'avvio manuale su main) in una issue con
+  # titolo fisso per ciascuna analisi, il commit di main e l'immagine pubblicata
+  # dell'ultima release: aperta o commentata se il job fallisce, chiusa quando torna a
+  # passare. Le PR e i push non passano di qui: il loro esito lo vede chi ha fatto la
+  # modifica.
+  notify:
+    needs: [ image, release ]
+    if: >-
+      always() && (github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: commit
+            artifact: trivy-report
+            title: 'Trivy: vulnerabilità CRITICAL o HIGH nella scansione settimanale'
+          - target: release
+            artifact: trivy-report-release
+            title: "Trivy: vulnerabilità CRITICAL o HIGH nell'immagine pubblicata dell'ultima release"
+    # Un solo notify alla volta per ciascuna issue, qualunque evento l'abbia avviato: due
+    # run contemporanei (schedule e avvio manuale) non devono aprire due issue o
+    # chiuderla nell'ordine sbagliato.
+    concurrency:
+      group: trivy-notify-${{ matrix.target }}
+    permissions:
+      issues: write
+    env:
+      RESULT: ${{ matrix.target == 'release' && needs.release.result || needs.image.result }}
+    steps:
+      -
+        # Manca se il job è fallito prima della scansione: la issue lo dice.
+        name: Scarica i report
+        if: env.RESULT == 'failure'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+      -
+        name: Apre, aggiorna o chiude la issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TARGET: ${{ matrix.target }}
+          TITLE: ${{ matrix.title }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          # La issue aperta da questo workflow (autore github-actions[bot]) con il titolo
+          # fisso: una issue con lo stesso titolo aperta da una persona non viene toccata.
+          issue=$(gh issue list --state open --author 'github-actions[bot]' --limit 1000 \
+            --json number,title | jq -r --arg t "$TITLE" 'map(select(.title == $t)) | .[0].number // empty')
+          echo "Issue aperta: ${issue:-nessuna}; esito della scansione ($TARGET): $RESULT"
+
+          if [ "$TARGET" = release ]; then
+            subject="sull'immagine pubblicata \`consiglionazionalericerche/epas:${TAG:-?}\` (ultima release)"
+            hint='Quelle che non compaiono nella scansione di main sono già corrette su main (pacchetti di sistema aggiornati o dipendenze cambiate). I tag di versione pubblicati non vengono ricostruiti: se è previsto un rilascio a breve, la correzione arriva con quello; altrimenti si fa un rilascio patch, anche senza modifiche al codice, che pubblica un'"'"'immagine con i pacchetti aggiornati. Le altre vanno trattate come nella scansione di main. Se a fallire è un'"'"'eccezione scaduta nel `.trivyignore.yaml` della release, va rinnovata (o la vulnerabilità corretta) su main e serve un nuovo rilascio.'
+          else
+            subject="su \`$GITHUB_REF_NAME\` (${GITHUB_SHA:0:9})"
+            hint='Quelle non segnate come Suppressed vanno corrette aggiornando la dipendenza, oppure motivate con una data di scadenza in `.trivyignore.yaml`.'
+          fi
+
+          case "$RESULT" in
+            success)
+              if [ -n "$issue" ]; then
+                gh issue comment "$issue" --body "La scansione di $(date -u +%Y-%m-%d) $subject non trova più vulnerabilità CRITICAL o HIGH fuori da \`.trivyignore.yaml\`: [run]($RUN_URL)."
+                gh issue close "$issue"
+              fi
+              ;;
+            failure)
+              {
+                echo "Scansione Trivy di $(date -u +%Y-%m-%d) $subject: [run]($RUN_URL)."
+                echo
+                if [ -s trivy-gate.txt ]; then
+                  echo "Vulnerabilità CRITICAL e HIGH. $hint Il report completo, con tutte le severità, è negli artifact del run."
+                  echo
+                  echo '```'
+                  # Il corpo di una issue ha un limite di 65536 caratteri.
+                  head -c 60000 trivy-gate.txt
+                  echo
+                  echo '```'
+                else
+                  echo 'Il job è fallito prima di produrre la tabella delle vulnerabilità (build o download dell'"'"'immagine, download del database di Trivy, ...): vedi il log del run.'
+                fi
+              } > body.md
+              if [ -n "$issue" ]; then
+                gh issue comment "$issue" --body-file body.md
+              else
+                gh issue create --title "$TITLE" --body-file body.md
+              fi
+              ;;
+            *)
+              echo "Scansione non completata ($RESULT): nessuna modifica alla issue."
+              ;;
+          esac

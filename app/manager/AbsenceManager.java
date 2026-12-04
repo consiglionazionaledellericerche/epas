@@ -733,6 +733,22 @@ public class AbsenceManager {
    */
   public int removeAbsencesInPeriod(Person person, LocalDate dateFrom,
       LocalDate dateTo, AbsenceType absenceType) {
+    return removeAbsencesInPeriod(person, dateFrom, dateTo, absenceType, true);
+  }
+
+  /**
+   * Rimuove le assenze della persona nel periodo selezionato per il tipo di assenza.
+   *
+   * @param person          persona
+   * @param dateFrom        data inizio
+   * @param dateTo          data fine
+   * @param absenceType     tipo assenza da rimuovere
+   * @param updateSituation se true al termine ricalcola la situazione della persona da dateFrom
+   *     fino a oggi; se false il ricalcolo è a carico del chiamante
+   * @return numero di assenze rimosse
+   */
+  public int removeAbsencesInPeriod(Person person, LocalDate dateFrom,
+      LocalDate dateTo, AbsenceType absenceType, boolean updateSituation) {
 
     LocalDate today = LocalDate.now();
     LocalDate actualDate = dateFrom;
@@ -779,7 +795,9 @@ public class AbsenceManager {
 
     //Al termine della cancellazione delle assenze aggiorno tutta la situazione dal primo
     //giorno di assenza fino ad oggi
-    consistencyManager.updatePersonSituation(person.id, dateFrom);
+    if (updateSituation) {
+      consistencyManager.updatePersonSituation(person.id, dateFrom);
+    }
 
     return deleted;
   }

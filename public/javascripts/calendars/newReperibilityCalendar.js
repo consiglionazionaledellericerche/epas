@@ -50,7 +50,8 @@ $(document).ready(function() {
           };
           $('[data-render-load]').each(function() {
             var url = $(this).data('render-load');
-            $(this).load(url, data);
+            // GET: con un oggetto data $.load userebbe POST, ma sono solo letture
+            $(this).load(url + (url.indexOf('?') < 0 ? '?' : '&') + $.param(data));
           });
         }
       },

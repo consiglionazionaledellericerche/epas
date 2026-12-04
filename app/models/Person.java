@@ -20,6 +20,7 @@ package models;
 import com.google.common.base.Verify;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
+import common.security.PermissionsDataListener;
 import helpers.validators.CodiceFiscaleCheck;
 import helpers.validators.UniqueEppnCheck;
 import java.time.LocalDateTime;
@@ -32,6 +33,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import javax.persistence.CascadeType;
 import javax.persistence.Entity;
+import javax.persistence.EntityListeners;
 import javax.persistence.FetchType;
 import javax.persistence.ManyToMany;
 import javax.persistence.ManyToOne;
@@ -42,6 +44,7 @@ import javax.persistence.PreRemove;
 import javax.persistence.PreUpdate;
 import javax.persistence.Table;
 import javax.persistence.Transient;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -53,10 +56,12 @@ import models.base.PeriodModel;
 import models.enumerate.CertificationType;
 import models.flows.Affiliation;
 import models.flows.Group;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.envers.Audited;
 import org.hibernate.envers.NotAudited;
 import org.joda.time.LocalDate;
 import org.joda.time.ReadablePartial;
+import play.data.binding.NoBinding;
 import play.data.validation.CheckWith;
 import play.data.validation.Email;
 import play.data.validation.Required;
@@ -70,6 +75,7 @@ import play.data.validation.Unique;
 @Getter
 @Setter
 @Slf4j
+@EntityListeners(PermissionsDataListener.class)
 @Entity
 @Audited
 @Table(name = "persons")
@@ -104,6 +110,8 @@ public class Person extends PeriodModel implements IPropertiesInPeriodOwner {
   @Required
   private String email;
 
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   @OneToOne(optional = false, fetch = FetchType.LAZY, 
       cascade = { CascadeType.MERGE, CascadeType.PERSIST})
   private User user;
@@ -153,6 +161,7 @@ public class Person extends PeriodModel implements IPropertiesInPeriodOwner {
   @OneToMany(mappedBy = "supervisor")
   private List<PersonReperibilityType> reperibilityTypes = Lists.newArrayList();
 
+  @BatchSize(size = 16)
   @Getter
   @NotAudited
   @OneToMany(mappedBy = "person", cascade = {CascadeType.REMOVE})
@@ -216,6 +225,8 @@ public class Person extends PeriodModel implements IPropertiesInPeriodOwner {
   private Qualification qualification;
 
   @OneToMany(mappedBy = "person", cascade = {CascadeType.REMOVE})
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private List<PersonOffice> personOffices = Lists.newArrayList();
 
   @OneToMany(mappedBy = "person")
@@ -651,5 +662,15 @@ public class Person extends PeriodModel implements IPropertiesInPeriodOwner {
   public int totalOvertimeHourInYear(Integer year) {
     return this.getPersonOvertimes().stream().filter(po -> po.getYear().equals(year))
     		.mapToInt(po -> po.getNumberOfHours()).sum();
+  }
+
+  /**
+   * Imposta l'utente della persona. Il campo non ha un setter: Play imposta dai parametri delle
+   * richieste solo le proprietà con un setter, anche sui proxy Hibernate.
+   *
+   * @param user l'utente della persona
+   */
+  public void assignUser(User user) {
+    this.user = user;
   }
 }

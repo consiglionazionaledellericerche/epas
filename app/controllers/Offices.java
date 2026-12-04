@@ -23,6 +23,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.gdata.util.common.base.Preconditions;
 import com.querydsl.core.QueryResults;
+import common.security.PostOnly;
 import common.security.SecurityRules;
 import dao.OfficeDao;
 import dao.PersonDao;
@@ -152,6 +153,7 @@ public class Offices extends Controller {
    *
    * @param office la sede da salvare
    */
+  @PostOnly
   public static void save(@Valid Office office) {
 
     Preconditions.checkNotNull(office.getInstitute());
@@ -188,6 +190,7 @@ public class Offices extends Controller {
    *
    * @param id della sede da cancellare
    */
+  @PostOnly
   public static void delete(Long id) {
 
     final Office office = Office.findById(id);
@@ -202,6 +205,7 @@ public class Offices extends Controller {
   /**
    * Metodo che renderizza la pagina di trasferimento massivo di personale.
    */
+  @PostOnly
   public static void massiveTransfer() {
     List<Office> activeOffices = officeDao.allEnabledOffices();
     List<Office> destinationOffices = activeOffices;
@@ -217,6 +221,7 @@ public class Offices extends Controller {
    * @param destinationOffice la sede di destinazione
    * @param transferDate la data di decorrenza del trasferimento
    */
+  @PostOnly
   public static void executeTransfer(Office sourceOffice, Office destinationOffice,
       LocalDate transferDate) {
     Preconditions.checkNotNull(sourceOffice);
@@ -257,6 +262,7 @@ public class Offices extends Controller {
   /**
    * Metodo che renderizza la pagina di trasferimento delle configurazioni della sede.
    */
+  @PostOnly
   public static void copyConfiguration() {
     List<Office> activeOffices = officeDao.allEnabledOffices();
     List<Office> destinationOffices = activeOffices;

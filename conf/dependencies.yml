@@ -22,7 +22,10 @@ require:
     - com.google.inject.extensions -> guice-assistedinject 5.0.1:
        exclude:
         - org.ow2.asm -> asm *
-    - org.eclipse.jdt.core.compiler -> ecj 4.6.1
+    # ant serve a ecj, testng e dbunit solo per i rispettivi task ant, non usati
+    - org.eclipse.jdt.core.compiler -> ecj 4.6.1:
+       exclude:
+        - org.apache.ant -> *
     - play -> pdf 0.9:
        exclude:
         - jaxen -> jaxen *
@@ -32,24 +35,83 @@ require:
     - org.dbunit -> dbunit 2.5.1:
        exclude:
         - commons-collections -> commons-collections
+        - ant -> *
         - org.apache.poi -> poi-ooxml
         - org.apache.poi -> poi-ooxml-schemas
         - org.apache.xmlbeans -> xmlbeans
     - org.mockito -> mockito-core 3.11.0
-    - org.assertj -> assertj-core 3.19.0:
+    - org.assertj -> assertj-core 3.27.7:
        exclude:
         - org.ow2.asm -> asm *
-    - org.assertj -> assertj-guava 3.4.0:
+    - org.assertj -> assertj-guava 3.27.7:
        exclude:
         - org.ow2.asm -> asm *
-    - org.drools -> drools-core 5.6.0.Final:
-       # xstream è dichiarata sotto in versione aggiornata
-       exclude:
-        - com.thoughtworks.xstream -> xstream
-    - org.drools -> drools-compiler 5.6.0.Final:
-       # xstream è dichiarata sotto in versione aggiornata
-       exclude:
-        - com.thoughtworks.xstream -> xstream
+    # drools: i moduli sono elencati uno per uno perché la risoluzione di play deps (ivy) non
+    # segue le dipendenze transitive di drools-engine
+    - org.kie -> kie-api 9.44.0.Final:
+       transitive: false
+    - org.kie -> kie-internal 9.44.0.Final:
+       transitive: false
+    - org.kie -> kie-memory-compiler 9.44.0.Final:
+       transitive: false
+    - org.kie -> kie-util-maven-support 9.44.0.Final:
+       transitive: false
+    - org.kie -> kie-util-xml 9.44.0.Final:
+       transitive: false
+    - org.drools -> drools-base 9.44.0.Final:
+       transitive: false
+    - org.drools -> drools-canonical-model 9.44.0.Final:
+       transitive: false
+    - org.drools -> drools-codegen-common 9.44.0.Final:
+       transitive: false
+    - org.drools -> drools-commands 9.44.0.Final:
+       transitive: false
+    - org.drools -> drools-compiler 9.44.0.Final:
+       transitive: false
+    - org.drools -> drools-core 9.44.0.Final:
+       transitive: false
+    - org.drools -> drools-drl-ast 9.44.0.Final:
+       transitive: false
+    - org.drools -> drools-drl-extensions 9.44.0.Final:
+       transitive: false
+    - org.drools -> drools-drl-parser 9.44.0.Final:
+       transitive: false
+    - org.drools -> drools-ecj 9.44.0.Final:
+       transitive: false
+    - org.drools -> drools-io 9.44.0.Final:
+       transitive: false
+    - org.drools -> drools-kiesession 9.44.0.Final:
+       transitive: false
+    - org.drools -> drools-model-codegen 9.44.0.Final:
+       transitive: false
+    - org.drools -> drools-model-compiler 9.44.0.Final:
+       transitive: false
+    - org.drools -> drools-mvel-compiler 9.44.0.Final:
+       transitive: false
+    - org.drools -> drools-mvel-parser 9.44.0.Final:
+       transitive: false
+    - org.drools -> drools-mvel 9.44.0.Final:
+       transitive: false
+    - org.drools -> drools-tms 9.44.0.Final:
+       transitive: false
+    - org.drools -> drools-util 9.44.0.Final:
+       transitive: false
+    - org.drools -> drools-wiring-api 9.44.0.Final:
+       transitive: false
+    - org.drools -> drools-wiring-dynamic 9.44.0.Final:
+       transitive: false
+    - org.drools -> drools-wiring-static 9.44.0.Final:
+       transitive: false
+    - org.mvel -> mvel2 2.5.0.Final
+    - org.antlr -> antlr-runtime 3.5.2:
+       transitive: false
+    - com.github.javaparser -> javaparser-core 3.25.1
+    # richieste da jaxb-runtime 2.3.1 di Play (usata da hibernate): prima arrivavano da
+    # jaxb-impl 2.2.5, transitiva di drools 5.6
+    - com.sun.istack -> istack-commons-runtime 3.0.7:
+       transitive: false
+    - org.glassfish.jaxb -> txw2 2.3.1:
+       transitive: false
     - net.lingala.zip4j -> zip4j 2.8.0
     - com.querydsl -> querydsl-codegen 4.2.2:
         exclude:
@@ -93,8 +155,10 @@ require:
     - com.fasterxml.jackson.datatype -> jackson-datatype-jsr310 2.21.8
     - com.fasterxml.jackson.module -> jackson-module-afterburner 2.21.8
     - com.github.fge -> jackson-coreutils 1.8
-    - org.testng -> testng 6.9.10
-    - org.apache.poi -> poi 3.16
+    - org.testng -> testng 6.9.10:
+       exclude:
+        - org.apache.ant -> *
+    - org.apache.poi -> poi 4.1.2
     # amqp-client serve solo per l'invio via AMQP, non usato (si usa UDP/TCP)
     - org.graylog2 -> gelfj 1.1.16:
        exclude:
@@ -102,7 +166,7 @@ require:
     - org.apache.commons -> commons-csv 1.8
     - org.apache.commons -> commons-compress 1.28.0
     - io.micrometer -> micrometer-registry-prometheus 1.15.12
-    - org.postgresql ->  postgresql 42.2.29:
+    - org.postgresql -> postgresql 42.7.14:
        force: true
        exclude:
         - org.osgi -> org.osgi.core
@@ -123,7 +187,12 @@ require:
        force: true
        transitive: false
     - io.github.x-stream -> mxparser 1.2.2
-    - org.yaml -> snakeyaml 1.33:
+    # play usa ivy anche a runtime, per leggere l'ordine dei moduli da dependencies.yml
+    # (play.deps.YamlParser): la 2.5 è compatibile con le classi di play.deps
+    - org.apache.ivy -> ivy 2.5.2:
+       force: true
+       transitive: false
+    - org.yaml -> snakeyaml 2.7:
        force: true
     - org.dom4j -> dom4j 2.1.4:
        force: true

@@ -26,15 +26,25 @@ import models.Configuration;
 @Data
 public class ConfigurationOfficeDto {
 
+  /**
+   * Mapper condiviso e configurato una sola volta: ricrearlo a ogni chiamata ricalcolerebbe ogni
+   * volta i mapping (vedi PersonShowDto).
+   */
+  private static final ModelMapper MODEL_MAPPER = modelMapper();
+
+  private static ModelMapper modelMapper() {
+    ModelMapper modelMapper = new ModelMapper();
+    modelMapper.getConfiguration().setAmbiguityIgnored(true);
+    return modelMapper;
+  }
+
   private EpasParam epasParam;
   private String fieldValue;
   private String beginDate;
   private String endDate;
   
   public static ConfigurationOfficeDto build(Configuration configuration) {
-    ModelMapper modelMapper = new ModelMapper();
-    modelMapper.getConfiguration().setAmbiguityIgnored(true);
-    val configurationDto = modelMapper.map(configuration, ConfigurationOfficeDto.class);
+    val configurationDto = MODEL_MAPPER.map(configuration, ConfigurationOfficeDto.class);
     if (configuration.getEpasParam() != null) {
       configurationDto.setEpasParam(configuration.getEpasParam());
     }

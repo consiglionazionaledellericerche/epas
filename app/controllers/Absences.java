@@ -24,19 +24,20 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import com.google.common.collect.Table;
 import com.google.common.collect.TreeBasedTable;
+import common.security.PostOnly;
 import common.security.SecurityRules;
 import dao.AbsenceDao;
 import dao.AbsenceTypeDao;
 import dao.OfficeDao;
 import dao.PersonDao;
 import dao.PersonDayDao;
-import helpers.ImageUtils;
+import helpers.AttachmentFileNames;
 import it.cnr.iit.epas.DateUtility;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -155,6 +156,7 @@ public class Absences extends Controller {
    * @param absence     l'assenza
    * @param absenceFile il file associato a quella assenza
    */
+  @PostOnly
   public static void addAttach(@Required Absence absence, Blob absenceFile) {
 
     Verify.verify(absence.isPersistent(), "Assenza specificata inesistente!");
@@ -192,6 +194,7 @@ public class Absences extends Controller {
    * @param hours le ore da salvare
    * @param minutes i minuti da salvare
    */
+  @PostOnly
   public static void overtimeAbsence(Long absenceId, Integer hours, Integer minutes) {
     //TODO: va completata la business logic di questo metodo!!!
     Absence absence = absenceDao.getAbsenceById(absenceId);
@@ -222,6 +225,7 @@ public class Absences extends Controller {
    *
    * @param absenceId l'id della assenza
    */
+  @PostOnly
   public static void removeAttach(@Required Long absenceId) {
 
     Absence absence = absenceDao.getAbsenceById(absenceId);
@@ -337,13 +341,7 @@ public class Absences extends Controller {
     }
 
     response.setContentTypeIfNotSet(absence.getAbsenceFile().type());
-    String filename = String.format("assenza-%s-%s",
-        absence.getPersonDay().getPerson().getFullname().replace(" ", "-"), 
-        absence.getAbsenceDate());
-    if (ImageUtils.fileExtension(absence.getAbsenceFile()).isPresent()) {
-      filename = String.format("%s%s", filename, 
-          ImageUtils.fileExtension(absence.getAbsenceFile()).get());
-    }
+    String filename = AttachmentFileNames.forAbsence(absence);
 
     log.debug("Allegato relativo all'assenza: {}", absence.getAbsenceFile().getFile());
     renderBinary(absence.getAbsenceFile().get(), filename, absence.getAbsenceFile().length());
@@ -371,31 +369,27 @@ public class Absences extends Controller {
         Optional.<Person>absent(), Optional.fromNullable(code),
         new LocalDate(year, month, 1),
         new LocalDate(year, month, 1).dayOfMonth().withMaximumValue(),
-        Optional.<JustifiedTypeName>absent(), true, false);
-    byte[] buffer = new byte[1024];
+        Optional.<JustifiedTypeName>absent(), true, true);
+    Set<String> entryNames = Sets.newHashSet();
 
     for (Absence abs : absList) {
       // solo gli allegati delle persone della sede
       if (!abs.getPersonDay().getPerson().getOffice().equals(office)) {
         continue;
       }
+      // il file è letto per intero prima di aprire la voce: se la lettura fallisce
+      // nello zip non resta una voce troncata
+      byte[] content;
       try {
-
-        FileInputStream fis = new FileInputStream(abs.getAbsenceFile().getFile());
-
-        zos.putNextEntry(new ZipEntry(abs.getAbsenceFile().getFile().getName()));
-
-        int length;
-        while ((length = fis.read(buffer)) >= 0) {
-          zos.write(buffer, 0, length);
-        }
-
-        zos.closeEntry();
-
-        fis.close();
+        content = Files.readAllBytes(abs.getAbsenceFile().getFile().toPath());
       } catch (IOException ex) {
-        ex.printStackTrace();
+        log.warn("Impossibile aggiungere allo zip l'allegato dell'assenza {}", abs.id, ex);
+        continue;
       }
+      zos.putNextEntry(new ZipEntry(AttachmentFileNames.uniqueName(entryNames,
+          AttachmentFileNames.forAbsence(abs))));
+      zos.write(content);
+      zos.closeEntry();
     }
 
     zos.close();

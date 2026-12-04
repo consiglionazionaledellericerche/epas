@@ -89,7 +89,10 @@ Requisiti
    riconosciuti e le richieste di quei proxy vengono rifiutate. L'ordine non conta.
 
 #. **PROTOCOL=https** se il proxy serve ePAS in https, così gli indirizzi generati
-   dall'applicazione usano lo schema corretto.
+   dall'applicazione usano lo schema corretto e i cookie di sessione hanno l'attributo
+   *Secure*. Se ePAS deve essere raggiunto anche in http (es. direttamente sulla porta
+   9000), impostare ``SESSION_SECURE=false``: altrimenti il browser non invia il cookie di
+   sessione in http e il login non funziona.
 
 Header di sicurezza
 -------------------
@@ -108,13 +111,75 @@ nginx e Traefik).
   iframe di altri siti (protezione dal clickjacking). ePAS non usa iframe di altri domini.
 * **Referrer-Policy**: agli altri siti (es. le CDN) viene inviata solo l'origine, non
   l'indirizzo completo della pagina con i parametri.
-* **Secure e HttpOnly sui cookie**: i cookie di Play (``PLAY_SESSION``, ``PLAY_FLASH``,
-  ``PLAY_ERRORS``) escono senza questi attributi. *Secure* impedisce l'invio del cookie
-  su http, *HttpOnly* la lettura da JavaScript; il JavaScript di ePAS non legge questi
-  cookie.
+* **Secure e HttpOnly sui cookie**: *Secure* impedisce l'invio del cookie su http,
+  *HttpOnly* la lettura da JavaScript. ePAS imposta *HttpOnly* sui suoi cookie
+  (``PLAY_SESSION``, ``PLAY_FLASH``, ``PLAY_ERRORS``) e, con ``PROTOCOL=https``, anche
+  *Secure*. Le regole sul proxy degli esempi servono per le versioni precedenti o con
+  ``SESSION_SECURE=false``; se i cookie hanno già *Secure* non li modificano.
 
 Una *Content-Security-Policy* per ora non è indicata: le pagine usano script inline e
 diverse CDN, e la policy va preparata insieme all'applicazione.
+
+Il server HTTP di ePAS (Netty 3)
+--------------------------------
+
+Le richieste HTTP le riceve Netty 3.10.6, il server integrato in Play 1.5.3. Netty 3 non è
+più mantenuto e ha vulnerabilità note che non saranno corrette: si eliminano solo cambiando
+versione di Play. Le più rilevanti permettono l'*HTTP request smuggling*, cioè di far
+interpretare una richiesta in modo diverso al proxy e a ePAS:
+
+* `CVE-2019-20444 <https://nvd.nist.gov/vuln/detail/CVE-2019-20444>`_: righe di header
+  senza i due punti;
+* `CVE-2019-16869 <https://nvd.nist.gov/vuln/detail/CVE-2019-16869>`_: spazi tra il nome
+  dell'header e i due punti.
+
+Sono mitigate dal proxy, a due condizioni:
+
+* la porta 9000 è raggiungibile solo dal proxy (vedi i `Requisiti`_);
+* il proxy non inoltra a ePAS gli header malformati: Apache rifiuta la richiesta con
+  ``HttpProtocolOptions Strict``, nginx scarta gli header non validi
+  (``ignore_invalid_headers``, attivo di default), Traefik rifiuta la richiesta di
+  default.
+
+Per questo il proxy non è facoltativo. Le eccezioni accettate nell'analisi delle
+vulnerabilità dell'immagine docker, con il motivo e la scadenza, sono in
+``.trivyignore.yaml``.
+
+Netty ha inoltre limiti fissi sulla dimensione delle richieste:
+
+* **request line** (metodo, indirizzo con i parametri, versione HTTP): al massimo 4096 byte;
+* **header**: circa 8192 byte in tutto, sommando tutti gli header della richiesta.
+
+Una richiesta oltre questi limiti viene scartata: ePAS registra nel log
+``Request exceeds 8192 bytes`` (anche quando a superare il limite è la request line) e
+chiude la connessione senza rispondere. Il client riceve l'errore generico del proxy, ad
+esempio ``502 Proxy Error`` da Apache.
+
+I proxy non hanno limiti equivalenti a quelli di Netty, quindi non possono fermare tutte
+queste richieste prima che arrivino a ePAS:
+
+* **request line**: Apache può applicare lo stesso limite di Netty con
+  ``LimitRequestLine 4095`` (vedi l'esempio) e rispondere ``414``. Il limite coincide
+  solo con le richieste HTTP/1.1, con ``ProxyPass`` che inoltra ``/`` su ``/`` come
+  nell'esempio e con gli indirizzi già codificati, come quelli inviati dai browser. Con
+  HTTP/2 (``Protocols h2``) Apache controlla solo la lunghezza del percorso, senza metodo
+  e versione; un ``ProxyPass`` che cambia il prefisso cambia la lunghezza della richiesta
+  inoltrata; se il client invia caratteri non codificati (es. byte UTF-8) Apache li
+  codifica prima di inoltrarli. In questi casi la request line che arriva a ePAS può
+  superare comunque i 4096 byte e il client riceve un ``502``. nginx
+  e Traefik non hanno un limite separato sulla request line che non riduca anche quello
+  sugli header: con i loro valori di default una request line tra 4 e 8 KB arriva a ePAS.
+* **header**: nessuno dei proxy ha un limite sul totale degli header uguale a quello di
+  Netty. Ridurre i limiti del proxy (es. ``large_client_header_buffers`` di nginx o
+  ``maxHeaderBytes`` di Traefik, che con HTTP/2 conta anche un costo fisso per ogni
+  header) respingerebbe richieste che Netty accetta, ad esempio un unico cookie di 5 KB. In
+  più il proxy aggiunge i suoi header (``X-Forwarded-*``) prima di inoltrare la richiesta.
+
+Il limite sul totale degli header si raggiunge più facilmente con molti cookie. Il browser
+invia a ePAS anche i cookie impostati da altre applicazioni sul dominio padre (es. su
+``.example.it`` per ``epas.example.it``). Se nel log di ePAS compare
+``Request exceeds 8192 bytes``, la causa va cercata nel log di accesso del proxy, tra le
+richieste con risposta ``502`` nello stesso momento.
 
 Apache
 ------
@@ -170,7 +235,12 @@ potrebbero non avere effetto. Creare il file
    # Limiti sugli header
    LimitRequestFields      50
    LimitRequestFieldSize   8190
-   LimitRequestLine        8190
+   # Netty accetta request line fino a 4096 byte (CRLF escluso). Apache con la riga
+   # terminata da CRLF accetta un byte oltre il limite, quindi 4095 corrisponde a 4096:
+   # oltre risponde Apache con 414 invece di inoltrare una richiesta che ePAS scarterebbe
+   # (vedi "Il server HTTP di ePAS"). Vale per tutti i siti di questo Apache: anche gli
+   # altri VirtualHost risponderanno 414 alle request line oltre i 4 KB
+   LimitRequestLine        4095
 
 e abilitarlo con ``sudo a2enconf epas-hardening``.
 
@@ -425,7 +495,8 @@ container di Traefik:
            - subnet: 172.30.0.0/24
 
 Traefik aggiunge l'header HSTS solo alle risposte in https. Non può aggiungere *Secure* e
-*HttpOnly* ai cookie della risposta del backend.
+*HttpOnly* ai cookie della risposta del backend: con Traefik impostare ``PROTOCOL=https``,
+così li aggiunge ePAS.
 
 La configurazione dei certificati (es. Let's Encrypt) dipende dall'installazione e non è
 riportata.
@@ -447,6 +518,18 @@ Le richieste con header non validi devono essere rifiutate dal proxy con
 
    printf 'GET / HTTP/1.1\r\nHost: epas.example.it\r\nFoo : bar\r\nConnection: close\r\n\r\n' \
      | openssl s_client -quiet -connect epas.example.it:443 -servername epas.example.it 2>/dev/null | head -1
+
+Con Apache una request line più lunga del limite di Netty deve essere rifiutata con
+``414``. Il comando invia una request line di 4097 byte (``GET /login?x=``, 4075
+caratteri e `` HTTP/1.1``), la più corta che Netty scarta. Un ``502`` indica che la richiesta è arrivata a ePAS ed è stata scartata da
+Netty, cioè che manca ``LimitRequestLine 4095``. Con nginx e Traefik il ``502`` è il
+risultato atteso (vedi "Il server HTTP di ePAS"). Il controllo usa HTTP/1.1 perché con
+HTTP/2 i limiti sulla request line sono applicati in modo diverso:
+
+.. code-block:: bash
+
+   curl --http1.1 -s -o /dev/null -w '%{http_code}\n' \
+     "https://epas.example.it/login?x=$(head -c 4075 /dev/zero | tr '\0' a)"
 
 Le risposte non devono riportare l'header ``Server`` di ePAS (``Play! Framework`` e la
 versione); nginx lo rimuove di default, con Apache e Traefik va configurato come negli

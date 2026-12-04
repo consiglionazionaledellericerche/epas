@@ -17,6 +17,7 @@
 
 package controllers;
 
+import common.security.PostOnly;
 import controllers.Resecure.NoCheck;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -33,8 +34,8 @@ import play.mvc.Util;
  *
  * <p>Il comportamento dipende dal parametro di configurazione csrf.mode:
  * <ul>
- *   <li>off (default): nessuna verifica;</li>
- *   <li>report: le richieste non valide sono solo segnalate nel log;</li>
+ *   <li>off: nessuna verifica;</li>
+ *   <li>report (default): le richieste non valide sono solo segnalate nel log;</li>
  *   <li>enforce: le richieste non valide sono rifiutate con 403.</li>
  * </ul>
  * Sono verificate:
@@ -44,7 +45,9 @@ import play.mvc.Util;
  *     (inserito automaticamente dal tag #{form});</li>
  *   <li>tutte le richieste che il browser dichiara provenienti da un altro sito e che non
  *     sono navigazioni (header Fetch Metadata), per esempio un'immagine in una pagina
- *     esterna che punta ad un'azione di ePAS.</li>
+ *     esterna che punta ad un'azione di ePAS;</li>
+ *   <li>le richieste GET/HEAD alle azioni annotate con PostOnly, che modificano dati e
+ *     quindi devono arrivare in POST con il token (altrimenti basterebbe un link).</li>
  * </ul>
  * Sono escluse le azioni annotate con NoCheck e le richieste dei client REST, cioè quelle con
  * header Authorization che il browser non dichiara provenienti da un altro sito (header
@@ -54,10 +57,21 @@ import play.mvc.Util;
 public class CsrfProtection extends Controller {
 
   static final String CSRF_MODE = "csrf.mode";
+  // usata se csrf.mode non è impostato o non è valido
+  static final CsrfMode DEFAULT_MODE = CsrfMode.REPORT;
   private static final String CSRF_PARAM = "authenticityToken";
   // in play gli header della richiesta hanno il nome in minuscolo
   private static final String CSRF_HEADER = "x-csrf-token";
   private static final String AUTHORIZATION_HEADER = "authorization";
+  /**
+   * Header della risposta 403 della verifica, con il codice del motivo: il javascript lo usa
+   * per riconoscere il rifiuto e spiegare all'utente cosa è successo.
+   */
+  static final String REJECTED_HEADER = "X-CSRF-Rejected";
+  /** Argomento della richiesta che segnala alla pagina 403 il rifiuto della verifica. */
+  static final String REJECTED_ARG = "csrfRejected";
+  /** Chiave del token nella sessione di Play (Scope.Session.AT_KEY, non pubblica). */
+  private static final String SESSION_TOKEN_KEY = "___AT";
   private static final String FETCH_SITE_HEADER = "sec-fetch-site";
   private static final String FETCH_MODE_HEADER = "sec-fetch-mode";
   private static final String ORIGIN_HEADER = "origin";
@@ -65,6 +79,7 @@ public class CsrfProtection extends Controller {
   private static final String USER_AGENT_HEADER = "user-agent";
   private static final String USERNAME = "username";
   private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "OPTIONS");
+  private static final Set<String> TRUE_VALUES = Set.of("true", "on", "yes", "1");
   private static final Set<String> FORM_CONTENT_TYPES =
       Set.of("application/x-www-form-urlencoded", "multipart/form-data");
 
@@ -75,22 +90,44 @@ public class CsrfProtection extends Controller {
     if (mode == CsrfMode.OFF) {
       return;
     }
-    String problem;
+    CsrfProblem problem;
     try {
       problem = csrfProblem();
     } catch (Exception ex) {
       log.error("Errore durante la verifica del token CSRF per {} {}",
           request.method, request.path, ex);
       // in enforce una verifica non completata non lascia passare la richiesta
-      problem = mode == CsrfMode.ENFORCE ? "errore nella verifica" : null;
+      problem = mode == CsrfMode.ENFORCE ? CsrfProblem.CHECK_ERROR : null;
     }
     if (problem == null) {
       return;
     }
+    reject(mode, problem);
+  }
+
+  /**
+   * Per le azioni che modificano dati solo in alcuni casi non esprimibili con PostOnly: va
+   * chiamato nel ramo che modifica i dati e applica la stessa verifica di PostOnly.
+   */
+  @Util
+  public static void checkPostOnly() {
+    final CsrfMode mode = csrfMode();
+    if (mode == CsrfMode.OFF || !"GET".equals(request.method) && !"HEAD".equals(request.method)
+        || isRestClient()) {
+      return;
+    }
+    reject(mode, CsrfProblem.POST_ONLY);
+  }
+
+  @Util
+  private static void reject(CsrfMode mode, CsrfProblem problem) {
     log.warn("Richiesta CSRF non valida ({}): method={}, path={}, action={}, user={}, "
-        + "referer={}, user-agent={}", problem, request.method, request.path, request.action,
-        session.get(USERNAME), headerValue(REFERER_HEADER), headerValue(USER_AGENT_HEADER));
+        + "referer={}, user-agent={}", problem.description, request.method, request.path,
+        request.action, session.get(USERNAME), headerValue(REFERER_HEADER),
+        headerValue(USER_AGENT_HEADER));
     if (mode == CsrfMode.ENFORCE) {
+      response.setHeader(REJECTED_HEADER, problem.code);
+      request.args.put(REJECTED_ARG, problem);
       forbidden("Richiesta non valida, ricaricare la pagina e riprovare.");
     }
   }
@@ -99,7 +136,7 @@ public class CsrfProtection extends Controller {
    * Il motivo per cui la richiesta non supera la verifica, null se la supera.
    */
   @Util
-  static String csrfProblem() {
+  static CsrfProblem csrfProblem() {
     if (getActionAnnotation(NoCheck.class) != null
         || getControllerInheritedAnnotation(NoCheck.class) != null
         || isRestClient()) {
@@ -107,12 +144,33 @@ public class CsrfProtection extends Controller {
     }
     if ("cross-site".equals(headerValue(FETCH_SITE_HEADER))
         && !"navigate".equals(headerValue(FETCH_MODE_HEADER))) {
-      return "richiesta da un altro sito";
+      return CsrfProblem.CROSS_SITE;
     }
     if (SAFE_METHODS.contains(request.method)) {
-      return null;
+      return isPostOnlyRequest() ? CsrfProblem.POST_ONLY : null;
     }
-    return isTokenValid() ? null : "token assente o non valido";
+    return tokenProblem();
+  }
+
+  /**
+   * Richiesta in GET/HEAD ad un'azione PostOnly che modificherebbe i dati. Le OPTIONS non
+   * arrivano ad eseguire l'azione.
+   */
+  @Util
+  private static boolean isPostOnlyRequest() {
+    if ("OPTIONS".equals(request.method)) {
+      return false;
+    }
+    final PostOnly postOnly = getActionAnnotation(PostOnly.class);
+    if (postOnly == null) {
+      return false;
+    }
+    if (postOnly.confirmParam().isEmpty()) {
+      return true;
+    }
+    final String value = params.get(postOnly.confirmParam());
+    // stessi valori che il binder di play converte in true
+    return value != null && TRUE_VALUES.contains(value.trim().toLowerCase());
   }
 
   /**
@@ -137,19 +195,35 @@ public class CsrfProtection extends Controller {
   }
 
   /**
-   * Il token è letto dall'header X-CSRF-Token e, solo per i form, dal parametro
+   * Il problema del token inviato, null se è quello della sessione.
+   *
+   * <p>Il token è letto dall'header X-CSRF-Token e, solo per i form, dal parametro
    * authenticityToken: leggere i parametri di una richiesta json consumerebbe il corpo che
-   * l'azione deve ancora leggere.
+   * l'azione deve ancora leggere.</p>
+   *
+   * <p>Un token diverso da quello della sessione è di solito quello di una pagina aperta in
+   * una sessione precedente: con il login locale la pagina di login crea il token prima
+   * dell'autenticazione, quindi dopo un logout e un nuovo login la sessione ha già un token
+   * diverso (INVALID_TOKEN). Solo una sessione appena creata nella stessa richiesta, per
+   * esempio dal login automatico OAuth, non ha ancora un token (NEW_SESSION). Una sessione
+   * locale scaduta non arriva qui: Resecure.checkAccess rimanda prima al login.</p>
    */
   @Util
-  private static boolean isTokenValid() {
+  private static CsrfProblem tokenProblem() {
     String token = headerValue(CSRF_HEADER);
     if (token == null && isFormRequest()) {
       token = params.get(CSRF_PARAM);
     }
-    return token != null && MessageDigest.isEqual(
-        token.getBytes(StandardCharsets.UTF_8),
-        session.getAuthenticityToken().getBytes(StandardCharsets.UTF_8));
+    if (token == null || token.isEmpty()) {
+      return CsrfProblem.MISSING_TOKEN;
+    }
+    // da controllare prima di getAuthenticityToken(), che crea il token se manca
+    final boolean newSession = !session.contains(SESSION_TOKEN_KEY);
+    if (MessageDigest.isEqual(token.getBytes(StandardCharsets.UTF_8),
+        session.getAuthenticityToken().getBytes(StandardCharsets.UTF_8))) {
+      return null;
+    }
+    return newSession ? CsrfProblem.NEW_SESSION : CsrfProblem.INVALID_TOKEN;
   }
 
   @Util
@@ -166,14 +240,51 @@ public class CsrfProtection extends Controller {
 
   @Util
   static CsrfMode csrfMode() {
-    val value = Play.configuration.getProperty(CSRF_MODE, "off").trim();
+    val value = Play.configuration.getProperty(CSRF_MODE, DEFAULT_MODE.name()).trim();
     for (CsrfMode mode : CsrfMode.values()) {
       if (mode.name().equalsIgnoreCase(value)) {
         return mode;
       }
     }
-    log.warn("Valore '{}' non valido per {}, verifica CSRF disattivata", value, CSRF_MODE);
-    return CsrfMode.OFF;
+    log.warn("Valore '{}' non valido per {}, uso {}", value, CSRF_MODE,
+        DEFAULT_MODE.name().toLowerCase());
+    return DEFAULT_MODE;
+  }
+
+  /**
+   * Motivo per cui una richiesta non supera la verifica: la descrizione è per il log, il
+   * codice per l'header X-CSRF-Rejected della risposta. Pubblico perché la pagina 403 legge
+   * isStalePage().
+   */
+  public enum CsrfProblem {
+    CROSS_SITE("cross-site", "richiesta da un altro sito", false),
+    MISSING_TOKEN("missing-token", "token assente", false),
+    NEW_SESSION("new-session",
+        "token di una sessione precedente, la sessione corrente è appena stata creata", true),
+    INVALID_TOKEN("invalid-token", "token diverso da quello della sessione, di solito di una "
+        + "pagina aperta prima di un nuovo login", true),
+    // GET o HEAD, il metodo è comunque nella riga di log
+    POST_ONLY("post-only", "azione che modifica dati richiesta in GET", false),
+    CHECK_ERROR("check-error", "errore nella verifica", false);
+
+    final String code;
+    final String description;
+    private final boolean stalePage;
+
+    CsrfProblem(String code, String description, boolean stalePage) {
+      this.code = code;
+      this.description = description;
+      this.stalePage = stalePage;
+    }
+
+    /**
+     * Il token è quello di una pagina aperta in un'altra sessione: ricaricare la pagina
+     * risolve. Per gli altri motivi (token assente, richiesta da un altro sito, errore)
+     * ricaricare non basta.
+     */
+    public boolean isStalePage() {
+      return stalePage;
+    }
   }
 
   /**

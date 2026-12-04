@@ -18,13 +18,13 @@ package controllers;
 
 import com.google.common.base.Optional;
 import com.querydsl.core.QueryResults;
+import common.security.PostOnly;
 import common.security.SecurityRules;
 import dao.NotificationDao;
 import dao.NotificationDao.NotificationFilter;
 import lombok.val;
 import manager.NotificationManager;
 
-import java.util.List;
 import javax.inject.Inject;
 import models.Notification;
 import play.mvc.Controller;
@@ -75,6 +75,7 @@ public class Notifications extends Controller {
 
   /**
    * Mark a notification as read and redirect the user to the url referred by the notification.
+   * Raggiunta con un link GET dal menu delle notifiche: come read non ha @PostOnly.
    *
    * @param id id of the Notification to read
    */
@@ -89,7 +90,9 @@ public class Notifications extends Controller {
   }
 
   /**
-   * Questa chiamata si assume che sia sempre POST+ajax.
+   * Segna la notifica come letta e mostra l'elenco aggiornato. È chiamata anche in GET dal
+   * menu delle notifiche (link con data-async): non ha @PostOnly perché l'unico effetto è
+   * segnare come letta una notifica dell'utente.
    *
    * @param id id of the Notification to read
    */
@@ -106,18 +109,14 @@ public class Notifications extends Controller {
   /**
    * Questa chiamata si assume che sia sempre POST+ajax.
    */
+  @PostOnly
   public static void readAll(String message, NotificationFilter filter) {
 
     rules.checkIfPermitted();
-    List<Notification> list = notificationDao.listAllFor(Security.getUser().get(),
-        Optional.fromNullable(message), Optional.fromNullable(filter), Optional.absent());
-    for (Notification notification : list) {
-      if (notification.isRead()) {
-        continue;
-      }
-      notification.setRead(true);
-      notification.save();
-    }
+    // Un solo UPDATE: il salvataggio di una notifica alla volta (con un flush ciascuna) durava
+    // decine di minuti per gli utenti con molte notifiche (issue #793).
+    notificationDao.markAllRead(Security.getUser().get(),
+        Optional.fromNullable(message), Optional.fromNullable(filter));
 
     list(message, filter);
   }

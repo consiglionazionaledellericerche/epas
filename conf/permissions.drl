@@ -60,6 +60,7 @@ import models.flows.enumerate.CompetenceRequestType;
 import models.base.InformationRequest;
 import models.informationrequests.IllnessRequest;
 import models.informationrequests.InformationRequestEvent;
+import models.flows.enumerate.InformationRequestEventType;
 import models.informationrequests.ServiceRequest;
 import models.informationrequests.TeleworkRequest;
 import models.informationrequests.ParentalLeaveRequest;
@@ -630,7 +631,7 @@ when
   $prt: PersonReperibilityType() from $p.reperibilityTypes
   $rep: PersonReperibility() from $prt.personReperibilities
   $cr: CompetenceRequest(person == $rep.person && managerApprovalRequired == true 
-         && managerApproved == null, flowEnded == false,
+         && !isManagerApproved(), flowEnded == false,
          type == CompetenceRequestType.CHANGE_REPERIBILITY_REQUEST)
   $c: PermissionCheck(action in (
           "CompetenceRequests.approval",
@@ -926,7 +927,7 @@ rule EmployCanDeleteSpecificAbsenceRequest
 when
   UsersRolesOffices(role.name == Role.EMPLOYEE)
   $ar: AbsenceRequest(person == currentOperator.person, flowEnded == false,
-  		managerApproved == null, administrativeApproved == null, officeHeadApproved == null)
+  		!isManagerApproved(), !isAdministrativeApproved(), !isOfficeHeadApproved())
   $c: PermissionCheck( action in ("AbsenceRequests.delete" ), target==$ar, granted == false)
 then
   $c.grant();
@@ -972,7 +973,7 @@ rule EmployCanDeleteSpecificInformationRequest
 when
   UsersRolesOffices(role.name == Role.EMPLOYEE)
   $ir: InformationRequest(person == currentOperator.person, flowEnded == false,
-  		officeHeadApproved == null)
+  		!isOfficeHeadApproved())
   $c: PermissionCheck( action in ("InformationRequests.delete" ), target==$ir, granted == false)
 then
   $c.grant();
@@ -1015,6 +1016,7 @@ when
 			"AbsenceRequests.save",
 			"AbsenceRequests.list",
 			"AbsenceRequests.listToApprove",
+			"AbsenceRequests.listApproved",
 			"AbsenceRequests.vacationsToApprove",
 			"AbsenceRequests.compensatoryRestsToApprove",
 			"AbsenceRequests.permissionsToApprove",
@@ -1081,6 +1083,7 @@ when
 			"AbsenceRequests.save",
 			"AbsenceRequests.list",
 			"AbsenceRequests.listToApprove",
+			"AbsenceRequests.listApproved",
 			"AbsenceRequests.vacationsToApprove",
 			"AbsenceRequests.compensatoryRestsToApprove",
 			"AbsenceRequests.permissionsToApprove",
@@ -1134,6 +1137,21 @@ when
 			"InformationRequests.show"
 	), target == $ir, granted == false)
 
+then
+  $c.grant();
+end
+
+/* Il responsabile di gruppo vede il dettaglio dei flussi informativi che ha approvato o
+   respinto, anche dopo la loro conclusione: sono quelli della sua scheda dei flussi terminati
+   (InformationRequestDao.totallyApproved). */
+rule groupManagerShowsHandledInformationRequests
+when
+  UsersRolesOffices(role.name == Role.GROUP_MANAGER)
+  $ir: InformationRequest(flowEnded == true)
+  exists InformationRequestEvent(owner != null && owner.id == currentOperator.id,
+      eventType == InformationRequestEventType.MANAGER_ACKNOWLEDGMENT
+      || eventType == InformationRequestEventType.MANAGER_REFUSAL) from $ir.events
+  $c: PermissionCheck(action == "InformationRequests.show", target == $ir, granted == false)
 then
   $c.grant();
 end
@@ -1659,6 +1677,7 @@ when
 		"AbsenceRequests.save",
 		"AbsenceRequests.list",
 		"AbsenceRequests.listToApprove",
+		"AbsenceRequests.listApproved",
 		"AbsenceRequests.vacationsToApprove",
 
 		"AbsenceRequests.compensatoryRestsToApprove",
@@ -1690,6 +1709,7 @@ when
         "AbsenceRequests.save",
         "AbsenceRequests.list",
         "AbsenceRequests.listToApprove",
+        "AbsenceRequests.listApproved",
         "AbsenceRequests.vacationsToApprove",
         "AbsenceRequests.compensatoryRestsToApprove",
         "AbsenceRequests.permissionsToApprove",
@@ -1785,6 +1805,7 @@ when
         "AbsenceRequests.save",
         "AbsenceRequests.list",
         "AbsenceRequests.listToApprove",
+        "AbsenceRequests.listApproved",
         "AbsenceRequests.vacationsToApprove",
         "AbsenceRequests.compensatoryRestsToApprove",
         "AbsenceRequests.permissionsToApprove",
@@ -1962,6 +1983,7 @@ when
         "AbsenceRequests.vacationsToApprove",
         "AbsenceRequests.compensatoryRestsToApprove",
         "AbsenceRequests.listToApprove",
+        "AbsenceRequests.listApproved",
         "AbsenceRequests.permissionsToApprove",
         "AbsenceRequests.vacationsPastYearAfterDeadlineToApprove",
 		"AbsenceRequests.vacationsDelayToApprove",
@@ -3974,6 +3996,45 @@ then
  $c.grant();
 end
 */
+
+/*
+ * Azioni del vecchio calendario di turni e reperibilità (portale sistorg): oltre al ruolo
+ * serve che il turno o la reperibilità siano di una sede su cui si ha quel ruolo.
+ */
+rule ManageShift_InOffice
+when
+ $uro: UsersRolesOffices()
+ $o: Office( usersRolesOffices contains $uro)
+ Role(name == "shiftManager") from $uro.role
+ $c: PermissionCheck(action in (
+        "Shift.personList",
+        "Shift.timeTable",
+        "Shift.find",
+        "Shift.update",
+        "Shift.exportMonthCalAsPDF",
+        "Shift.absence"
+       ), target == $o, granted == false)
+then
+ $c.grant();
+end
+
+rule ManageReperibility_InOffice
+when
+ $uro: UsersRolesOffices()
+ $o: Office( usersRolesOffices contains $uro)
+ Role(name == "reperibilityManager") from $uro.role
+ $c: PermissionCheck(action in (
+        "Reperibility.personList",
+        "Reperibility.find",
+        "Reperibility.who",
+        "Reperibility.absence",
+        "Reperibility.whoIsAbsent",
+        "Reperibility.update",
+        "Reperibility.changePeriods"
+       ), target == $o, granted == false)
+then
+ $c.grant();
+end
 
 rule ManageShift
 when

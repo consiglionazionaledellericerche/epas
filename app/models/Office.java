@@ -19,6 +19,7 @@ package models;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
+import common.security.PermissionsDataListener;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Collection;
@@ -28,6 +29,7 @@ import java.util.stream.Collectors;
 import javax.persistence.CascadeType;
 import javax.persistence.Column;
 import javax.persistence.Entity;
+import javax.persistence.EntityListeners;
 import javax.persistence.FetchType;
 import javax.persistence.ManyToOne;
 import javax.persistence.OneToMany;
@@ -35,6 +37,7 @@ import javax.persistence.PrePersist;
 import javax.persistence.PreUpdate;
 import javax.persistence.Transient;
 import javax.validation.constraints.NotNull;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import manager.configurations.EpasParam;
@@ -45,6 +48,7 @@ import models.flows.Group;
 import org.hibernate.envers.Audited;
 import org.hibernate.envers.NotAudited;
 import org.joda.time.LocalDate;
+import play.data.binding.NoBinding;
 import play.data.validation.Required;
 import play.data.validation.Unique;
 
@@ -54,6 +58,7 @@ import play.data.validation.Unique;
  */
 @Getter
 @Setter
+@EntityListeners(PermissionsDataListener.class)
 @Entity
 @Audited
 public class Office extends PeriodModel implements IPropertiesInPeriodOwner {
@@ -86,52 +91,80 @@ public class Office extends PeriodModel implements IPropertiesInPeriodOwner {
   private boolean headQuarter = false;
 
   @OneToMany(mappedBy = "owner", cascade = {CascadeType.REMOVE})
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private List<User> users = Lists.newArrayList();
 
   @OneToMany(mappedBy = "office", cascade = {CascadeType.REMOVE})
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private List<BadgeSystem> badgeSystems = Lists.newArrayList();
 
   @OneToMany(mappedBy = "office")
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private List<PersonOffice> personOffices = Lists.newArrayList();
 
   @OneToMany(mappedBy = "office", cascade = {CascadeType.REMOVE})
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private List<Configuration> configurations = Lists.newArrayList();
 
   @OneToMany(mappedBy = "office", cascade = {CascadeType.REMOVE})
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private List<PersonReperibilityType> personReperibilityTypes = Lists.newArrayList();
   
   @OneToMany(mappedBy = "office", cascade = {CascadeType.REMOVE})
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private List<ShiftCategories> shiftCategories = Lists.newArrayList();
 
   
   @OneToMany(mappedBy = "office", cascade = {CascadeType.REMOVE})
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private List<UsersRolesOffices> usersRolesOffices = Lists.newArrayList();
 
   @OneToMany(mappedBy = "office", cascade = {CascadeType.REMOVE})
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private List<Group> groups = Lists.newArrayList();
 
   @NotAudited
   @OneToMany(mappedBy = "office")
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private List<WorkingTimeType> workingTimeType = Lists.newArrayList();
 
   @NotAudited
   @OneToMany(mappedBy = "office")
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private List<TimeSlot> timeSlots = Lists.newArrayList();
 
   @NotAudited
   @OneToMany(mappedBy = "office")
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private List<ShiftTimeTable> shiftTimeTable = Lists.newArrayList();
 
   @NotAudited
   @OneToMany(mappedBy = "office")
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private List<TotalOvertime> totalOvertimes = Lists.newArrayList();
 
   @NotAudited
   @OneToMany(mappedBy = "office")
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private List<Attachment> attachments = Lists.newArrayList();
   
   @NotAudited
   @OneToMany(mappedBy = "office")
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private List<MealTicket> tickets = Lists.newArrayList();
 
   @NotAudited

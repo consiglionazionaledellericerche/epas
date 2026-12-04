@@ -19,7 +19,8 @@ package dao;
 import dao.filter.PersonOfficeFilter;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -33,7 +34,7 @@ import com.google.common.base.Preconditions;
 import com.google.common.collect.Lists;
 import com.google.inject.Provider;
 import com.querydsl.core.BooleanBuilder;
-import com.querydsl.jpa.JPQLQuery;
+import com.querydsl.jpa.JPAExpressions;
 import com.querydsl.jpa.JPQLQueryFactory;
 
 import lombok.val;
@@ -44,6 +45,7 @@ import models.UsersRolesOffices;
 import models.base.InformationRequest;
 import models.base.query.QInformationRequest;
 import models.enumerate.InformationType;
+import models.flows.enumerate.InformationRequestEventType;
 import models.flows.query.QAffiliation;
 import models.flows.query.QGroup;
 import models.informationrequests.IllnessRequest;
@@ -51,6 +53,7 @@ import models.informationrequests.ParentalLeaveRequest;
 import models.informationrequests.ServiceRequest;
 import models.informationrequests.TeleworkRequest;
 import models.informationrequests.query.QIllnessRequest;
+import models.informationrequests.query.QInformationRequestEvent;
 import models.informationrequests.query.QParentalLeaveRequest;
 import models.informationrequests.query.QServiceRequest;
 import models.informationrequests.query.QTeleworkRequest;
@@ -117,7 +120,7 @@ public class InformationRequestDao extends DaoBase {
       List<InformationRequest> queryResults = getQueryFactory().selectFrom(informationRequest)
           .join(informationRequest.person, person).fetchJoin()
           .join(person.affiliations, affiliation)
-            .on(affiliation.beginDate.before(LocalDate.now())
+            .on(affiliation.beginDate.loe(LocalDate.now())
                 .and(affiliation.endDate.isNull().or(affiliation.endDate.after(LocalDate.now()))))
           .join(affiliation.group, group)
           .where(group.manager.eq(signer).and(groupManagerQuery(officeList, conditions, signer)))
@@ -445,37 +448,48 @@ public class InformationRequestDao extends DaoBase {
       InformationType informationType, Person signer, BooleanBuilder conditions) {
     final QInformationRequest informationRequest = QInformationRequest.informationRequest;
 
-    if (uros.stream().anyMatch(uro -> uro.getRole().getName().equals(Role.SEAT_SUPERVISOR)
-        || uro.getRole().getName().equals(Role.PERSONNEL_ADMIN))) {
-      List<Office> officeList = uros.stream().map(u -> u.getOffice()).collect(Collectors.toList());
-      conditions = seatSupervisorQuery(officeList, conditions, signer);
-      return getQueryFactory().selectFrom(informationRequest).where(conditions).fetch();
-    } else {
+    List<Office> officeList = officesWithRole(uros, Role.SEAT_SUPERVISOR);
+    if (officeList.isEmpty()) {
       return Lists.newArrayList();
     }
+    return getQueryFactory().selectFrom(informationRequest)
+        .where(seatSupervisorQuery(officeList, conditions, signer)).fetch();
   }
 
   /**
-   * Lista delle InformationRequest da Approvare come responsabile di sede.
+   * Lista delle InformationRequest da Approvare come amministratore del personale.
    */
   private List<InformationRequest> toApproveResultsAsPersonnelAdmin(List<UsersRolesOffices> uros,
       InformationType informationType, Person signer, BooleanBuilder conditions) {
     final QInformationRequest informationRequest = QInformationRequest.informationRequest;
 
-    if (uros.stream().anyMatch(uro -> uro.getRole().getName().equals(Role.PERSONNEL_ADMIN))) {
-      List<Office> officeList = uros.stream().map(u -> u.getOffice()).collect(Collectors.toList());
-      conditions = personnelAdminQuery(officeList, conditions, signer);
-      return getQueryFactory().selectFrom(informationRequest).where(conditions).fetch();
-    } else {
+    List<Office> officeList = officesWithRole(uros, Role.PERSONNEL_ADMIN);
+    if (officeList.isEmpty()) {
       return Lists.newArrayList();
     }
+    return getQueryFactory().selectFrom(informationRequest)
+        .where(personnelAdminQuery(officeList, conditions, signer)).fetch();
   }
 
+  /**
+   * Le sedi su cui l'utente ha almeno uno dei ruoli indicati.
+   *
+   * @param uros      i ruoli dell'utente
+   * @param roleNames i nomi dei ruoli
+   * @return le sedi, senza ripetizioni.
+   */
+  private static List<Office> officesWithRole(List<UsersRolesOffices> uros,
+      String... roleNames) {
+    final List<String> names = Arrays.asList(roleNames);
+    return uros.stream().filter(uro -> names.contains(uro.getRole().getName()))
+        .map(UsersRolesOffices::getOffice).distinct().collect(Collectors.toList());
+  }
 
   /**
-   * Ritorna le condizioni con l'aggiunta di quelle relative al responsabile di sede.
+   * Ritorna le condizioni con l'aggiunta di quelle relative al responsabile di sede, senza
+   * modificare quelle passate.
    *
-   * @param officeList la lista delle sedi
+   * @param officeList le sedi su cui il firmatario è responsabile di sede
    * @param condition  le condizioni pregresse
    * @param signer     colui che deve firmare la richiesta
    * @return le condizioni per determinare se il responsabile di sede è coinvolto nell'approvazione.
@@ -486,32 +500,34 @@ public class InformationRequestDao extends DaoBase {
     BooleanBuilder isGroupManagerStaff = 
         new BooleanBuilder(informationRequest.managerApprovalRequired.isTrue())
           .and(informationRequest.managerApproved.isNull());
-    condition.and(informationRequest.person.id.in(
+    // solo le sedi su cui ha il ruolo: InformationRequestManager.checkInformationRequestEvent
+    // non gli permette di approvare le richieste delle altre sedi, nemmeno le proprie
+    return new BooleanBuilder(condition)
+        .and(informationRequest.person.id.in(
             PersonOfficeFilter.personIdsInOffices(officeList)))
         .and(informationRequest.officeHeadApprovalRequired.isTrue()
             .and(informationRequest.officeHeadApproved.isNull())).andNot(isGroupManagerStaff);
-
-    return condition;
   }
 
   /**
-   * Ritorna le condizioni con l'aggiunta di quelle relative al responsabile di sede.
+   * Ritorna le condizioni con l'aggiunta di quelle relative all'amministratore del personale,
+   * senza modificare quelle passate.
    *
-   * @param officeList la lista delle sedi
+   * @param officeList le sedi su cui il firmatario è amministratore del personale
    * @param condition  le condizioni pregresse
    * @param signer     colui che deve firmare la richiesta
-   * @return le condizioni per determinare se il responsabile di sede è coinvolto nell'approvazione.
+   * @return le condizioni per determinare se l'amministratore del personale è coinvolto
+   *     nell'approvazione.
    */
   private BooleanBuilder personnelAdminQuery(List<Office> officeList,
       BooleanBuilder condition, Person signer) {
 
     final QInformationRequest informationRequest = QInformationRequest.informationRequest;
-    condition.and(informationRequest.person.id.in(
+    return new BooleanBuilder(condition)
+        .and(informationRequest.person.id.in(
             PersonOfficeFilter.personIdsInOffices(officeList)))
         .and(informationRequest.administrativeApprovalRequired.isTrue()
             .and(informationRequest.administrativeApproved.isNull()));
-
-    return condition;
   }
   
   /**
@@ -535,13 +551,16 @@ public class InformationRequestDao extends DaoBase {
   }
 
   /**
-   * Metodo che ritorna la lista delle richieste già approvate per ruolo data e tipo.
+   * Flussi terminati che l'utente può vedere, per tipo e data: il responsabile di sede e
+   * l'amministratore del personale vedono tutti quelli delle sedi su cui hanno il ruolo, il
+   * responsabile di gruppo quelli che ha approvato o respinto.
    *
    * @param uros            la lista degli users_roles_offices
    * @param fromDate        la data da cui cercare le richieste
    * @param toDate          la data fino a cui cercare le richieste (opzionale)
    * @param informationType il tipo della richiesta.
-   * @return la lista delle richieste totalmente approvate.
+   * @param signer          la persona che consulta i flussi terminati
+   * @return la lista delle richieste terminate, senza ripetizioni, dalla più recente.
    */
   public List<InformationRequest> totallyApproved(List<UsersRolesOffices> uros,
       LocalDateTime fromDate, Optional<LocalDateTime> toDate,
@@ -550,78 +569,40 @@ public class InformationRequestDao extends DaoBase {
 
     final QInformationRequest informationRequest = QInformationRequest.informationRequest;
 
-    BooleanBuilder conditions = new BooleanBuilder();
-    List<InformationRequest> results = new ArrayList<>();
-
-    List<Office> officeList = uros.stream().map(u -> u.getOffice()).collect(Collectors.toList());
-    conditions.and(informationRequest.startAt.after(fromDate))
-        .and(informationRequest.informationType.eq(informationType)
-            .and(informationRequest.flowEnded.isTrue())
-            .and(informationRequest.person.id.in(
-                PersonOfficeFilter.personIdsInOffices(officeList))));
-
+    BooleanBuilder conditions = new BooleanBuilder(informationRequest.startAt.after(fromDate))
+        .and(informationRequest.informationType.eq(informationType))
+        .and(informationRequest.flowEnded.isTrue());
     if (toDate.isPresent()) {
       conditions.and(informationRequest.endTo.before(toDate.get()));
     }
 
-    results.addAll(totallyApprovedOnRole(
-        uros, fromDate, toDate, informationType, signer));
-
-    JPQLQuery<InformationRequest> query;
-    query = getQueryFactory().selectFrom(informationRequest).where(conditions)
-        .orderBy(informationRequest.startAt.desc());
-
-    results.addAll(query.fetch());
-    return results;
+    Set<InformationRequest> results = new HashSet<>();
+    List<Office> officeList = officesWithRole(uros, Role.SEAT_SUPERVISOR, Role.PERSONNEL_ADMIN);
+    if (!officeList.isEmpty()) {
+      results.addAll(getQueryFactory().selectFrom(informationRequest)
+          .where(new BooleanBuilder(conditions)
+              .and(informationRequest.person.id.in(
+                  PersonOfficeFilter.personIdsInOffices(officeList))))
+          .fetch());
+    }
+    if (uros.stream().anyMatch(uro -> uro.getRole().getName().equals(Role.GROUP_MANAGER))) {
+      // i flussi su cui è intervenuto: chi è nel gruppo oggi può avere flussi conclusi da un
+      // altro responsabile
+      final QInformationRequestEvent event = QInformationRequestEvent.informationRequestEvent;
+      results.addAll(getQueryFactory().selectFrom(informationRequest)
+          .where(new BooleanBuilder(conditions).and(JPAExpressions.selectFrom(event)
+              .where(event.informationRequest.eq(informationRequest),
+                  event.owner.eq(signer.getUser()),
+                  event.eventType.in(InformationRequestEventType.MANAGER_ACKNOWLEDGMENT,
+                      InformationRequestEventType.MANAGER_REFUSAL))
+              .exists()))
+          .fetch());
+    }
+    return results.stream()
+        .sorted(Comparator.comparing(InformationRequest::getStartAt).reversed())
+        .collect(Collectors.toList());
   }
 
-  private List<InformationRequest> totallyApprovedOnRole(List<UsersRolesOffices> uros,
-      LocalDateTime fromDate, Optional<LocalDateTime> toDate,
-      InformationType informationType, Person signer) {
-    Preconditions.checkNotNull(fromDate);
-
-    final QInformationRequest informationRequest = QInformationRequest.informationRequest;
-    final QPerson person = QPerson.person;
-    List<Office> officeList = uros.stream().map(u -> u.getOffice()).collect(Collectors.toList());
-    BooleanBuilder conditions = new BooleanBuilder();
-    conditions.and(informationRequest.startAt.after(fromDate))
-        .and(informationRequest.informationType.eq(informationType)
-            .and(informationRequest.flowEnded.isTrue())
-            .and(informationRequest.person.id.in(
-                PersonOfficeFilter.personIdsInOffices(signer.getOffice()))));
-
-    if (toDate.isPresent()) {
-      conditions.and(informationRequest.endTo.before(toDate.get()));
-    }
-    if (uros.stream().anyMatch(uro -> uro.getRole().getName().equals(Role.SEAT_SUPERVISOR))) {
-      conditions.and(
-          informationRequest.officeHeadApprovalRequired.isTrue()
-              .and(informationRequest.officeHeadApproved.isNotNull())
-              .and(person.id.in(
-                  PersonOfficeFilter.personIdsInOffices(officeList))));
-    }
-    if (uros.stream().anyMatch(uro -> uro.getRole().getName().equals(Role.PERSONNEL_ADMIN))) {
-      conditions.and(
-          informationRequest.administrativeApprovalRequired.isTrue()
-              .and(informationRequest.administrativeApproved.isNotNull())
-              .and(person.id.in(
-                  PersonOfficeFilter.personIdsInOffices(officeList))));
-    } else {
-      conditions.and(
-          informationRequest.managerApprovalRequired.isTrue()
-              .and(informationRequest.managerApproved.isNotNull())
-              .and(person.id.in(
-                  PersonOfficeFilter.personIdsInOffices(officeList))));
-    }
-    return getQueryFactory().selectFrom(informationRequest)
-        .join(informationRequest.person, person)
-        .where(person.id.in(PersonOfficeFilter.personIdsInOffices(uros.stream().map(
-                userRoleOffices -> userRoleOffices.getOffice())
-            .collect(Collectors.toSet()))).and(conditions))
-        .orderBy(informationRequest.startAt.desc())
-        .fetch();
-  }
-  
   /**
    * Lista delle richiesta di uscita di servizio con data precedente alla data passata.
    *

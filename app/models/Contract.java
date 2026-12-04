@@ -28,6 +28,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import javax.persistence.CascadeType;
@@ -50,6 +51,7 @@ import models.base.IPropertiesInPeriodOwner;
 import models.base.IPropertyInPeriod;
 import models.base.PeriodModel;
 import models.enumerate.ContractType;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.envers.Audited;
 import org.hibernate.envers.NotAudited;
 import org.joda.time.LocalDate;
@@ -127,6 +129,7 @@ public class Contract extends PeriodModel implements IPropertiesInPeriodOwner {
   @ManyToOne(fetch = FetchType.LAZY)
   private Person person;
 
+  @BatchSize(size = 16)
   @Getter
   @OneToMany(mappedBy = "contract", cascade = CascadeType.REMOVE)
   @OrderBy("beginDate")
@@ -193,17 +196,56 @@ public class Contract extends PeriodModel implements IPropertiesInPeriodOwner {
   }
 
   /**
+   * Ritorna i piani ferie del contratto limitati alla sua data di fine (calculatedEnd): quelli
+   * che iniziano dopo vengono ignorati e quelli che la superano (o sono senza fine) sono
+   * sostituiti da una copia (non persistita) che termina alla fine del contratto. Se il
+   * contratto non ha fine ritorna i piani ferie così come sono.
+   *
+   * @return i piani ferie del contratto compresi nel suo intervallo.
+   */
+  @Transient
+  public List<VacationPeriod> getVacationPeriodsWithinContract() {
+    List<VacationPeriod> within = new ArrayList<VacationPeriod>();
+    LocalDate end = calculatedEnd();
+    for (VacationPeriod period : getVacationPeriods()) {
+      if (end == null) {
+        within.add(period);
+        continue;
+      }
+      if (period.getBeginDate().isAfter(end)) {
+        continue;
+      }
+      if (period.getEndDate() == null || period.getEndDate().isAfter(end)) {
+        VacationPeriod trimmed = new VacationPeriod();
+        trimmed.setContract(this);
+        trimmed.setVacationCode(period.getVacationCode());
+        trimmed.setBeginDate(period.getBeginDate());
+        trimmed.setEndDate(end);
+        within.add(trimmed);
+      } else {
+        within.add(period);
+      }
+    }
+    return within;
+  }
+
+  /**
    * Ritorna la lista dei vacationPeriods del contratto e del precedente se presente.
+   * I piani ferie del contratto precedente sono limitati alla sua data di fine (vedi
+   * {@link #getVacationPeriodsWithinContract()}), in modo che non si sovrappongano ai piani
+   * ferie del contratto attuale.
+   * La lista è ordinata per data di inizio: il calcolo delle ferie maturate somma i periodi
+   * fino alla data di riferimento e presuppone che siano in ordine cronologico.
    *
    * @return i vacationPeriods del contratto più quelli del contratto precedente se presente.
-   * 
    */
   @Transient
   public List<VacationPeriod> getExtendedVacationPeriods() {
     List<VacationPeriod> vp = new ArrayList<VacationPeriod>(getVacationPeriods());
     if (getPreviousContract() != null) {
-      vp.addAll(getPreviousContract().getVacationPeriods());
+      vp.addAll(getPreviousContract().getVacationPeriodsWithinContract());
     }
+    vp.sort(Comparator.comparing(VacationPeriod::getBeginDate));
     return vp;
   }
   

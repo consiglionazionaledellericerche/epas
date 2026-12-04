@@ -160,6 +160,8 @@ public class AbsenceRequestDao extends DaoBase {
       final QAffiliation affiliation = QAffiliation.affiliation;
       List<AbsenceRequest> queryResults = getQueryFactory().selectFrom(absenceRequest)
           .join(absenceRequest.person, person).fetchJoin()
+          .leftJoin(person.personHourForOvertime).fetchJoin()
+          .leftJoin(absenceRequest.events).fetchJoin()
           .join(person.affiliations, affiliation)
             .on(affiliation.beginDate.before(LocalDate.now())
                 .and(affiliation.endDate.isNull().or(affiliation.endDate.after(LocalDate.now()))))
@@ -201,14 +203,17 @@ public class AbsenceRequestDao extends DaoBase {
         .collect(Collectors.toList());
     val uroOffices = urosSupervisor.stream().map(uro -> uro.getOffice())
         .collect(Collectors.toList());
+    final QPerson person = QPerson.person;
     return getQueryFactory().selectFrom(absenceRequest)
-        .join(absenceRequest.person).fetchJoin()
+        .join(absenceRequest.person, person).fetchJoin()
+        .leftJoin(person.personHourForOvertime).fetchJoin()
         .join(absenceRequest.events).fetchJoin()
         .where(
             baseConditions,
             absenceRequest.person.id.in(
                 PersonOfficeFilter.personIdsInOffices(uroOffices)),
             seatSupervisorCondition(absenceRequest))
+        .distinct()
         .fetch();
   }
 
@@ -263,16 +268,25 @@ public class AbsenceRequestDao extends DaoBase {
       final QAffiliation affiliation = QAffiliation.affiliation;
       query = getQueryFactory().selectFrom(absenceRequest)
           .join(absenceRequest.person, person).fetchJoin()
+          .leftJoin(person.personHourForOvertime).fetchJoin()
+          .leftJoin(absenceRequest.events).fetchJoin()
           .join(person.affiliations, affiliation)
             .on(affiliation.beginDate.before(LocalDate.now())
               .and(affiliation.endDate.isNull().or(affiliation.endDate.after(LocalDate.now()))))
           .join(affiliation.group, group)
-          .where(group.manager.eq(signer).and(conditions));
+          .where(group.manager.eq(signer).and(conditions))
+          .distinct();
     } else {
-      query = getQueryFactory().selectFrom(absenceRequest).where(conditions);
+      query = getQueryFactory().selectFrom(absenceRequest)
+          .join(absenceRequest.person, person).fetchJoin()
+          .leftJoin(person.personHourForOvertime).fetchJoin()
+          .leftJoin(absenceRequest.events).fetchJoin()
+          .where(conditions)
+          .distinct();
     }
     results.addAll(query.fetch());
-    return results;
+    // le richieste del responsabile di sede possono comparire anche nella seconda query
+    return results.stream().distinct().collect(Collectors.toList());
   }
 
   private List<AbsenceRequest> allResultsAsSuperVisor(List<UsersRolesOffices> uros,
@@ -302,10 +316,13 @@ public class AbsenceRequestDao extends DaoBase {
               PersonOfficeFilter.personIdsInOffices(officeList)));
       return getQueryFactory().selectFrom(absenceRequest)
           .join(absenceRequest.person, person).fetchJoin()
+          .leftJoin(person.personHourForOvertime).fetchJoin()
+          .leftJoin(absenceRequest.events).fetchJoin()
           .where(person.id.in(PersonOfficeFilter.personIdsInOffices(uros.stream().map(
               userRoleOffice -> userRoleOffice.getOffice())
               .collect(Collectors.toSet()))).and(conditions))
           .orderBy(absenceRequest.startAt.desc())
+          .distinct()
           .fetch();
     } else {
       return Lists.newArrayList();
@@ -316,7 +333,7 @@ public class AbsenceRequestDao extends DaoBase {
    * Metodo che ritorna la lista delle richieste di assenza già approvate per ruolo data e tipo.
    *
    * @param uros la lista degli users_roles_offices
-   * @param fromDate la data da cui cercare le richieste di assenza
+   * @param fromDate la data da cui cercare le richieste di assenza (inclusa)
    * @param toDate la data fino a cui cercare le richieste di assenza (opzionale)
    * @param absenceRequestType il tipo della richiesta di assenza.
    * @return la lista delle richieste totalmente approvate.
@@ -336,7 +353,7 @@ public class AbsenceRequestDao extends DaoBase {
     List<Office> officeList = 
         uros.stream().filter(uro -> !uro.getRole().getName().equals(Role.EMPLOYEE))
         .map(u -> u.getOffice()).collect(Collectors.toList());
-    conditions.and(absenceRequest.startAt.after(fromDate))
+    conditions.and(absenceRequest.startAt.goe(fromDate))
         .and(absenceRequest.type.eq(absenceRequestType).and(absenceRequest.flowEnded.isTrue())
             .and(absenceRequest.person.id.in(
                 PersonOfficeFilter.personIdsInOffices(officeList))));
@@ -359,20 +376,24 @@ public class AbsenceRequestDao extends DaoBase {
       final QAffiliation affiliation = QAffiliation.affiliation;
       query = getQueryFactory().selectFrom(absenceRequest)
           .join(absenceRequest.person, person).fetchJoin()
+          .leftJoin(person.personHourForOvertime).fetchJoin()
           .join(person.affiliations, affiliation)
           .join(affiliation.group, group)
           .where(group.manager.eq(signer).and(conditions))
-          .orderBy(absenceRequest.startAt.desc());
+          .orderBy(absenceRequest.startAt.desc())
+          .distinct();
     } else {
       query = getQueryFactory()
           .selectFrom(absenceRequest)
-          .join(absenceRequest.person).fetchJoin()
+          .join(absenceRequest.person, person).fetchJoin()
+          .leftJoin(person.personHourForOvertime).fetchJoin()
           .where(conditions)
           .orderBy(absenceRequest.startAt.desc());
     }
 
     results.addAll(query.fetch());
-    return results;
+    // le richieste del responsabile di sede possono comparire anche nella seconda query
+    return results.stream().distinct().collect(Collectors.toList());
   }
 
   private List<AbsenceRequest> totallyApprovedAsSuperVisor(List<UsersRolesOffices> uros,
@@ -387,7 +408,7 @@ public class AbsenceRequestDao extends DaoBase {
         .map(u -> u.getOffice()).distinct()
         .collect(Collectors.toList());
     BooleanBuilder conditions = new BooleanBuilder();
-    conditions.and(absenceRequest.startAt.after(fromDate))
+    conditions.and(absenceRequest.startAt.goe(fromDate))
         .and(absenceRequest.type.eq(absenceRequestType)
         .and(absenceRequest.flowEnded.isTrue()));
 
@@ -404,6 +425,7 @@ public class AbsenceRequestDao extends DaoBase {
 
       return getQueryFactory().selectFrom(absenceRequest)
           .join(absenceRequest.person, person).fetchJoin()
+          .leftJoin(person.personHourForOvertime).fetchJoin()
           .where(person.id.in(PersonOfficeFilter.personIdsInOffices(uros.stream().map(
               userRoleOffices -> userRoleOffices.getOffice())
               .collect(Collectors.toSet()))).and(conditions))

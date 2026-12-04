@@ -25,10 +25,12 @@ import com.querydsl.core.BooleanBuilder;
 import com.querydsl.jpa.JPQLQueryFactory;
 import dao.filter.PersonOfficeFilter;
 import dao.wrapper.IWrapperFactory;
+import it.cnr.iit.epas.DateInterval;
 import it.cnr.iit.epas.DateUtility;
 import java.util.List;
 import javax.inject.Inject;
 import javax.persistence.EntityManager;
+import javax.persistence.FlushModeType;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import models.Contract;
@@ -41,6 +43,7 @@ import models.query.QContract;
 import models.query.QContractMandatoryTimeSlot;
 import models.query.QContractStampProfile;
 import models.query.QContractWorkingTimeType;
+import models.query.QVacationPeriod;
 import org.joda.time.LocalDate;
 
 /**
@@ -82,6 +85,27 @@ public class ContractDao extends DaoBase {
     QContract contract = QContract.contract;
     return getQueryFactory().selectFrom(contract)
         .where(contract.id.eq(id)).fetchOne();
+  }
+
+  /**
+   * L'intervallo ePAS del contratto con le date salvate nel database, come
+   * {@link dao.wrapper.IWrapperContract#getContractDatabaseInterval()}. Serve quando il
+   * contratto in memoria contiene già le date inviate da un form: la query non esegue il flush,
+   * quindi le modifiche non ancora salvate non vengono scritte né lette.
+   *
+   * @param id l'id del contratto
+   * @return l'intervallo con le date salvate.
+   */
+  public DateInterval getPersistedDatabaseInterval(Long id) {
+    Object[] dates = getEntityManager().createQuery(
+        "select c.beginDate, c.endDate, c.endContract, c.sourceDateResidual "
+            + "from Contract c where c.id = :id", Object[].class)
+        .setParameter("id", id)
+        .setFlushMode(FlushModeType.COMMIT)
+        .getSingleResult();
+    LocalDate begin = dates[3] != null ? (LocalDate) dates[3] : (LocalDate) dates[0];
+    LocalDate end = dates[2] != null ? (LocalDate) dates[2] : (LocalDate) dates[1];
+    return new DateInterval(begin, end);
   }
 
   /**
@@ -341,5 +365,28 @@ public class ContractDao extends DaoBase {
                 contract.beginDate.before(contract.previousContract.beginDate)));
     return getQueryFactory().selectFrom(contract)
         .where(contractEqPreviousCondition.or(previousConditionAfterCurrentContract)).fetch();
+  }
+
+  /**
+   * Lista dei contratti terminati che hanno almeno un piano ferie oltre la loro data di fine
+   * (calculatedEnd): piani che finiscono dopo o che non hanno fine. Succede per esempio quando
+   * un contratto a tempo indeterminato viene chiuso senza accorciare i piani ferie.
+   *
+   * @return la lista dei contratti con piani ferie oltre la data di fine.
+   */
+  public List<Contract> getContractsWithVacationPeriodsAfterEnd() {
+    QContract contract = QContract.contract;
+    QVacationPeriod vacationPeriod = QVacationPeriod.vacationPeriod;
+    BooleanBuilder afterEndContract = new BooleanBuilder(contract.endContract.isNotNull()
+        .and(vacationPeriod.endDate.isNull()
+            .or(vacationPeriod.endDate.after(contract.endContract))));
+    BooleanBuilder afterEndDate = new BooleanBuilder(contract.endContract.isNull()
+        .and(contract.endDate.isNotNull())
+        .and(vacationPeriod.endDate.isNull()
+            .or(vacationPeriod.endDate.after(contract.endDate))));
+    return getQueryFactory().selectDistinct(contract).from(vacationPeriod)
+        .join(vacationPeriod.contract, contract)
+        .where(afterEndContract.or(afterEndDate))
+        .orderBy(contract.id.asc()).fetch();
   }
 }

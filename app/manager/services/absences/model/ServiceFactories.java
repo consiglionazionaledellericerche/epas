@@ -344,15 +344,19 @@ public class ServiceFactories {
     } else if (absencePeriod.groupAbsenceType.getPeriodType().isChildPeriod()) {
       // Caso inerente i figli.
       try {
-        DateInterval childInterval = absencePeriod.groupAbsenceType.getPeriodType()
-            .getChildInterval(orderedChildren
-                .get(absencePeriod.groupAbsenceType.getPeriodType().childNumber - 1).getBornDate());
+        final PeriodType periodType = absencePeriod.groupAbsenceType.getPeriodType();
+        final LocalDate bornDate = orderedChildren.get(periodType.childNumber - 1).getBornDate();
+        DateInterval childInterval = periodType.getChildInterval(bornDate);
         absencePeriod.from = childInterval.getBegin();
         absencePeriod.to = childInterval.getEnd();
         if (!DateUtility.isDateIntoInterval(date, childInterval)) {
           absencePeriod.ignorePeriod = true;
           return absencePeriod; 
         }
+        // per anno di vita: solo l'anno di vita del figlio che contiene la data
+        DateInterval periodInterval = periodType.getChildPeriodInterval(bornDate, date);
+        absencePeriod.from = periodInterval.getBegin();
+        absencePeriod.to = periodInterval.getEnd();
       } catch (Exception ex) {
         absencePeriod.ignorePeriod = true;
         return absencePeriod;
@@ -663,7 +667,7 @@ public class ServiceFactories {
       log.debug("Controllo la reperibilità per {} nel giorno {}", 
           person, absence.getAbsenceDate());
       //check sulla reperibilità
-      if (!absence.getAbsenceType().isReperibilityCompatible() 
+      if (PersonDayManager.isAbsenceIncompatibleWithReperibility(absence) 
           && personReperibilityDayDao.getPersonReperibilityDay(
               person, absence.getAbsenceDate()).isPresent()) {
         genericErrors.addAbsenceWarning(absence, AbsenceProblem.InReperibility);

@@ -32,6 +32,19 @@ all'interno della quale è necessario rimuovere dagli _arguments_ questa opzione
 ```
 visto che non più compatibile con Java 11 (naturalmente verificate il path corretto della vostra home).
 
+L'immagine docker di ePAS usa un play 1.5.3 con alcune correzioni (compatibilità con envers,
+attributo SameSite dei cookie). Per avere lo stesso comportamento in locale il
+_play-1.5.3.jar_ dell'installazione di play va sostituito con quello dell'immagine indicata
+nella riga FROM del _Dockerfile_:
+
+```
+docker run --rm --entrypoint cat ghcr.io/criluc/play1:1.5.3-temurin-11-patched-2 \
+  /opt/play/play-1.5.3/framework/play-1.5.3.jar > play-1.5.3.jar
+cp play-1.5.3.jar <installazione di play>/framework/
+```
+
+Con il jar originale il parametro _application.session.sameSite_ è ignorato.
+
 La configurazione per l'accesso al db e per sovrascriscrivere i paremetri tipici
 dello sviluppo è nel file _conf/dev.conf_.
 
@@ -95,6 +108,22 @@ Per lanciare tutti i test presente utilizzare il comando
 ```
 play autotest
 ```
+
+I test end-to-end con Playwright (template e javascript in un browser vero) sono nella
+cartella `e2e/`: vedi [e2e/README.md](e2e/README.md).
+
+Il workflow `.github/workflows/trivy.yml` analizza l'immagine docker con Trivy e fallisce con
+vulnerabilità CRITICAL o HIGH non elencate in `.trivyignore.yaml`. Per ripetere il controllo in
+locale:
+
+```
+docker build -t epas:trivy . && docker save epas:trivy -o epas.tar
+docker run --rm -v "$PWD:/work" -w /work aquasec/trivy:0.76.1 image --input epas.tar \
+  --scanners vuln --severity CRITICAL,HIGH --ignorefile .trivyignore.yaml --show-suppressed
+```
+
+Una nuova eccezione in `.trivyignore.yaml` va motivata (perché ePAS non è esposto, o quale issue
+la risolve) e legata al percorso del jar, con una data di scadenza.
 
 QueryDSL
 --------

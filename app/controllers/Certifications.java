@@ -22,6 +22,7 @@ import com.google.common.base.Verify;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
+import common.security.PostOnly;
 import common.security.SecurityRules;
 import controllers.RequestInit.CurrentData;
 import dao.AbsenceDao;
@@ -90,6 +91,7 @@ public class Certifications extends Controller {
 
   private static final String PROCESS_COMMAND_KEY = "id-%s-year-%s-month-%s";
 
+  @PostOnly
   public static void invalidateOauthTokenCache() {
     certService.invalidateOauthTokenCache();
     flash.success("Invalidata cache OAuth Token");
@@ -223,6 +225,7 @@ public class Certifications extends Controller {
    * @param month mese.
    * @throws NoSuchFieldException gestisce eccezione di campo non presente
    */
+  @PostOnly
   public static void processAll(Long officeId, Integer year, Integer month) 
       throws NoSuchFieldException {
 
@@ -345,6 +348,7 @@ public class Certifications extends Controller {
    * @param month mese.
    * @throws NoSuchFieldException gestisce eccezione di campo non presente
    */
+  @PostOnly
   public static void process(Long personId, Long officeId, int year, int month,
       boolean redirect) throws NoSuchFieldException {
 

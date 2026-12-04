@@ -24,6 +24,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import com.google.common.hash.Hashing;
 import common.security.PasswordHasher;
+import common.security.PermissionsDataListener;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -33,6 +34,7 @@ import javax.persistence.CascadeType;
 import javax.persistence.Column;
 import javax.persistence.ElementCollection;
 import javax.persistence.Entity;
+import javax.persistence.EntityListeners;
 import javax.persistence.EnumType;
 import javax.persistence.Enumerated;
 import javax.persistence.FetchType;
@@ -44,14 +46,17 @@ import javax.persistence.Table;
 import javax.persistence.Transient;
 import javax.persistence.UniqueConstraint;
 import javax.validation.constraints.NotNull;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import models.base.BaseModel;
 import models.enumerate.AccountRole;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.envers.Audited;
 import org.hibernate.envers.NotAudited;
 import org.joda.time.LocalDate;
 import play.Play;
+import play.data.binding.NoBinding;
 import play.data.validation.MinSize;
 import play.data.validation.Required;
 import play.data.validation.Unique;
@@ -60,8 +65,10 @@ import play.libs.Codec;
 /**
  * Un utente di ePAS.
  */
+@BatchSize(size = 16)
 @Getter
 @Setter
+@EntityListeners(PermissionsDataListener.class)
 @Entity
 @Audited
 @Table(name = "users", uniqueConstraints = {@UniqueConstraint(columnNames = {"username"})})
@@ -97,12 +104,16 @@ public class User extends BaseModel {
    */
   @Deprecated
   @NotAudited
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private String passwordSha512;
 
   /**
    * Hash della password calcolato con {@link PasswordHasher} (non salvato nello storico).
    */
   @NotAudited
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private String passwordHash;
   
   /**
@@ -115,24 +126,36 @@ public class User extends BaseModel {
   
   @NotAudited
   @OneToOne(mappedBy = "user", fetch = FetchType.LAZY)
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private Person person;
 
   @NotAudited
   @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private List<BadgeReader> badgeReaders = Lists.newArrayList();
 
   @ElementCollection
   @Enumerated(EnumType.STRING)
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private Set<AccountRole> roles = Sets.newHashSet();
 
   
   @OneToMany(mappedBy = "user", cascade = {CascadeType.REMOVE})
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private List<UsersRolesOffices> usersRolesOffices = new ArrayList<UsersRolesOffices>();
 
   @Column(name = "expire_recovery_token")
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private LocalDate expireRecoveryToken;
 
   @Column(name = "recovery_token")
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private String recoveryToken;
 
   @Column(name = "disabled")
@@ -146,6 +169,8 @@ public class User extends BaseModel {
   @JoinColumn(name = "office_owner_id")
   private Office owner;
 
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   private String keycloakId;
 
   /**
@@ -308,4 +333,47 @@ public class User extends BaseModel {
     return Hashing.sha512().hashString(plain, Charsets.UTF_8).toString().equals(password);
   }
 
+  /*
+   * I campi seguenti non hanno setter: Play imposta dai parametri delle richieste solo le
+   * proprietà con un setter (o i campi pubblici), anche sui proxy Hibernate, che ridefiniscono
+   * i setter senza le loro annotazioni. Il codice li modifica con i metodi assign*.
+   */
+
+  /**
+   * Imposta l'hash SHA-512 non salato (solo per le password non ancora aggiornate).
+   *
+   * @param passwordSha512 l'hash SHA-512
+   */
+  public void assignPasswordSha512(String passwordSha512) {
+    this.passwordSha512 = passwordSha512;
+  }
+
+  /**
+   * Imposta la persona associata all'utente.
+   *
+   * @param person la persona
+   */
+  public void assignPerson(Person person) {
+    this.person = person;
+  }
+
+  /**
+   * Imposta i ruoli di sistema dell'utente.
+   *
+   * @param roles i ruoli di sistema
+   */
+  public void assignRoles(Set<AccountRole> roles) {
+    this.roles = roles;
+  }
+
+  /**
+   * Imposta il token per il recupero della password e la sua scadenza.
+   *
+   * @param recoveryToken il token, null per annullarlo
+   * @param expireRecoveryToken la data di scadenza del token, null per annullarla
+   */
+  public void assignRecoveryToken(String recoveryToken, LocalDate expireRecoveryToken) {
+    this.recoveryToken = recoveryToken;
+    this.expireRecoveryToken = expireRecoveryToken;
+  }
 }

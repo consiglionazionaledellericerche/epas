@@ -19,8 +19,10 @@ package manager.flows;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import models.absences.definitions.DefaultGroup;
 import models.flows.AbsenceRequest;
 import models.flows.AbsenceRequestEvent;
+import models.flows.enumerate.AbsenceRequestType;
 import org.joda.time.LocalDateTime;
 import org.junit.Before;
 import org.junit.Test;
@@ -77,6 +79,34 @@ public class AbsenceRequestManagerTest extends UnitTest {
     absenceRequestManager.initNewRequest(absenceRequest);
 
     assertFalse(absenceRequestManager.checkAndCompleteFlow(absenceRequest).isPresent());
+  }
+
+  private static AbsenceRequest vacationDelayRequest(String absenceCode) {
+    AbsenceRequest absenceRequest = new AbsenceRequest();
+    absenceRequest.setType(AbsenceRequestType.VACATION_DELAY_REQUEST);
+    absenceRequest.setAbsenceCode(absenceCode);
+    return absenceRequest;
+  }
+
+  @Test
+  public void vacationDelayGroupFollowsRequestCode() {
+    assertEquals(DefaultGroup.PROROGA_FERIE_2024.name(),
+        AbsenceRequestManager.vacationDelayGroupName(vacationDelayRequest("31_2024")));
+    assertEquals(DefaultGroup.PROROGA_FERIE_2025.name(),
+        AbsenceRequestManager.vacationDelayGroupName(vacationDelayRequest("31_2025")));
+  }
+
+  @Test
+  public void vacationDelayGroupDefaultsToCurrent() {
+    String current = AbsenceRequestManager.VACATION_DELAY_GROUP.name();
+    assertEquals(current,
+        AbsenceRequestManager.vacationDelayGroupName(vacationDelayRequest(null)));
+    // Anno senza gruppo di proroga definito.
+    assertEquals(current,
+        AbsenceRequestManager.vacationDelayGroupName(vacationDelayRequest("31_2019")));
+    // Codice che non è di proroga ferie.
+    assertEquals(current,
+        AbsenceRequestManager.vacationDelayGroupName(vacationDelayRequest("31")));
   }
 
   @Test

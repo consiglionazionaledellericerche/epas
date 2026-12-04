@@ -230,7 +230,7 @@ public class SynchronizationManager {
   public Optional<Person> personCreator(Person person) {
 
     try {
-      person.setUser(userManager.createUser(person));
+      person.assignUser(userManager.createUser(person));
       person.save();
       //Le afferenze alle sedi vanno salvate dopo la persona perché la relazione
       //con PersonOffice non è in cascata sul salvataggio.

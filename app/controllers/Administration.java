@@ -28,6 +28,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.google.gdata.util.common.base.Preconditions;
+import common.security.PostOnly;
 import dao.AbsenceDao;
 import dao.AbsenceTypeDao;
 import dao.CompetenceCodeDao;
@@ -83,6 +84,7 @@ import manager.PersonDayInTroubleManager;
 import manager.PersonDayManager;
 import manager.PersonManager;
 import manager.SecureManager;
+import manager.StampingManager;
 import manager.TeleworkMealTicketManager;
 import manager.TeleworkRtMealTicketManager;
 import manager.UserManager;
@@ -168,6 +170,8 @@ public class Administration extends Controller {
   static PersonDayDao personDayDao;
   @Inject
   static PersonDayManager personDayManager;
+  @Inject
+  static StampingManager stampingManager;
   @Inject
   static PersonDayInTroubleManager personDayInTroubleManager;
   @Inject
@@ -283,6 +287,7 @@ public class Administration extends Controller {
    * @param year   l'anno dal quale far partire il fix
    * @param month  il mese dal quale far partire il fix
    */
+  @PostOnly
   public static void fixPersonSituation(Person person, Office office, 
       @Required Integer year, @Required Integer month, boolean onlyRecap) {
 
@@ -330,6 +335,7 @@ public class Administration extends Controller {
    * 
    * Crea i riepiloghi di tutti i contratti attivi (da usare in casi disperati).
    */
+  @PostOnly
   public static void fixAll(Integer year, Integer month) {
     LocalDate date = new LocalDate(year, month, 1);
     List<Contract> contractList = contractDao
@@ -343,6 +349,7 @@ public class Administration extends Controller {
   /**
    * Metodo che resetta i codici 92H.
    */
+  @PostOnly
   public static void reset92H() {
     List<HistoryValue<Absence>> allAbsences = historyDao.oldMissions();
 
@@ -396,6 +403,7 @@ public class Administration extends Controller {
    * @param end      la data in cui finire
    * @param forAll   se il controllo deve essere fatto per tutti
    */
+  @PostOnly
   public static void deleteUncoupledStampings(
       List<Long> peopleId, @Required LocalDate begin, LocalDate end, boolean forAll) {
 
@@ -435,9 +443,10 @@ public class Administration extends Controller {
       for (PersonDay pd : persondays) {
         personDayManager.setValidPairStampings(pd.getStampings());
 
-        for (Stamping stamping : pd.getStampings()) {
+        // Copia della lista: deleteStamping toglie la timbratura dalla collezione del giorno.
+        for (Stamping stamping : Lists.newArrayList(pd.getStampings())) {
           if (!stamping.valid) {
-            stamping.delete();
+            stampingManager.deleteStamping(stamping);
             count++;
           }
         }
@@ -456,6 +465,7 @@ public class Administration extends Controller {
    * sono precedenti la sua inizializzazione.
    */
   @SuppressWarnings("deprecation")
+  @PostOnly
   public static void fixDaysInTrouble() {
 
     List<Person> people = Person.findAll();
@@ -476,6 +486,7 @@ public class Administration extends Controller {
    * Riformatta nome e cognome di tutte le persone in minuscolo con la prima lettera maiuscola
    * (Es. Mario Rossi).
    */
+  @PostOnly
   public static void capitalizePeople() {
 
     List<Person> people = Person.findAll();
@@ -506,6 +517,7 @@ public class Administration extends Controller {
    *
    * @param generalSetting impostazioni generali da salvare.
    */
+  @PostOnly
   public static void saveGeneralSetting(@Required @Valid GeneralSetting generalSetting) {
     if (Validation.hasErrors()) {
       render("@data", generalSetting);
@@ -588,6 +600,7 @@ public class Administration extends Controller {
    * @param value    Valore del parametro
    * @param newParam booleano che discrimina un nuovo inserimento da una modifica.
    */
+  @PostOnly
   public static void saveConfiguration(@Required String name, @Required String value,
       boolean newParam) {
     if (Validation.hasErrors()) {
@@ -656,6 +669,7 @@ public class Administration extends Controller {
    * @param domain   nuovo dominio
    * @param sendMail booleano per effettuare l'invio email d'avviso di creazione delle persone.
    */
+  @PostOnly
   public static void changePeopleEmailDomain(@Required Office office, @Required String domain,
       boolean sendMail) {
 
@@ -711,6 +725,7 @@ public class Administration extends Controller {
    * con più date che per la stessa persona, sullo stesso tipo di reperibilità, 
    * presentano endDate = null.
    */
+  @PostOnly
   public static void normalizationReperibilities() {
 
     Map<Person, List<PersonReperibility>> map = Maps.newHashMap();
@@ -774,6 +789,7 @@ public class Administration extends Controller {
    * Metodo di normalizzazione degli elementi presenti nella lista delle persone assegnate a una 
    * certa attività di turno. Rimuove tutte le occorrenze con data di inizio e fine nulle.
    */
+  @PostOnly
   public static void normalizationShifts() {
     List<PersonShiftShiftType> psstList = PersonShiftShiftType.findAll();
     log.debug("Recupero tutte le associazioni tra persone e attività di turno.");
@@ -794,6 +810,7 @@ public class Administration extends Controller {
    * @param year l'anno
    * @param month il mese
    */
+  @PostOnly
   public static void applyBonusAllOffices(int year, int month) {
     YearMonth yearMonth = new YearMonth(year, month);
     List<CompetenceCode> codeList = competenceCodeDao
@@ -815,6 +832,7 @@ public class Administration extends Controller {
    * @param year l'anno
    * @param month il mese
    */
+  @PostOnly
   public static void applyBonus(Office office, CompetenceCode code, int year, int month) {
 
     Optional<Office> optOffice = Optional.<Office>absent();
@@ -840,6 +858,7 @@ public class Administration extends Controller {
    * @param office sede
    */
   @SuppressWarnings("deprecation")
+  @PostOnly
   public static void importCertificationContracts(Office office) {
 
     notFoundIfNull(office);
@@ -1050,11 +1069,13 @@ public class Administration extends Controller {
    *
    * @see: manager.configurations.ConfigurationManager::updateAllOfficeConfigurations
    */
+  @PostOnly
   public static void updateAllOfficeConfigurations() {
     configurationManager.updateAllOfficesConfigurations();
     renderText("Aggiornati i parametri di configuratione di tutti gli uffici.");
   }
 
+  @PostOnly
   public static void updatePeopleConfigurations() {
     configurationManager.updatePeopleConfigurations();
     renderText("Aggiornati i parametri di configurazione di tutte le persone.");
@@ -1074,6 +1095,8 @@ public class Administration extends Controller {
     if (!office.isPersistent() || !institute.isPersistent()) {
       render(officeList, instituteList);
     } else {
+      // In GET senza sede e istituto mostra solo il form: lo spostamento modifica dati
+      CsrfProtection.checkPostOnly();
       changeSeatLocation(office, institute, sedeId, codiceSede);
       officeList = Office.findAll();
       instituteList = Institute.findAll();
@@ -1124,6 +1147,7 @@ public class Administration extends Controller {
    * Da usare solo nella versione con Docker che effettua il 
    * riavvio del servizio.
    */
+  @PostOnly(confirmParam = "confirm")
   public static void shutdown(Boolean confirm) {
     if (confirm == null || !confirm) {
       flash.success("Conferma lo shutdown selezionando la casella di conferma");
@@ -1147,6 +1171,7 @@ public class Administration extends Controller {
    *
    * @param id l'id del contratto da verificare e correggere se necessario
    */
+  @PostOnly
   public static void fixPreviousContract(Long id) {
     val contract = contractDao.byId(id);
     notFoundIfNull(contract);
@@ -1163,6 +1188,7 @@ public class Administration extends Controller {
    * Controlla tutti i contratti con previousContract impostato
    * che potrebbero avere dei problemi e li corregge se necessario.
    */
+  @PostOnly
   public static void fixContractsWithWrongPreviousContract(Optional<Integer> maxSize) {
     log.info("Richiesto il fix del previousContract di max {} contratti", maxSize);
     int fixedContracts = contractManager.fixContractsWithWrongPreviousContract(maxSize);
@@ -1234,6 +1260,7 @@ public class Administration extends Controller {
     renderBinary(file, "codici.zip", false);
   }
   
+  @PostOnly
   public static void convertVacations() {
     /*
      * Prima cosa devo verificare che tutte le configurazioni delle sedi abbiano il 31/12 come limite
@@ -1335,6 +1362,7 @@ public class Administration extends Controller {
     renderText(String.format("Procedura completata correttamente. Rimossi %s codici 37 e inseriti %s codici 31", count, count31));
   }
   
+  @PostOnly
   public static void normalizeMealTicketTime() {
     List<Office> list = officeDao.allEnabledOffices();
     WorkingTimeType normal = wttDao.workingTypeTypeByDescription("Normale", Optional.absent());
@@ -1378,11 +1406,13 @@ public class Administration extends Controller {
     renderText("Aggiornati gli orari di %s persone e disabilitati %s orari di lavoro", counter, workingTimeCounter);
   }
   
+  @PostOnly
   public static void checkWeeklyWorkingTime() throws EmailException {
     int counter = personManager.checkWeeklyWorkingTime(2880);
     renderText("Trovati %s dipendenti che superano l'orario massimo settimanale", counter);
   }
   
+  @PostOnly
   public static void shiftPastVacationDate() {
     List<Office> officeList = officeDao.allEnabledOffices();
     LocalDate date = LocalDate.now();
@@ -1415,6 +1445,7 @@ public class Administration extends Controller {
    * entrasse in vigore la modifica al codice di lavoro agile che ora prevede il buono 
    * pasto anche in lavoro agile.
    */
+  @PostOnly
   public static void fixagile() {
 
     int counter = 0;
@@ -1484,6 +1515,7 @@ public class Administration extends Controller {
    * @param to data di fine
    * @param office sede dei dipendenti, se assente tutte le sedi
    */
+  @PostOnly
   public static void convertTeleworkMealTicket(@Required LocalDate from, @Required LocalDate to,
       Office office) {
     final Office selectedOffice = office != null && office.isPersistent() ? office : null;
@@ -1552,6 +1584,7 @@ public class Administration extends Controller {
    * @param to data di fine
    * @param office sede dei dipendenti, se assente tutte le sedi
    */
+  @PostOnly
   public static void recomputeTeleworkRtMealTicket(@Required LocalDate from,
       @Required LocalDate to, Office office) {
     final Office selectedOffice = office != null && office.isPersistent() ? office : null;

@@ -91,7 +91,72 @@ public class CsrfProtectionTest extends FunctionalTest {
   @Test
   public void formPostWithoutTokenIsRejected() {
     login();
-    assertStatus(403, POST(newRequest(), savePasswordUrl(), passwordParams(), noFiles()));
+    Response response = POST(newRequest(), savePasswordUrl(), passwordParams(), noFiles());
+    assertStatus(403, response);
+    assertEquals("missing-token", response.getHeader(CsrfProtection.REJECTED_HEADER));
+    // ricaricare la pagina non aggiunge il token: niente invito a ricaricare
+    assertContentMatch("controlli di sicurezza", response);
+  }
+
+  @Test
+  public void wrongTokenIsRejectedAsInvalid() {
+    login();
+    // la sessione ha già un token
+    token();
+    Map<String, String> params = passwordParams();
+    params.put("authenticityToken", "token-sbagliato");
+    Response response = POST(newRequest(), savePasswordUrl(), params, noFiles());
+    assertStatus(403, response);
+    assertEquals("invalid-token", response.getHeader(CsrfProtection.REJECTED_HEADER));
+  }
+
+  /**
+   * Pagina aperta prima di un logout e di un nuovo login, come nel browser: la pagina di
+   * login crea il token prima dell'autenticazione, quindi la nuova sessione ha già un token
+   * diverso da quello della pagina.
+   */
+  @Test
+  public void tokenOfPageOpenedBeforeNewLoginIsRejectedAsInvalid() {
+    loginFromLoginPage();
+    Map<String, String> params = passwordParams();
+    params.put("authenticityToken", token());
+    clearCookies();
+    loginFromLoginPage();
+    Response response = POST(newRequest(), savePasswordUrl(), params, noFiles());
+    assertStatus(403, response);
+    assertEquals("invalid-token", response.getHeader(CsrfProtection.REJECTED_HEADER));
+    assertContentMatch("sessione precedente", response);
+  }
+
+  /**
+   * Sessione creata nella stessa richiesta senza passare dalla pagina di login (come il
+   * login automatico OAuth): non ha ancora un token e quello inviato è di una sessione
+   * precedente.
+   */
+  @Test
+  public void tokenSentToSessionWithoutTokenIsRejectedAsNewSession() {
+    login();
+    Map<String, String> params = passwordParams();
+    params.put("authenticityToken", token());
+    clearCookies();
+    login();
+    Response response = POST(newRequest(), savePasswordUrl(), params, noFiles());
+    assertStatus(403, response);
+    assertEquals("new-session", response.getHeader(CsrfProtection.REJECTED_HEADER));
+    assertContentMatch("sessione precedente", response);
+  }
+
+  /**
+   * Il dipendente non ha accesso alle utilità di amministrazione: la pagina 403 resta
+   * quella dei permessi.
+   */
+  @Test
+  public void otherForbiddenPagesKeepThePermissionMessage() {
+    login();
+    Response response = GET("/administration/utilities");
+    assertStatus(403, response);
+    assertNull(response.getHeader(CsrfProtection.REJECTED_HEADER));
+    assertContentMatch("non dispone dei permessi", response);
   }
 
   @Test
@@ -114,7 +179,9 @@ public class CsrfProtectionTest extends FunctionalTest {
   public void reportModeOnlyLogs() {
     Play.configuration.setProperty(CsrfProtection.CSRF_MODE, "report");
     login();
-    assertNotForbidden(POST(newRequest(), savePasswordUrl(), passwordParams(), noFiles()));
+    Response response = POST(newRequest(), savePasswordUrl(), passwordParams(), noFiles());
+    assertNotForbidden(response);
+    assertNull(response.getHeader(CsrfProtection.REJECTED_HEADER));
   }
 
   @Test
@@ -122,6 +189,20 @@ public class CsrfProtectionTest extends FunctionalTest {
     Play.configuration.setProperty(CsrfProtection.CSRF_MODE, "off");
     login();
     assertNotForbidden(POST(newRequest(), savePasswordUrl(), passwordParams(), noFiles()));
+  }
+
+  @Test
+  public void defaultModeIsReport() {
+    Play.configuration.remove(CsrfProtection.CSRF_MODE);
+    assertEquals(CsrfProtection.CsrfMode.REPORT, CsrfProtection.csrfMode());
+    login();
+    assertNotForbidden(POST(newRequest(), savePasswordUrl(), passwordParams(), noFiles()));
+  }
+
+  @Test
+  public void invalidModeFallsBackToReport() {
+    Play.configuration.setProperty(CsrfProtection.CSRF_MODE, "enabled");
+    assertEquals(CsrfProtection.CsrfMode.REPORT, CsrfProtection.csrfMode());
   }
 
   /**
@@ -166,6 +247,44 @@ public class CsrfProtectionTest extends FunctionalTest {
   }
 
   /**
+   * Le azioni PostOnly non sono accettate in GET, anche dallo stesso sito: un link non porta
+   * il token.
+   */
+  @Test
+  public void getToPostOnlyActionIsRejected() {
+    login();
+    Response response =
+        GET(newRequest(), savePasswordUrl() + "?" + query(passwordParams()));
+    assertStatus(403, response);
+    assertEquals("post-only", response.getHeader(CsrfProtection.REJECTED_HEADER));
+  }
+
+  @Test
+  public void getToPostOnlyActionInReportModeOnlyLogs() {
+    Play.configuration.setProperty(CsrfProtection.CSRF_MODE, "report");
+    login();
+    assertNotForbidden(GET(newRequest(), savePasswordUrl() + "?" + query(passwordParams())));
+  }
+
+  /**
+   * Con confirmParam la GET è ammessa per la pagina di conferma (parametro false) e rifiutata
+   * quando modificherebbe i dati (parametro true). La richiesta non esiste: superata la
+   * verifica l'azione risponde 404.
+   */
+  @Test
+  public void getToPostOnlyActionWithConfirmParam() {
+    login();
+    String url = Router.reverse("CompetenceRequests.updateNote").url;
+    assertStatus(404, GET(newRequest(), url + "?id=0&confirmed=false"));
+    assertStatus(403, GET(newRequest(), url + "?id=0&confirmed=true"));
+    Map<String, String> params = new HashMap<>();
+    params.put("id", "0");
+    params.put("confirmed", "true");
+    params.put("authenticityToken", token());
+    assertStatus(404, POST(newRequest(), url, params, noFiles()));
+  }
+
+  /**
    * Anche il recupero della password richiede il token.
    */
   @Test
@@ -178,6 +297,12 @@ public class CsrfProtectionTest extends FunctionalTest {
     String token = tokenFrom(getContent(GET(Router.reverse("LostPassword.lostPassword").url)));
     params.put("authenticityToken", token);
     assertNotForbidden(POST(newRequest(), url, params, noFiles()));
+  }
+
+  /** Login come nel browser: prima la pagina di login, che crea il token della sessione. */
+  private void loginFromLoginPage() {
+    assertIsOk(GET("/login"));
+    login();
   }
 
   private void login() {
@@ -217,6 +342,13 @@ public class CsrfProtectionTest extends FunctionalTest {
     params.put("nuovaPassword", "nuovaPassword1");
     params.put("confermaPassword", "nuovaPassword1");
     return params;
+  }
+
+  private String query(Map<String, String> params) {
+    StringBuilder query = new StringBuilder();
+    params.forEach((name, value) -> query.append(query.length() > 0 ? "&" : "")
+        .append(name).append('=').append(value));
+    return query.toString();
   }
 
   private Map<String, File> noFiles() {
