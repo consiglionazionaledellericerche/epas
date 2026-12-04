@@ -29,12 +29,14 @@ import javax.persistence.OneToMany;
 import javax.persistence.OneToOne;
 import javax.persistence.OrderBy;
 import javax.persistence.Table;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import models.base.BaseModel;
 import net.sf.oval.constraint.NotNull;
 import org.hibernate.envers.Audited;
 import org.hibernate.envers.NotAudited;
+import play.data.binding.NoBinding;
 import play.data.validation.Required;
 import play.data.validation.Unique;
 
@@ -62,6 +64,8 @@ public class BadgeReader extends BaseModel {
 
   private String location;
 
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   @OneToOne(optional = false, fetch = FetchType.LAZY)
   @JoinColumn(name = "user_id")
   private User user;
@@ -82,5 +86,15 @@ public class BadgeReader extends BaseModel {
   @Override
   public String toString() {
     return this.code;
+  }
+
+  /**
+   * Imposta l'utente del lettore. Il campo non ha un setter: Play imposta dai parametri delle
+   * richieste solo le proprietà con un setter, anche sui proxy Hibernate.
+   *
+   * @param user l'utente del lettore
+   */
+  public void assignUser(User user) {
+    this.user = user;
   }
 }

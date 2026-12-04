@@ -10,8 +10,26 @@ export const ADMIN_STATE = path.join(AUTH_DIR, 'admin.json');
 export const EMPLOYEE_STATE = path.join(AUTH_DIR, 'employee.json');
 /** Sessione del dipendente di prova con il ruolo di amministratore del personale. */
 export const PERSONNEL_ADMIN_STATE = path.join(AUTH_DIR, 'personnel-admin.json');
-/** Dati del dipendente di prova (id della persona). */
+/** Dati preparati da global-setup.ts: id della sede e delle persone di prova. */
 export const EMPLOYEE_DATA = path.join(AUTH_DIR, 'employee-data.json');
+
+/**
+ * Fuso orario di ePAS: Europe/Rome nello stack dei test (TZ in stack.sh, come nel
+ * docker-compose.yml), da indicare con E2E_TIME_ZONE per un ePAS in un altro fuso.
+ * Le date che dipendono da "oggi" vanno calcolate in questo fuso e non in quello del
+ * runner: a cavallo della mezzanotte il giorno, e il primo del mese anche il mese, sarebbero
+ * diversi da quelli del server.
+ */
+export const EPAS_TIME_ZONE = process.env.E2E_TIME_ZONE || 'Europe/Rome';
+
+/** Anno e mese correnti per ePAS (nel fuso EPAS_TIME_ZONE). */
+export function epasCurrentMonth(): { year: number; month: number } {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: EPAS_TIME_ZONE, year: 'numeric', month: 'numeric',
+  }).formatToParts(new Date());
+  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  return { year: part('year'), month: part('month') };
+}
 
 export const ADMIN_USERNAME = process.env.E2E_ADMIN_USERNAME ?? 'admin';
 
@@ -53,11 +71,23 @@ export const PERSONNEL_ADMIN = {
   qualification: 4,
 };
 
+/**
+ * Dipendente con l'apostrofo nel cognome, mostrato nei grafici sugli straordinari: il nome
+ * finisce negli attributi data- delle pagine e da lì nel javascript del grafico.
+ */
+export const CHART_EMPLOYEE = {
+  name: 'Lucia',
+  surname: "D'Angelo",
+  email: 'lucia.dangelo@example.com',
+  number: 'E2E-0003',
+  qualification: 4,
+};
+
 /** Ruolo assegnato a PERSONNEL_ADMIN, con l'etichetta mostrata nel form. */
 export const PERSONNEL_ADMIN_ROLE = 'Amministratore Personale';
 /** Titolo della sezione con gli utenti di PERSONNEL_ADMIN_ROLE nella pagina della sede. */
 export const PERSONNEL_ADMIN_ROLE_SECTION = 'Amministratore del personale';
 
-export function employeeData(): { personId: number } {
+export function employeeData(): { personId: number; officeId: number; chartPersonId: number } {
   return JSON.parse(fs.readFileSync(EMPLOYEE_DATA, 'utf8'));
 }

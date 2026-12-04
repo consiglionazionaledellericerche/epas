@@ -402,7 +402,7 @@ public class PeriodManager {
     recomputeRecap.recomputeFrom = LocalDate.now().plusDays(1);
     recomputeRecap.recomputeTo = end;
     for (IPropertyInPeriod item : periods) {
-      if (item.getRecomputeFrom() != null && item.getRecomputeFrom().isBefore(LocalDate.now())) {
+      if (item.getRecomputeFrom() != null && !item.getRecomputeFrom().isAfter(LocalDate.now())) {
         recomputeRecap.recomputeFrom = item.getRecomputeFrom();
       }
     }

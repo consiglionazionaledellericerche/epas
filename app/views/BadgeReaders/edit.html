@@ -50,7 +50,9 @@
 
 	#{f.hidden 'user.id', value:badgeReader.user.id /}
 	#{f.view 'badgeReader.user.username' /}
-	  	  #{f.input 'newPass', type:'password', label:'Nuova password' /} 
+	  	  #{f.input 'newPass', type:'password', label:'Nuova password', value:'' /}
+	  	  #{f.input 'confirmNewPass', type:'password', value:'' /}
+	  	  #{passwordRequirements badgeReader:true, generate:'#newPass,#confirmNewPass' /}
 	
 	      #{b.buttons}
 	        #{b.save /}
@@ -147,7 +149,7 @@
 		<p>E' possibile eliminare la &{'badgeReader'} <strong>${badgeReader.code}</strong> poichè non è
 			associata ad
 			alcun &{'badgeSystem'}.</p>
-		<a class="btn btn-danger" href=@{BadgeReaders.delete(badgeReader.id)}>Elimina</a>
+		<a data-method="post" class="btn btn-danger" href=@{BadgeReaders.delete(badgeReader.id)}>Elimina</a>
 		#{/alert}
 	</div>
 	#{/if}

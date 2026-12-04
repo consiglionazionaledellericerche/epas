@@ -29,6 +29,18 @@ import org.modelmapper.ModelMapper;
  */
 @Data
 public class PersonShowTerseDto {
+
+  /**
+   * Mapper condiviso e configurato una sola volta: ricrearlo a ogni chiamata ricalcolerebbe ogni
+   * volta i mapping (vedi PersonShowDto).
+   */
+  private static final ModelMapper MODEL_MAPPER = modelMapper();
+
+  private static ModelMapper modelMapper() {
+    ModelMapper modelMapper = new ModelMapper();
+    modelMapper.getConfiguration().setAmbiguityIgnored(true);
+    return modelMapper;
+  }
   
   private Long id;
   private String fullname;
@@ -42,8 +54,6 @@ public class PersonShowTerseDto {
    * dell'oggetto person passato.
    */
   public static PersonShowTerseDto build(Person person) {
-    ModelMapper modelMapper = new ModelMapper();
-    modelMapper.getConfiguration().setAmbiguityIgnored(true);
-    return modelMapper.map(person, PersonShowTerseDto.class);
+    return MODEL_MAPPER.map(person, PersonShowTerseDto.class);
   }
 }

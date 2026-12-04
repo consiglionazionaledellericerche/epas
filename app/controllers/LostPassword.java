@@ -18,6 +18,8 @@
 package controllers;
 
 import com.google.common.base.Strings;
+import common.security.PasswordPolicy;
+import common.security.PostOnly;
 import dao.UserDao;
 import javax.inject.Inject;
 import jobs.PasswordRecoveryJob;
@@ -25,7 +27,6 @@ import models.User;
 import org.joda.time.LocalDate;
 import play.data.validation.Email;
 import play.data.validation.Equals;
-import play.data.validation.MinSize;
 import play.data.validation.Required;
 import play.data.validation.Validation;
 import play.mvc.Controller;
@@ -46,6 +47,7 @@ public class LostPassword extends Controller {
    * @param email la mail della persona
    * @throws Throwable eccezione
    */
+  @PostOnly
   public static void sendTokenRecoveryPassword(@Required @Email String email) throws Throwable {
     if (Validation.hasErrors()) {
       flash.error("Fornire un indirizzo email valido, operazione annullata.");
@@ -97,7 +99,8 @@ public class LostPassword extends Controller {
    * @param confermaPassword confermaPassword
    * @throws Throwable boh.
    */
-  public static void resetUserPassword(String token, @MinSize(5) @Required String nuovaPassword,
+  @PostOnly
+  public static void resetUserPassword(String token, @Required String nuovaPassword,
       @Required @Equals(value = "nuovaPassword", message = "Le password non corrispondono")
           String confermaPassword) throws Throwable {
 
@@ -119,15 +122,17 @@ public class LostPassword extends Controller {
       Secure.login();
     }
 
+    if (!Strings.isNullOrEmpty(nuovaPassword)) {
+      PasswordPolicy.validate("nuovaPassword", nuovaPassword, user);
+    }
     if (Validation.hasErrors()) {
       flash.error("Correggere gli errori riportati");
-      render("@lostPasswordRecovery", token, nuovaPassword, confermaPassword);
+      render("@lostPasswordRecovery", token);
     }
 
     user.updatePassword(nuovaPassword);
     Security.clearLoginAttempts(user.getUsername());
-    user.setRecoveryToken(null);
-    user.setExpireRecoveryToken(null);
+    user.assignRecoveryToken(null, null);
     user.save();
 
     flash.success("La password è stata re-impostata con successo.");

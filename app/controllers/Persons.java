@@ -18,9 +18,12 @@
 package controllers;
 
 import com.google.common.base.Optional;
+import com.google.common.base.Strings;
 import com.google.common.collect.FluentIterable;
 import com.google.common.collect.ImmutableSet;
 import com.google.gdata.util.common.base.Preconditions;
+import common.security.PasswordPolicy;
+import common.security.PostOnly;
 import common.security.SecurityRules;
 import dao.GeneralSettingDao;
 import dao.OfficeDao;
@@ -58,10 +61,10 @@ import models.User;
 import models.UsersRolesOffices;
 import models.VacationPeriod;
 import models.WorkingTimeType;
+import models.enumerate.AccountRole;
 import org.apache.commons.lang.WordUtils;
 import org.joda.time.LocalDate;
 import play.data.validation.Equals;
-import play.data.validation.MinSize;
 import play.data.validation.Required;
 import play.data.validation.Valid;
 import play.data.validation.Validation;
@@ -166,6 +169,7 @@ public class Persons extends Controller {
    * @param person la persona da inserire
    * @param contract il contratto associato alla persona
    */
+  @PostOnly
   public static void save(@Valid @Required Person person, @Valid Contract contract) {
 
     if (contract.getEndDate() != null && !contract.getEndDate().isAfter(contract.getBeginDate())) {
@@ -243,9 +247,24 @@ public class Persons extends Controller {
    *
    * @param person la persona da modificare
    */
+  @PostOnly
   public static void update(@Valid Person person) {
 
     notFoundIfNull(person);
+    // persona salvata (il binding crea una persona nuova se l'id non esiste)
+    if (person.getId() == null || JPA.em().find(Person.class, person.getId()) == null) {
+      notFound();
+    }
+    // permessi anche sulla sede salvata: quella indicata nella form non basta
+    final Office persistedOffice = personDao.persistedOffice(person).orNull();
+    if (persistedOffice != null) {
+      rules.checkIfPermitted(persistedOffice);
+    } else if (!Users.isSystemAdministrator(Security.getUser().get())
+        && !Security.getUser().get().getRoles().contains(AccountRole.REGISTRY_MANAGER)) {
+      // persona senza sede: la può correggere solo un amministratore di sistema o un account
+      // di sistema per l'anagrafica
+      forbidden();
+    }
 
     if (Validation.hasErrors()) {
       log.warn("validation errors for {}: {}", person, validation.errorsMap());
@@ -303,6 +322,7 @@ public class Persons extends Controller {
    * @param personId l'id della persona da cancellare
    */
   @SuppressWarnings("deprecation")
+  @PostOnly
   public static void deletePersonConfirmed(Long personId) {
 
     Person person = personDao.getPersonById(personId);
@@ -408,18 +428,21 @@ public class Persons extends Controller {
    * @param nuovaPassword nuova password
    * @param confermaPassword ripeti
    */
+  @PostOnly
   public static void savePassword(@Required String vecchiaPassword,
-      @MinSize(5) @Required String nuovaPassword, @Required @Equals(value = "nuovaPassword",
+      @Required String nuovaPassword, @Required @Equals(value = "nuovaPassword",
           message = "Le password non corrispondono") String confermaPassword) {
-
-    if (Validation.hasErrors()) {
-      flash.error("Correggere gli errori riportati");
-      final User user = Security.getUser().get();
-      render("@changePassword", vecchiaPassword, nuovaPassword, confermaPassword, user);
-    }
 
     final User user = Security.getUser().orNull();
     notFoundIfNull(user);
+
+    if (!Strings.isNullOrEmpty(nuovaPassword)) {
+      PasswordPolicy.validate("nuovaPassword", nuovaPassword, user);
+    }
+    if (Validation.hasErrors()) {
+      flash.error("Correggere gli errori riportati");
+      render("@changePassword", user);
+    }
 
     if (!user.checkPassword(vecchiaPassword)) {
       flash.error("Nessuna corrispondenza trovata fra utente e vecchia password inserita.");
@@ -478,6 +501,7 @@ public class Persons extends Controller {
    *
    * @param childId childId.
    */
+  @PostOnly(confirmParam = "confirmed")
   public static void deleteChild(Long childId, boolean confirmed) {
 
     PersonChildren child = personChildrenDao.getById(childId);
@@ -514,6 +538,7 @@ public class Persons extends Controller {
    *
    * @param child child
    */
+  @PostOnly
   public static void saveChild(@Valid PersonChildren child) {
 
     if (!Validation.hasErrors()) {

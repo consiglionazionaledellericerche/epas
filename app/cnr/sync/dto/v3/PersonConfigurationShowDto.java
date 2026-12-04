@@ -28,15 +28,25 @@ import models.PersonConfiguration;
 @Data
 public class PersonConfigurationShowDto {
 
+  /**
+   * Mapper condiviso e configurato una sola volta: ricrearlo a ogni chiamata ricalcolerebbe ogni
+   * volta i mapping (vedi PersonShowDto).
+   */
+  private static final ModelMapper MODEL_MAPPER = modelMapper();
+
+  private static ModelMapper modelMapper() {
+    ModelMapper modelMapper = new ModelMapper();
+    modelMapper.getConfiguration().setAmbiguityIgnored(true);
+    return modelMapper;
+  }
+
   private EpasParam epasParam;
   private String fieldValue;
   private String beginDate;
   private String endDate;
   
   public static PersonConfigurationShowDto build(PersonConfiguration personConfiguration) {
-    ModelMapper modelMapper = new ModelMapper();
-    modelMapper.getConfiguration().setAmbiguityIgnored(true);
-    val configurationDto = modelMapper.map(personConfiguration, PersonConfigurationShowDto.class);
+    val configurationDto = MODEL_MAPPER.map(personConfiguration, PersonConfigurationShowDto.class);
     if (personConfiguration.getEpasParam() != null) {
       configurationDto.setEpasParam(personConfiguration.getEpasParam());
     }
