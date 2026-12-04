@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     GELF TCP su graylog; su UDP i messaggi oltre la dimensione di un pacchetto vengono scartati,
     su TCP senza input attivo la scrittura dei log può bloccarsi fino a 30 secondi. Valori non
     validi delle variabili dei log impediscono l'avvio (#758).
+  - Immagine Docker `latest` (ultimo commit di `main`): oltre che a ogni push su `main` viene
+    ricostruita ogni lunedì, o con l'avvio manuale del workflow, con i pacchetti di sistema
+    aggiornati, e ripubblicata solo se sono cambiati i pacchetti o il commit. Prima restava
+    con i pacchetti del giorno dell'ultimo push (#816).
 ### Fixed
   - Modifica delle date di un contratto dalla pagina del contratto: la conferma confrontava le
     date inviate con se stesse invece che con quelle salvate, quindi diceva sempre che non
