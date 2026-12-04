@@ -104,16 +104,17 @@ Collegarsi a http://localhost:9000/ username: _admin_ password _cambialaosaraili
 Le immagini sono pubblicate su Docker Hub (`consiglionazionalericerche/epas`) e su GitHub
 Container Registry (`ghcr.io/consiglionazionaledellericerche/epas`) con questi tag:
 
-  - `stable`: l'ultima release, consigliato in produzione (su Docker Hub dalla release 2.45.1);
+  - `stable`: l'ultima release, consigliato in produzione (è il tag del `docker-compose.yml`);
   - `vX.Y.Z` (per esempio `v2.45.0`): una release precisa, per fissare la versione e aggiornarla
     a mano. Le correzioni, anche dei soli pacchetti di sistema, arrivano con una nuova release e
     non ricostruendo i tag già pubblicati;
   - `latest`: l'ultimo commit di `main`, solo per sviluppo e prove.
 
 Per aggiornare un'installazione: `docker compose pull epas && docker compose up -d epas`
-(oppure `docker-compose` al posto di `docker compose`). Il `docker-compose.yml` usa ancora
-`image: consiglionazionalericerche/epas` senza tag, cioè `latest`: in produzione va cambiato in
-`consiglionazionalericerche/epas:stable`, per le nuove installazioni prima del primo avvio.
+(oppure `docker-compose` al posto di `docker compose`). Le installazioni create con una versione
+precedente del `docker-compose.yml` hanno `image: consiglionazionalericerche/epas` senza tag, cioè
+`latest`: per passare all'ultima release va cambiato in `consiglionazionalericerche/epas:stable`,
+dopo il controllo descritto qui sotto.
 
 Attenzione: non passare mai a un'immagine più vecchia di quella in uso. Con
 `EVOLUTIONS_ENABLED=true` (il default) lo script di avvio del container esegue
@@ -136,7 +137,7 @@ Un esempio di installazione di ePAS tramite *Ansible* in un cluster *Docker Swar
 [https://gitea-s2i2s.isti.cnr.it/ISTI-ansible-roles/ansible-role-epas.git](https://gitea-s2i2s.isti.cnr.it/ISTI-ansible-roles/ansible-role-epas.git)
 
 Attenzione: per usare l'ultima versione opensource è necessario cambiare la variabile
-*epas_docker_server_image* in **consiglionazionalericerche/epas**.
+*epas_docker_server_image* in **consiglionazionalericerche/epas:stable**.
 
 Il role *Ansible* configura anche un HAProxy, l'autenticazione tramite LDAP (che potrebbe essere
 opzionale ed è eventualmente da personalizzare) e l'SMTP (anche questo da personalizzare).

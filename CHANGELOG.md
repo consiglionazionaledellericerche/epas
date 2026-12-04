@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     inferiore a un'altra già pubblicata. La documentazione indica `stable` per le
     installazioni in produzione e `latest` (ultimo commit di `main`) per sviluppo e prove;
     avverte di non passare mai a un'immagine più vecchia di quella in uso (#815).
+  - `docker-compose.yml` e installazione con Ansible: l'immagine è
+    `consiglionazionalericerche/epas:stable` (ultima release) invece di quella senza tag
+    (`latest`, ultimo commit di `main`). Le installazioni esistenti non cambiano finché non si
+    modifica il proprio `docker-compose.yml` (#815).
 ### Fixed
   - Notifiche: "Archivia tutte" segna come lette le notifiche con un solo aggiornamento sul
     database invece di salvarle una alla volta; per gli utenti con molte notifiche non lette
