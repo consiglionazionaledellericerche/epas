@@ -37,6 +37,7 @@ import manager.PersonDayManager;
 import manager.SecureManager;
 import manager.configurations.ConfigurationManager;
 import manager.configurations.EpasParam;
+import manager.flows.AbsenceRequestManager;
 import manager.response.AbsenceInsertReport;
 import manager.response.AbsencesResponse;
 import manager.services.absences.errors.AbsenceError;
@@ -582,7 +583,8 @@ public class AbsenceService {
         absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.G_661.name()).get();
     
     final GroupAbsenceType vacationDelay =
-        absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.PROROGA_FERIE_2024.name()).get();
+        absenceComponentDao.groupAbsenceTypeByName(
+            AbsenceRequestManager.VACATION_DELAY_GROUP.name()).get();
     groupsPermitted.add(vacation);
     groupsPermitted.add(compensatory);
     groupsPermitted.add(permissions);

@@ -406,18 +406,20 @@ public class AbsenceRequests extends Controller {
     if (type.equals(AbsenceRequestType.VACATION_DELAY_REQUEST)) {
       groupAbsenceType = absenceComponentDao
           .groupAbsenceTypeByName(DefaultGroup.FERIE_CNR.name()).get();
-      absenceType = absenceComponentDao.absenceTypeByCode("31_2024").get();
+      absenceType = absenceComponentDao
+          .absenceTypeByCode(AbsenceRequestManager.VACATION_DELAY_CODE).get();
       periodChain = absenceService.residual(person, groupAbsenceType, LocalDate.now());
       /**
-       * Qui occorre aggiungere un riepilogo dei giorni del 2024 disponibili prendendoli
-       * dal recap delle ferie.
+       * Qui occorre aggiungere un riepilogo dei giorni dell'anno della proroga disponibili
+       * prendendoli dal recap delle ferie.
        */
 
       IWrapperPerson wperson = wrapperFactory.create(person);
 
-      for (Contract contract : wperson.orderedYearContracts(2024)) {
+      for (Contract contract
+          : wperson.orderedYearContracts(AbsenceRequestManager.VACATION_DELAY_YEAR)) {
         VacationSituation vacationSituation = absenceService.buildVacationSituation(contract,
-            2024, groupAbsenceType, Optional.absent(), false);
+            AbsenceRequestManager.VACATION_DELAY_YEAR, groupAbsenceType, Optional.absent(), false);
         vacationSituations.add(vacationSituation);
       }
       vacationDelayList = absenceDao
@@ -425,7 +427,9 @@ public class AbsenceRequests extends Controller {
       if (vacationSituations.size() > 0) {
         vacationDelayResidual = vacationSituations.get(0).currentYear.usable();
       }
-      if (vacationDelayResidual - vacationDelayList.size() <= 0 || absenceRequest.getStartAt().getYear() != 2026) {
+      if (vacationDelayResidual - vacationDelayList.size() <= 0
+          || absenceRequest.getStartAt().getYear()
+          != AbsenceRequestManager.VACATION_DELAY_USABLE_YEAR) {
         insertable = false;
       }
     }
@@ -453,19 +457,24 @@ public class AbsenceRequests extends Controller {
 
   }
 
-  public static void ferie2024(Long personId) {
+  /**
+   * Riepilogo testuale delle ferie prorogabili (anno VACATION_DELAY_YEAR) della persona.
+   */
+  public static void ferieProrogate(Long personId) {
     Person person = personDao.byId(personId).orNull();
     List<VacationSituation> vacationSituations = Lists.newArrayList();
     List<Absence> vacationDelayList = Lists.newArrayList();
 
     GroupAbsenceType groupAbsenceType = absenceComponentDao
         .groupAbsenceTypeByName(DefaultGroup.FERIE_CNR.name()).get();
-    AbsenceType absenceType = absenceComponentDao.absenceTypeByCode("31_2024").get();
+    AbsenceType absenceType = absenceComponentDao
+        .absenceTypeByCode(AbsenceRequestManager.VACATION_DELAY_CODE).get();
     IWrapperPerson wperson = wrapperFactory.create(person);
 
-    for (Contract contract : wperson.orderedYearContracts(2024)) {
+    for (Contract contract
+        : wperson.orderedYearContracts(AbsenceRequestManager.VACATION_DELAY_YEAR)) {
       VacationSituation vacationSituation = absenceService.buildVacationSituation(contract,
-          2024, groupAbsenceType, Optional.absent(), false);
+          AbsenceRequestManager.VACATION_DELAY_YEAR, groupAbsenceType, Optional.absent(), false);
       vacationSituations.add(vacationSituation);
     }
     vacationDelayList = absenceDao
@@ -474,10 +483,11 @@ public class AbsenceRequests extends Controller {
     if (vacationSituations.size() > 0) {
       vacationDelayResidual = vacationSituations.get(0).currentYear.usable();
     }
-    renderText(String.format("%s -> ferie residue 2024 (senza proroga) = %s. "
-        + "Ferie 2024 prese con 31_2024 = %s. Ferie prorogabili = %s.", 
-        person.getFullname(), 
+    renderText(String.format("%s -> ferie residue %s (senza proroga) = %s. "
+        + "Ferie %s prese con %s = %s. Ferie prorogabili = %s.", 
+        person.getFullname(), AbsenceRequestManager.VACATION_DELAY_YEAR,
         vacationDelayResidual,
+        AbsenceRequestManager.VACATION_DELAY_YEAR, AbsenceRequestManager.VACATION_DELAY_CODE,
         vacationDelayList.size(),
         vacationDelayResidual - vacationDelayList.size()));
   }
@@ -526,16 +536,18 @@ public class AbsenceRequests extends Controller {
           + "Eventualmente effettuare più richieste di assenza.");
     }
     
-    if (groupAbsenceType.getName().equals(DefaultGroup.PROROGA_FERIE_2024.name())) {
+    if (groupAbsenceType.getName().equals(AbsenceRequestManager.VACATION_DELAY_GROUP.name())) {
       groupAbsenceType = absenceComponentDao
           .groupAbsenceTypeByName(DefaultGroup.FERIE_CNR.name()).get();
-      absenceType = absenceComponentDao.absenceTypeByCode("31_2024").get();
+      absenceType = absenceComponentDao
+          .absenceTypeByCode(AbsenceRequestManager.VACATION_DELAY_CODE).get();
       periodChain = absenceService.residual(absenceRequest.getPerson(), groupAbsenceType, LocalDate.now());
       IWrapperPerson wperson = wrapperFactory.create(absenceRequest.getPerson());
 
-      for (Contract contract : wperson.orderedYearContracts(2024)) {
+      for (Contract contract
+          : wperson.orderedYearContracts(AbsenceRequestManager.VACATION_DELAY_YEAR)) {
         VacationSituation vacationSituation = absenceService.buildVacationSituation(contract,
-            2024, groupAbsenceType, Optional.absent(), false);
+            AbsenceRequestManager.VACATION_DELAY_YEAR, groupAbsenceType, Optional.absent(), false);
         vacationSituations.add(vacationSituation);
       }
       vacationDelayList = absenceDao
@@ -543,7 +555,9 @@ public class AbsenceRequests extends Controller {
       if (vacationSituations.size() > 0) {
         vacationDelayResidual = vacationSituations.get(0).currentYear.usable();
       }
-      if (vacationDelayResidual - vacationDelayList.size() <= 0 || absenceRequest.getStartAt().getYear() != 2026) {
+      if (vacationDelayResidual - vacationDelayList.size() <= 0
+          || absenceRequest.getStartAt().getYear()
+          != AbsenceRequestManager.VACATION_DELAY_USABLE_YEAR) {
         insertable = false;
       }
       if (absenceRequest.getStartAt().toLocalDate().isBefore(absenceType.getValidFrom()) 
@@ -557,7 +571,7 @@ public class AbsenceRequests extends Controller {
         Validation.addError("absenceRequest.endTo", "Si vuole usare un codice non valido nei giorni richiesti!");        
       }
       groupAbsenceType = absenceComponentDao
-          .groupAbsenceTypeByName(DefaultGroup.PROROGA_FERIE_2024.name()).get();
+          .groupAbsenceTypeByName(AbsenceRequestManager.VACATION_DELAY_GROUP.name()).get();
     }
     
     AbsenceForm absenceForm = absenceService.buildAbsenceForm(absenceRequest.getPerson(),

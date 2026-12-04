@@ -5,6 +5,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+  - Codice 31_2025 "Ferie anno 2025 prorogate" (valido dal 1/12/2026 al 1/7/2027) con il
+    relativo gruppo "31_2025 - Proroga ferie 2025".
+### Changed
+  - La richiesta di ferie prorogate (VACATION_DELAY_REQUEST) usa il codice 31_2025 per le ferie
+    2025, richiedibili per i giorni del 2027; le richieste già fatte con il 31_2024 restano
+    associate al gruppo della proroga 2024.
 ### Fixed
   - Notifiche: "Archivia tutte" segna come lette le notifiche con un solo aggiornamento sul
     database invece di salvarle una alla volta; per gli utenti con molte notifiche non lette

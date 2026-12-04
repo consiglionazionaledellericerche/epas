@@ -296,6 +296,11 @@ public enum DefaultTakable {
       ImmutableSet.of(DefaultAbsenceType.A_31_2024), 
       ImmutableSet.of(DefaultAbsenceType.A_31_2024), 
       -1, null),
+
+  T_FERIE_CNR_PROROGA_2025(AmountType.units, 
+      ImmutableSet.of(DefaultAbsenceType.A_31_2025), 
+      ImmutableSet.of(DefaultAbsenceType.A_31_2025), 
+      -1, null),
   
   T_FERIE_CNR_PROROGA(AmountType.units, 
       ImmutableSet.of(DefaultAbsenceType.A_31, 

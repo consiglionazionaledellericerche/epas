@@ -795,6 +795,11 @@ public enum DefaultAbsenceType {
       0, false, MealTicketBehaviour.notAllowMealTicket, 0, null, 
       Sets.newHashSet(), new LocalDate(2025, 12, 1), 
       new LocalDate(2026, 7, 1), false, true, true, "F"),
+  A_31_2025("31", "Ferie anno 2025 prorogate", false, 
+      ImmutableSet.of(JustifiedTypeName.all_day), 
+      0, false, MealTicketBehaviour.notAllowMealTicket, 0, null, 
+      Sets.newHashSet(), new LocalDate(2026, 12, 1), 
+      new LocalDate(2027, 7, 1), false, true, true, "F"),
 
   A_31("31", "Ferie anno precedente", false, ImmutableSet.of(JustifiedTypeName.all_day), 0, false,
       MealTicketBehaviour.notAllowMealTicket, 0, null, Sets.newHashSet(), 

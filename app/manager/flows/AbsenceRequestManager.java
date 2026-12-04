@@ -63,6 +63,7 @@ import models.absences.GroupAbsenceType;
 import models.absences.JustifiedType;
 import models.absences.JustifiedType.JustifiedTypeName;
 import models.absences.definitions.DefaultAbsenceType;
+import models.absences.definitions.DefaultGroup;
 import models.flows.AbsenceRequest;
 import models.flows.AbsenceRequestEvent;
 import models.flows.enumerate.AbsenceRequestEventType;
@@ -151,7 +152,24 @@ public class AbsenceRequestManager {
   private static final String RIPOSI_CNR = "RIPOSI_CNR";
   private static final String PERMESSI_PERSONALI = "G_661";
   private static final String FERIE_37 = "FERIE_CNR_PROROGA";
-  private static final String FERIE_PROROGA = "PROROGA_FERIE_2024";
+
+  /**
+   * Anno delle ferie prorogate richiedibili con il flusso VACATION_DELAY_REQUEST.
+   */
+  public static final int VACATION_DELAY_YEAR = 2025;
+  /**
+   * Anno in cui le ferie prorogate possono essere fruite tramite il flusso.
+   */
+  public static final int VACATION_DELAY_USABLE_YEAR = VACATION_DELAY_YEAR + 2;
+  /**
+   * Codice di assenza delle ferie prorogate richiedibili con il flusso.
+   */
+  public static final String VACATION_DELAY_CODE = "31_" + VACATION_DELAY_YEAR;
+  /**
+   * Gruppo di assenza delle ferie prorogate richiedibili con il flusso.
+   */
+  public static final DefaultGroup VACATION_DELAY_GROUP = DefaultGroup.PROROGA_FERIE_2025;
+  private static final String FERIE_PROROGA = VACATION_DELAY_GROUP.name();
 
   /**
    * Verifica che gruppi ed eventuali responsabile di sede siano presenti per poter richiedere il
@@ -863,7 +881,7 @@ public class AbsenceRequestManager {
         }
         break;
       case VACATION_DELAY_REQUEST:
-        group = absenceDao.groupAbsenceTypeByName(FERIE_PROROGA);
+        group = absenceDao.groupAbsenceTypeByName(vacationDelayGroupName(absenceRequest));
         if (group.isPresent()) {
           groupAbsenceType = group.get();
         }
@@ -873,6 +891,24 @@ public class AbsenceRequestManager {
         break;
     }
     return groupAbsenceType;
+  }
+
+  /**
+   * Il nome del gruppo di proroga ferie da usare per la richiesta: quello dell'anno del codice
+   * memorizzato sulla richiesta (es. 31_2024 -> PROROGA_FERIE_2024), così le richieste fatte
+   * con il codice di un anno precedente restano coerenti; altrimenti quello corrente.
+   */
+  private static String vacationDelayGroupName(AbsenceRequest absenceRequest) {
+    String code = absenceRequest.getAbsenceCode();
+    if (code != null && code.startsWith("31_")) {
+      String groupName = "PROROGA_FERIE_" + code.substring("31_".length());
+      for (DefaultGroup defaultGroup : DefaultGroup.values()) {
+        if (defaultGroup.name().equals(groupName)) {
+          return groupName;
+        }
+      }
+    }
+    return FERIE_PROROGA;
   }
 
   /**
