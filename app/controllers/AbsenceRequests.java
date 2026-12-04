@@ -599,6 +599,7 @@ public class AbsenceRequests extends Controller {
    * Riepilogo testuale delle ferie prorogabili (anno VACATION_DELAY_YEAR) della persona.
    */
   public static void ferieProrogate(Long personId) {
+    notFoundIfNull(personId);
     Person person = personDao.byId(personId).orNull();
     notFoundIfNull(person);
     VacationDelayStatus vacationDelay = vacationDelayStatus(person);
