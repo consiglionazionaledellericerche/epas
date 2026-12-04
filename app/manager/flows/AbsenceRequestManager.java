@@ -902,7 +902,7 @@ public class AbsenceRequestManager {
    * memorizzato sulla richiesta (es. 31_2024 -> PROROGA_FERIE_2024), così le richieste fatte
    * con il codice di un anno precedente restano coerenti; altrimenti quello corrente.
    */
-  private static String vacationDelayGroupName(AbsenceRequest absenceRequest) {
+  static String vacationDelayGroupName(AbsenceRequest absenceRequest) {
     String code = absenceRequest.getAbsenceCode();
     if (code != null && code.startsWith("31_")) {
       String groupName = VACATION_DELAY_GROUP_PREFIX + code.substring("31_".length());

@@ -600,6 +600,7 @@ public class AbsenceRequests extends Controller {
    */
   public static void ferieProrogate(Long personId) {
     Person person = personDao.byId(personId).orNull();
+    notFoundIfNull(person);
     VacationDelayStatus vacationDelay = vacationDelayStatus(person);
     List<Absence> vacationDelayList = vacationDelay.vacationDelayList;
     int vacationDelayResidual = vacationDelay.vacationDelayResidual;
