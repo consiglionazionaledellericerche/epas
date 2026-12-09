@@ -29,9 +29,7 @@ import dao.GeneralSettingDao;
 import dao.OfficeDao;
 import dao.PersonChildrenDao;
 import dao.PersonDao;
-import dao.RoleDao;
 import dao.UserDao;
-import dao.UsersRolesOfficesDao;
 import dao.absences.AbsenceComponentDao;
 import dao.wrapper.IWrapperFactory;
 import dao.wrapper.IWrapperPerson;
@@ -43,7 +41,6 @@ import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import manager.ContractManager;
 import manager.EmailManager;
-import manager.OfficeManager;
 import manager.PersonManager;
 import manager.UserManager;
 import manager.configurations.ConfigurationManager;
@@ -54,11 +51,10 @@ import models.Contract;
 import models.ContractWorkingTimeType;
 import models.Office;
 import models.Person;
+import models.PersonOffice;
 import models.PersonChildren;
 import models.PersonDay;
-import models.Role;
 import models.User;
-import models.UsersRolesOffices;
 import models.VacationPeriod;
 import models.WorkingTimeType;
 import models.enumerate.AccountRole;
@@ -88,8 +84,6 @@ public class Persons extends Controller {
   @Inject
   static EmailManager emailManager;
   @Inject
-  static OfficeManager officeManager;
-  @Inject
   static PersonDao personDao;
   @Inject
   static WrapperModelFunctionFactory wrapperFunctionFactory;
@@ -113,10 +107,6 @@ public class Persons extends Controller {
   static PersonStampingRecapFactory stampingsRecapFactory;
   @Inject
   static AbsenceComponentDao absenceComponentDao;
-  @Inject
-  static UsersRolesOfficesDao uroDao;
-  @Inject
-  static RoleDao roleDao;
   @Inject
   static GeneralSettingDao generalSettingDao;
 
@@ -168,9 +158,11 @@ public class Persons extends Controller {
    *
    * @param person la persona da inserire
    * @param contract il contratto associato alla persona
+   * @param office la sede di afferenza, a partire dalla data di inizio del contratto
    */
   @PostOnly
-  public static void save(@Valid @Required Person person, @Valid Contract contract) {
+  public static void save(@Valid @Required Person person, @Valid Contract contract,
+      @Required Office office) {
 
     if (contract.getEndDate() != null && !contract.getEndDate().isAfter(contract.getBeginDate())) {
       Validation.addError("contract.endDate", "Dev'essere successivo all'inizio del contratto");
@@ -181,16 +173,18 @@ public class Persons extends Controller {
 
     if (Validation.hasErrors()) {
       flash.error("Correggere gli errori indicati");
-      render("@insertPerson", person, contract);
+      render("@insertPerson", person, contract, office);
     }
 
-    rules.checkIfPermitted(person.getOffice());
+    rules.checkIfPermitted(office);
+    person.changeOffice(office, contract.getBeginDate());
 
     person.setName(WordUtils.capitalizeFully(person.getName()));
     person.setSurname(WordUtils.capitalizeFully(person.getSurname()));
 
     personManager.properPersonCreate(person);
     person.save();
+    person.getPersonOffices().forEach(PersonOffice::save);
 
     contract.setPerson(person);
     
@@ -255,10 +249,11 @@ public class Persons extends Controller {
     if (person.getId() == null || JPA.em().find(Person.class, person.getId()) == null) {
       notFound();
     }
-    // permessi anche sulla sede salvata: quella indicata nella form non basta
-    final Office persistedOffice = personDao.persistedOffice(person).orNull();
-    if (persistedOffice != null) {
-      rules.checkIfPermitted(persistedOffice);
+    // permessi sulla sede corrente salvata: le afferenze non sono modificabili dalla form
+    // (sono gestite in PersonOffices), quindi getOffice() riflette quelle persistite
+    final Office currentOffice = person.getOffice();
+    if (currentOffice != null) {
+      rules.checkIfPermitted(currentOffice);
     } else if (!Users.isSystemAdministrator(Security.getUser().get())
         && !Security.getUser().get().getRoles().contains(AccountRole.REGISTRY_MANAGER)) {
       // persona senza sede: la può correggere solo un amministratore di sistema o un account
@@ -270,20 +265,6 @@ public class Persons extends Controller {
       log.warn("validation errors for {}: {}", person, validation.errorsMap());
       flash.error("Correggere gli errori indicati.");
       render("@edit", person);
-    }
-
-    rules.checkIfPermitted(person.getOffice());
-    //Aggiungo l'aggiornamento del ruolo di dipendente sull'eventuale nuova sede
-    List<UsersRolesOffices> uroList = uroDao.getUsersRolesOfficesByUser(person.getUser());
-    if (uroList.stream().anyMatch(uro -> uro.getRole().getName().equals(Role.EMPLOYEE) 
-        && !uro.getOffice().equals(person.getOffice()))) {
-      for (UsersRolesOffices uro : uroList) {
-        if (uro.getRole().getName().equals(Role.EMPLOYEE)) {
-          uro.delete();
-        }
-      }
-      Role employee = roleDao.getRoleByName(Role.EMPLOYEE);
-      officeManager.setUro(person.getUser(), person.getOffice(), employee); 
     }
 
     person.setEppn(Optional.fromNullable(person.getEppn()).orNull());
