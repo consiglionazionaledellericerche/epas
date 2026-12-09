@@ -5,6 +5,93 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+  - Lombok è aggiunto come javaagent del compilatore di play dal modulo locale
+    jars/lombok-agent, con il jar di lib/ della versione dichiarata in conf/dependencies.yml,
+    al posto del modulo play-codeborne/lombok 1.2.5 (fermo a Play 1.4, con lombok 1.16.12,
+    scaricato da repo.codeborne.com). Con le classi precompilate dell'immagine docker l'agent
+    non viene più caricato; le run configuration di play eclipsify lo includono da sole e la
+    riga %dev.jvm.memory di application.conf non serve più (#762).
+  - `docker-compose.yml` e installazione con Ansible: l'immagine è
+    `consiglionazionalericerche/epas:stable` (ultima release) invece di quella senza tag
+    (`latest`, ultimo commit di `main`). Le installazioni esistenti non cambiano finché non si
+    modifica il proprio `docker-compose.yml` (#815).
+  - Aggiornato Play Framework dalla 1.5.3 alla 1.9.0 (Hibernate 5.6.5, log4j2, Groovy 3, script
+    in python3), sempre su Java 11. La nuova immagine docker di base è
+    ghcr.io/criluc/play1:1.9.0-temurin-11-patched, con le patch per l'attributo SameSite dei
+    cookie e per la copia dei moduli di play deps --forProd: chi sviluppa con un play locale
+    deve usare il play-1.9.0.jar dell'immagine (README_DEVELOPERS.md). Il modulo fastergt,
+    non più mantenuto, è corretto per Play 1.9 e incluso nel repository (jars/fastergt-patch)
+    (#758).
+  - La configurazione dei log passa a log4j2 (conf/log4j2.dev.xml, conf/log4j2.prod.xml e il
+    template docker_conf/log4j2.prod.xml): le variabili del docker (LOG_LEVEL, APPENDERS,
+    GRAYLOG_*) restano le stesse, ma chi usava un file log4j.prod.properties personalizzato deve
+    riscriverlo in formato log4j2. L'appender graylog2 usa il GelfLayout di log4j2 al posto di
+    gelfj: restano i campi source, environment, tag, logger, thread e user; FATAL ha level 1
+    invece di 0, message contiene il testo completo senza stack trace e full_message solo lo
+    stack trace delle eccezioni; mancano facility, file, line e timestampMs e il prefisso tcp:
+    in GRAYLOG_HOST non è più riconosciuto (docs/sysadmin/configurazioneLog.rst). La nuova
+    variabile GRAYLOG_PROTOCOL sceglie UDP (default, come finora) o TCP, che richiede un input
+    GELF TCP su graylog; su UDP i messaggi oltre la dimensione di un pacchetto vengono scartati,
+    su TCP senza input attivo la scrittura dei log può bloccarsi fino a 30 secondi. Valori non
+    validi delle variabili dei log impediscono l'avvio (#758).
+  - Immagine Docker `latest` (ultimo commit di `main`): oltre che a ogni push su `main` viene
+    ricostruita ogni lunedì, o con l'avvio manuale del workflow, con i pacchetti di sistema
+    aggiornati, e ripubblicata solo se sono cambiati i pacchetti o il commit. Prima restava
+    con i pacchetti del giorno dell'ultimo push (#816).
+### Fixed
+  - Modifica delle date di un contratto dalla pagina del contratto: la conferma confrontava le
+    date inviate con se stesse invece che con quelle salvate, quindi diceva sempre che non
+    servivano ricalcoli e il salvataggio ricalcolava solo da oggi, anche spostando l'inizio del
+    contratto nel passato. Ora il ricalcolo parte dalla data giusta, compresa la giornata di oggi
+    quando l'inizio è spostato a oggi o si proroga un contratto che finiva oggi; se cambiano sia
+    l'inizio sia la fine si ricalcola dalla prima delle due date (#770).
+
+## [2.45.1] - 2026-12-04
+### Added
+  - Codice 31_2025 "Ferie anno 2025 prorogate" (valido dal 1/12/2026 al 1/7/2027) con il
+    relativo gruppo "31_2025 - Proroga ferie 2025".
+### Changed
+  - Immagine Docker: il tag `stable` (ultima release) è pubblicato anche su Docker Hub, non
+    solo su GitHub Container Registry, e non viene aggiornato da una release con versione
+    inferiore a un'altra già pubblicata. La documentazione indica `stable` per le
+    installazioni in produzione e `latest` (ultimo commit di `main`) per sviluppo e prove;
+    avverte di non passare mai a un'immagine più vecchia di quella in uso (#815).
+  - CI più veloce: nel Dockerfile le dipendenze di Play sono risolte in un layer che dipende
+    solo da `conf/dependencies.yml` e `jars/`, preso dalla cache dei layer nei job `e2e` e
+    Trivy; la scansione Trivy ricostruisce sempre i pacchetti di sistema (`apt-get upgrade`).
+    Il browser di Playwright è in cache e sulle PR che cambiano solo la documentazione
+    `autotest` ed `e2e` sono saltati, così come su quelle che aggiornano solo la versione
+    (`VERSION`, `publiccode.yml`, `CHANGELOG.md`) (#824).
+  - La richiesta di ferie prorogate (VACATION_DELAY_REQUEST) usa il codice 31_2025 per le ferie
+    2025, richiedibili per i giorni del 2027; le richieste già fatte con il 31_2024 restano
+    associate al gruppo della proroga 2024.
+  - Al salvataggio di una richiesta di ferie prorogate il server ripete i controlli del
+    riepilogo (ferie prorogabili disponibili, anno di fruizione, validità del codice) e, se non
+    sono superati, mostra di nuovo il form con gli errori senza salvare la richiesta.
+  - Le richieste di ferie prorogate non possono superare i giorni ancora disponibili: si
+    contano i giorni della richiesta (esclusi i festivi) e quelli delle richieste di proroga
+    ancora in attesa di approvazione.
+  - All'approvazione di una richiesta di ferie prorogate si ricontrolla che i giorni da
+    inserire siano ancora disponibili; se non lo sono la richiesta non viene approvata e
+    l'approvatore vede il motivo.
+### Fixed
+  - Notifiche: "Archivia tutte" segna come lette le notifiche con un solo aggiornamento sul
+    database invece di salvarle una alla volta; per gli utenti con molte notifiche non lette
+    poteva durare decine di minuti (#793).
+  - Flussi: il salvataggio di una richiesta di assenza non dà più errore 500 se tra i
+    destinatari della mail di approvazione c'è un utente senza persona associata (es. un utente
+    di servizio) o senza indirizzo email. Questi utenti sono esclusi dall'invio con un
+    avviso nel log, anche nelle mail delle richieste di competenza e informative, delle
+    comunicazioni di assenza, delle rimozioni da gruppi, turni e reperibilità e delle missioni
+    con problemi. Un errore nell'invio non fa più fallire il salvataggio della richiesta (#795).
+  - Inserimento assenze con scelta automatica del codice (es. congedi parentali 23 → 25 → 25A):
+    se il primo codice della catena era esaurito e l'assenza veniva inserita con il successivo,
+    il riepilogo prima dell'inserimento mostrava anche una riga di errore per il codice esaurito
+    e contava quel giorno fra quelli esclusi. Le assenze salvate erano già corrette. La causa era
+    il confronto fra periodi di assenza, che ignorava il gruppo (#809).
+
+## [2.45.0] - 2026-12-03
 ### Added
   - Requisiti delle nuove password, uguali in tutti i punti in cui si impostano (cambio e
     recupero password, modifica utente, creazione e cambio password dei lettori badge): almeno
@@ -31,6 +118,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     (o, con `csrf.mode=enforce`, rifiutate) per il token anti-CSRF non valido (#789).
   - Selettori del menu: tolto l'handler `onChange` dei form, che a ogni cambio di persona,
     sede o giorno dava un errore JavaScript (`this.form` non definito) (#789).
+  - Gestione di utenti, persone e lettori badge: le form salvano solo i campi previsti (i
+    campi interni dell'utente, l'utente di una persona e quello di un lettore non hanno più
+    setter) e i permessi sono verificati sulla sede salvata, non su quella indicata nella
+    form; un nuovo lettore badge ha sempre un nuovo utente. Al primo avvio il ruolo DEVELOPER
+    dell'utente admin è assegnato da `Bootstrap` invece che da `developer.yml`. Le
+    collezioni delle sedi non si impostano dalle form e i campi interni delle entità sono
+    ignorati nei parametri delle richieste. Zone di timbratura: i permessi sono verificati
+    sul lettore salvato delle zone e le form creano solo zone e collegamenti nuovi.
   - Lettori badge: il cambio password con errori di validazione dava un errore 500 invece di
     mostrare gli errori (#779).
   - Le password inserite (anche quella attuale nel cambio password) non vengono più rimandate

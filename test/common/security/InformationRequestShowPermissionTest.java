@@ -49,8 +49,8 @@ public class InformationRequestShowPermissionTest extends UnitTest {
     user.setUsername("show-" + user.id);
     Person person = new Person();
     person.id = id++;
-    person.setUser(user);
-    user.setPerson(person);
+    person.assignUser(user);
+    user.assignPerson(person);
     Office office = new Office();
     office.id = id++;
     person.setOffice(office);

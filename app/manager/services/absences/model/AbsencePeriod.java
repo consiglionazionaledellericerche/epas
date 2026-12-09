@@ -25,6 +25,7 @@ import it.cnr.iit.epas.DateUtility;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.SortedMap;
 import manager.PersonDayManager;
@@ -581,44 +582,28 @@ public class AbsencePeriod {
     return from + " " + to + " " + fixedPeriodTakableAmount + takableCodes;  
   }
   
+  /**
+   * Due periodi sono uguali se hanno stessa persona, stesso gruppo e stesse date. Persona e
+   * gruppo sono confrontati con {@link models.base.BaseModel#equals(Object)}, cioè per id.
+   */
   @Override
   public boolean equals(Object o) {
+    if (this == o) {
+      return true;
+    }
     if (!(o instanceof AbsencePeriod)) {
       return false;
     }
-    
     AbsencePeriod other = (AbsencePeriod) o;
-    
-    boolean isEqual = false;
-    
-    if ((from == null && other.from != null) 
-        || from != null && other.from == null) {
-      return false; 
-    }
-    if ((to == null && other.to != null) 
-        || to != null && other.to == null) {
-      return false; 
-    }
-    
-    isEqual = person.id.equals(other.person.id) 
-        && groupAbsenceType.id.equals(groupAbsenceType.id);
-    
-    if (from != null && other.from != null) {
-      isEqual = isEqual && from.isEqual(other.from);
-    }
-    if (to != null && other.to != null) {
-      isEqual = isEqual && to.isEqual(other.to);
-    }
-    
-    return isEqual;
+    return Objects.equals(person, other.person)
+        && Objects.equals(groupAbsenceType, other.groupAbsenceType)
+        && Objects.equals(from, other.from)
+        && Objects.equals(to, other.to);
   }
-  
+
   @Override
   public int hashCode() {
-    return (from != null ? from.hashCode() : 0) 
-        +  (to != null ? to.hashCode() : 0) 
-        + (person != null ? person.hashCode() : 0) 
-        + (groupAbsenceType != null ? groupAbsenceType.hashCode() : 0);
+    return Objects.hash(from, to, person, groupAbsenceType);
   }
 
 }

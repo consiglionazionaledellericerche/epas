@@ -61,7 +61,8 @@ import models.User;
 import models.UsersRolesOffices;
 import models.VacationPeriod;
 import models.WorkingTimeType;
-import org.apache.commons.lang.WordUtils;
+import models.enumerate.AccountRole;
+import org.apache.commons.text.WordUtils;
 import org.joda.time.LocalDate;
 import play.data.validation.Equals;
 import play.data.validation.Required;
@@ -250,6 +251,20 @@ public class Persons extends Controller {
   public static void update(@Valid Person person) {
 
     notFoundIfNull(person);
+    // persona salvata (il binding crea una persona nuova se l'id non esiste)
+    if (person.getId() == null || JPA.em().find(Person.class, person.getId()) == null) {
+      notFound();
+    }
+    // permessi anche sulla sede salvata: quella indicata nella form non basta
+    final Office persistedOffice = personDao.persistedOffice(person).orNull();
+    if (persistedOffice != null) {
+      rules.checkIfPermitted(persistedOffice);
+    } else if (!Users.isSystemAdministrator(Security.getUser().get())
+        && !Security.getUser().get().getRoles().contains(AccountRole.REGISTRY_MANAGER)) {
+      // persona senza sede: la può correggere solo un amministratore di sistema o un account
+      // di sistema per l'anagrafica
+      forbidden();
+    }
 
     if (Validation.hasErrors()) {
       log.warn("validation errors for {}: {}", person, validation.errorsMap());

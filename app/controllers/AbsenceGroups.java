@@ -85,6 +85,7 @@ import models.absences.JustifiedType.JustifiedTypeName;
 import models.absences.TakableAbsenceBehaviour;
 import models.absences.TakableAbsenceBehaviour.TakeAmountAdjustment;
 import models.absences.definitions.DefaultAbsenceType;
+import models.absences.definitions.DefaultGroup;
 import models.enumerate.QualificationMapping;
 import org.joda.time.DateTimeConstants;
 import org.joda.time.LocalDate;
@@ -673,7 +674,9 @@ public class AbsenceGroups extends Controller {
     if (groupAbsenceType.firstOfChain() != null) {
       groupAbsenceType = groupAbsenceType.firstOfChain();
     }
-    if (groupAbsenceType.getPattern() != GroupAbsenceTypePattern.simpleGrouping) {
+    // il codice scelto resta per i gruppi senza scelta automatica (malattia figlio)
+    if (groupAbsenceType.getPattern() != GroupAbsenceTypePattern.simpleGrouping
+        && !DefaultGroup.isChildIllness(groupAbsenceType)) {
       absenceType = null;
     }
 

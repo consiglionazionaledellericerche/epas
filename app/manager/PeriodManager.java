@@ -31,7 +31,6 @@ import java.util.stream.Collectors;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import lombok.var;
 import manager.configurations.EpasParam;
 import manager.recaps.recomputation.RecomputeRecap;
 import models.Contract;
@@ -446,23 +445,31 @@ public class PeriodManager {
 
     RecomputeRecap recomputeRecap = new RecomputeRecap();
 
+    LocalDate fromBegin = null;
     if (!newInterval.getBegin().isEqual(previousInterval.getBegin())) {
-      if (newInterval.getBegin().isBefore(LocalDate.now())) {
-        recomputeRecap.recomputeFrom = newInterval.getBegin();
+      // anche l'inizio spostato a oggi richiede il ricalcolo della giornata di oggi
+      if (!newInterval.getBegin().isAfter(LocalDate.now())) {
+        fromBegin = newInterval.getBegin();
       }
     }
-    if (recomputeRecap.recomputeFrom == null) {
-      if (!newInterval.getEnd().isEqual(previousInterval.getEnd())) {
-        // scorcio allora solo riepiloghi
-        if (newInterval.getEnd().isBefore(previousInterval.getEnd())) {
-          recomputeRecap.recomputeFrom = newInterval.getEnd();
-        }
-        // allungo ma se inglobo passato allora ricalcolo
-        if (newInterval.getEnd().isAfter(previousInterval.getEnd())
-            && previousInterval.getEnd().isBefore(LocalDate.now())) {
-          recomputeRecap.recomputeFrom = previousInterval.getEnd();
-        }
+    LocalDate fromEnd = null;
+    if (!newInterval.getEnd().isEqual(previousInterval.getEnd())) {
+      // scorcio allora solo riepiloghi
+      if (newInterval.getEnd().isBefore(previousInterval.getEnd())) {
+        fromEnd = newInterval.getEnd();
       }
+      // allungo ma se inglobo passato (o oggi) allora ricalcolo
+      if (newInterval.getEnd().isAfter(previousInterval.getEnd())
+          && !previousInterval.getEnd().isAfter(LocalDate.now())) {
+        fromEnd = previousInterval.getEnd();
+      }
+    }
+    // se cambiano entrambe le date si ricalcola dalla prima: i riepiloghi dei mesi successivi
+    // sono ricostruiti, quelli precedenti restano invariati
+    if (fromBegin == null || (fromEnd != null && fromEnd.isBefore(fromBegin))) {
+      recomputeRecap.recomputeFrom = fromEnd;
+    } else {
+      recomputeRecap.recomputeFrom = fromBegin;
     }
     if (recomputeRecap.recomputeFrom != null) {
       recomputeRecap.recomputeTo = Optional.fromNullable(newInterval.getEnd());

@@ -29,6 +29,7 @@ import dao.BadgeDao;
 import dao.BadgeReaderDao;
 import dao.BadgeSystemDao;
 import dao.RoleDao;
+import dao.UserDao;
 import dao.UsersRolesOfficesDao;
 import helpers.Web;
 import java.util.List;
@@ -50,6 +51,7 @@ import play.data.validation.Required;
 import play.data.validation.Valid;
 import play.data.validation.Validation;
 import play.mvc.Controller;
+import play.mvc.Util;
 import play.mvc.With;
 
 /**
@@ -70,6 +72,8 @@ public class BadgeReaders extends Controller {
   private static SecurityRules rules;
   @Inject
   private static RoleDao roleDao;
+  @Inject
+  private static UserDao userDao;
   @Inject
   private static UsersRolesOfficesDao uroDao;
 
@@ -116,7 +120,7 @@ public class BadgeReaders extends Controller {
 
     final BadgeReader badgeReader = badgeReaderDao.byId(id);
     notFoundIfNull(badgeReader);
-    rules.checkIfPermitted(badgeReader.getUser().getOwner());
+    rules.checkIfPermitted(ownerOrUser(badgeReader.getUser()));
 
     QueryResults<?> results = badgeSystemDao.badgeSystems(Optional.<String>absent(),
         Optional.fromNullable(badgeReader)).listResults();
@@ -141,7 +145,7 @@ public class BadgeReaders extends Controller {
 
     final BadgeReader badgeReader = BadgeReader.findById(id);
     notFoundIfNull(badgeReader);
-    rules.checkIfPermitted(badgeReader.getUser().getOwner());
+    rules.checkIfPermitted(ownerOrUser(badgeReader.getUser()));
 
     //elimino la sorgente se non è associata ad alcun gruppo.
     if (badgeReader.getBadgeSystems().isEmpty()) {
@@ -168,6 +172,12 @@ public class BadgeReaders extends Controller {
    */
   @PostOnly
   public static void updateInfo(@Valid BadgeReader badgeReader, @Valid Office owner) {
+
+    notFoundIfNull(badgeReader);
+    if (!badgeReader.isPersistent()) {
+      notFound();
+    }
+    rules.checkIfPermitted(persistedOwnerTarget(badgeReader.getUser()));
 
     if (Validation.hasErrors()) {
       response.status = 400;
@@ -199,7 +209,7 @@ public class BadgeReaders extends Controller {
 
     notFoundIfNull(user.getBadgeReader());
     BadgeReader badgeReader = user.getBadgeReader();
-    rules.checkIfPermitted(badgeReader.getUser().getOwner());
+    rules.checkIfPermitted(persistedOwnerTarget(user));
 
     if (!Strings.isNullOrEmpty(newPass)) {
       PasswordPolicy.validate("newPass", newPass, PasswordPolicy.Kind.BADGE_READER,
@@ -234,6 +244,10 @@ public class BadgeReaders extends Controller {
       String confirmPassword) {
 
     log.info("BadgeReaders::save badgeReader = {}", badgeReader);
+    // solo nuovi lettori con un nuovo utente
+    if (badgeReader.isPersistent() || user.isPersistent()) {
+      badRequest();
+    }
     PasswordPolicy.validate("user.password", user.getPassword(),
         PasswordPolicy.Kind.BADGE_READER, user.getUsername(), badgeReader.getCode());
     if (!Objects.equals(user.getPassword(), confirmPassword)) {
@@ -247,7 +261,7 @@ public class BadgeReaders extends Controller {
     }
     rules.checkIfPermitted(office);
 
-    badgeReader.setUser(user);
+    badgeReader.assignUser(user);
     badgeReader.getUser().setOwner(office);
     badgeReader.getUser().updatePassword(badgeReader.getUser().getPassword());
     badgeReader.getUser().save();
@@ -265,7 +279,7 @@ public class BadgeReaders extends Controller {
     final BadgeReader badgeReader = badgeReaderDao.byId(badgeReaderId);
     notFoundIfNull(badgeReader);
 
-    rules.checkIfPermitted(badgeReader.getUser().getOwner());
+    rules.checkIfPermitted(ownerOrUser(badgeReader.getUser()));
 
     render("@joinBadgeSystems", badgeReader);
   }
@@ -276,7 +290,7 @@ public class BadgeReaders extends Controller {
   @PostOnly
   public static void saveBadgeSystems(@Valid BadgeReader badgeReader, boolean confirmed) {
 
-    rules.checkIfPermitted(badgeReader.getUser().getOwner());
+    rules.checkIfPermitted(ownerOrUser(badgeReader.getUser()));
 
     // TODO:
     //creare gli uro mancanti, cancellare quelli non più usati
@@ -394,4 +408,30 @@ public class BadgeReaders extends Controller {
 
   }
 
+
+  /**
+   * L'oggetto su cui verificare i permessi per il lettore: la sede proprietaria del suo utente,
+   * oppure l'utente se non ha una sede proprietaria (con la sede nulla il controllo
+   * riguarderebbe solo l'azione).
+   *
+   * @param user l'utente del lettore badge
+   * @return la sede proprietaria, o l'utente se non ha una sede proprietaria
+   */
+  @Util
+  public static Object ownerOrUser(User user) {
+    return user.getOwner() != null ? user.getOwner() : user;
+  }
+
+  /**
+   * Ripristina sull'utente del lettore la sede proprietaria com'è salvata (quella indicata nei
+   * parametri della richiesta non conta) e restituisce l'oggetto su cui verificare i permessi:
+   * la sede, oppure l'utente se non ne ha una.
+   *
+   * @param user l'utente del lettore badge
+   * @return la sede proprietaria salvata, o l'utente se non ha una sede proprietaria
+   */
+  static Object persistedOwnerTarget(User user) {
+    user.setOwner(userDao.persistedOwner(user).orNull());
+    return ownerOrUser(user);
+  }
 }

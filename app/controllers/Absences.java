@@ -421,6 +421,13 @@ public class Absences extends Controller {
     render(personAbsenceListWithFile, year, month, person);
   }
 
+  private static class DateComparator implements Comparator<Absence> {
+    @Override
+    public int compare(Absence a, Absence b) {
+      return a.getPersonDay().getDate().compareTo(b.getPersonDay().getDate());
+    }
+  }
+
   /**
    * Vista delle assenze nel periodo.
    *
@@ -441,13 +448,6 @@ public class Absences extends Controller {
       to = LocalDate.now();
     }
 
-    class DateComparator implements Comparator<Absence> {
-      @Override
-      public int compare(Absence a, Absence b) {
-        return a.getPersonDay().getDate().compareTo(b.getPersonDay().getDate());
-      }
-    }
-    
     List<Absence> missioni = Lists.newArrayList();
     List<Absence> ferie = Lists.newArrayList();
     List<Absence> riposiCompensativi = Lists.newArrayList();

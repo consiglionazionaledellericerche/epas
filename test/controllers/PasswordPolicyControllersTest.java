@@ -149,7 +149,7 @@ public class PasswordPolicyControllersTest extends FunctionalTest {
     readerUser.save();
     BadgeReader badgeReader = new BadgeReader();
     badgeReader.setCode("lettore-" + UUID.randomUUID());
-    badgeReader.setUser(readerUser);
+    badgeReader.assignUser(readerUser);
     badgeReader.save();
     readerUser.getBadgeReaders().add(badgeReader);
     return readerUser;

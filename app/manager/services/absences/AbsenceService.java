@@ -37,6 +37,7 @@ import manager.PersonDayManager;
 import manager.SecureManager;
 import manager.configurations.ConfigurationManager;
 import manager.configurations.EpasParam;
+import manager.flows.AbsenceRequestManager;
 import manager.response.AbsenceInsertReport;
 import manager.response.AbsencesResponse;
 import manager.services.absences.errors.AbsenceError;
@@ -356,20 +357,22 @@ public class AbsenceService {
         absenceComponentDao.getOrBuildJustifiedType(JustifiedTypeName.nothing);
     for (PeriodChain periodChain : chains) {
 
-      // caso particolare di errore figli.
-      if (periodChain.childIsMissing()) {
+      // caso particolare di errore figli: figlio mancante o codice di una fascia di età
+      // diversa da quella del figlio alla data.
+      if (periodChain.childIsMissing() || codeOutOfChildAge(periodChain)) {
         TemplateRow templateRow = new TemplateRow();
         templateRow.date = periodChain.date;
         templateRow.absenceErrors
             .add(AbsenceError.builder().absenceProblem(AbsenceProblem.NoChildExist).build());
         insertTemplateRows.add(templateRow);
+        continue;
       }
 
-      AbsencePeriod lastPeriod = periodChain.lastPeriod();
+      AbsencePeriod failurePeriod = failurePeriod(periodChain);
       for (AbsencePeriod absencePeriod : periodChain.periods) {
         boolean addResult = false;
-        // Aggiungo il risultato in caso di fallimento per il solo ultimo periodo
-        if (periodChain.successPeriodInsert == null && absencePeriod.equals(lastPeriod)) {
+        // Aggiungo il risultato in caso di fallimento per il solo periodo del fallimento
+        if (periodChain.successPeriodInsert == null && absencePeriod.equals(failurePeriod)) {
           addResult = true;
         }
         // Aggiungo il risultato in caso di successo per il solo periodo di successo
@@ -403,6 +406,52 @@ public class AbsenceService {
     }
 
     return insertReport;
+  }
+
+  /**
+   * Il periodo di cui mostrare l'esito di un inserimento fallito: l'ultimo periodo in cui
+   * l'assenza è stata presa (es. oltre il limite), altrimenti l'ultimo periodo della catena.
+   */
+  private AbsencePeriod failurePeriod(PeriodChain periodChain) {
+    AbsencePeriod failurePeriod = periodChain.lastPeriod();
+    for (AbsencePeriod absencePeriod : periodChain.periods) {
+      Absence attempted = absencePeriod.attemptedInsertAbsence;
+      if (attempted == null) {
+        continue;
+      }
+      DayInPeriod dayInPeriod = absencePeriod.daysInPeriod.get(attempted.getAbsenceDate());
+      if (dayInPeriod != null && dayInPeriod.containTakenAbsence(attempted)) {
+        failurePeriod = absencePeriod;
+      }
+    }
+    return failurePeriod;
+  }
+
+  /**
+   * Se in una catena di periodi figlio il codice da inserire non appartiene a nessuno dei
+   * periodi validi alla data (es. il 12 quando il figlio ha già 3 anni).
+   */
+  private boolean codeOutOfChildAge(PeriodChain periodChain) {
+    if (periodChain.successPeriodInsert != null || periodChain.periods.isEmpty()
+        || !periodChain.groupAbsenceType.getPeriodType().isChildPeriod()) {
+      return false;
+    }
+    for (AbsencePeriod absencePeriod : periodChain.periods) {
+      Absence attempted = absencePeriod.attemptedInsertAbsence;
+      if (attempted == null || attempted.getAbsenceType() == null) {
+        return false;
+      }
+      AbsenceType type = attempted.getAbsenceType();
+      if (absencePeriod.isTakable() && (absencePeriod.takableCodes.contains(type)
+          || absencePeriod.takenCodes.contains(type))) {
+        return false;
+      }
+      if (absencePeriod.isComplation() && (absencePeriod.complationCodes.contains(type)
+          || absencePeriod.replacingTimes.containsKey(type))) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**
@@ -532,14 +581,19 @@ public class AbsenceService {
         absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.RIPOSI_CNR.name()).get();
     final GroupAbsenceType permissions =
         absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.G_661.name()).get();
-    
-    final GroupAbsenceType vacationDelay =
-        absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.PROROGA_FERIE_2024.name()).get();
     groupsPermitted.add(vacation);
     groupsPermitted.add(compensatory);
     groupsPermitted.add(permissions);
-    
-    groupsPermitted.add(vacationDelay);
+
+    // Tutti i gruppi di proroga ferie definiti, non solo quello corrente del flusso: le
+    // richieste fatte con il codice di un anno precedente (es. 31_2024) devono restare
+    // approvabili con il gruppo del loro anno.
+    for (DefaultGroup defaultGroup : DefaultGroup.values()) {
+      if (defaultGroup.name().startsWith(AbsenceRequestManager.VACATION_DELAY_GROUP_PREFIX)) {
+        absenceComponentDao.groupAbsenceTypeByName(defaultGroup.name())
+            .toJavaUtil().ifPresent(groupsPermitted::add);
+      }
+    }
     return groupsPermitted;
   }
 
@@ -781,6 +835,16 @@ public class AbsenceService {
     names.add(DefaultGroup.MALATTIA_FIGLIO_3.name());
     names.add(DefaultGroup.MALATTIA_FIGLIO_4.name());
     names.add(DefaultGroup.MALATTIA_FIGLIO_5.name());
+    names.add(DefaultGroup.MALATTIA_FIGLIO_1_14.name());
+    names.add(DefaultGroup.MALATTIA_FIGLIO_1_13.name());
+    names.add(DefaultGroup.MALATTIA_FIGLIO_2_14.name());
+    names.add(DefaultGroup.MALATTIA_FIGLIO_2_13.name());
+    names.add(DefaultGroup.MALATTIA_FIGLIO_3_14.name());
+    names.add(DefaultGroup.MALATTIA_FIGLIO_3_13.name());
+    names.add(DefaultGroup.MALATTIA_FIGLIO_4_14.name());
+    names.add(DefaultGroup.MALATTIA_FIGLIO_4_13.name());
+    names.add(DefaultGroup.MALATTIA_FIGLIO_5_14.name());
+    names.add(DefaultGroup.MALATTIA_FIGLIO_5_13.name());
     names.add(DefaultGroup.G_25P.name());
 
     return names;

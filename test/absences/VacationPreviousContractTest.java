@@ -23,12 +23,14 @@ import common.injection.StaticInject;
 import dao.ContractDao;
 import dao.absences.AbsenceComponentDao;
 import db.h2support.H2Examples;
+import db.h2support.base.H2AbsenceSupport;
 import db.h2support.base.H2WorkingTimeTypeSupport;
 import db.h2support.base.WorkingTimeTypeDefinitions.WorkingDefinition;
 import java.util.List;
 import manager.ContractManager;
 import manager.services.absences.AbsenceService;
 import manager.services.absences.AbsenceService.InsertReport;
+import manager.services.absences.model.VacationSituation;
 import models.Contract;
 import models.Person;
 import models.VacationPeriod;
@@ -70,6 +72,8 @@ public class VacationPreviousContractTest extends UnitTest {
   private static AbsenceComponentDao absenceComponentDao;
   @Inject
   private static ContractDao contractDao;
+  @Inject
+  private static H2AbsenceSupport h2AbsenceSupport;
 
   /**
    * Crea il contratto precedente a tempo indeterminato (piani ferie 26+4 per tre anni e 28+4
@@ -126,6 +130,25 @@ public class VacationPreviousContractTest extends UnitTest {
       }
     }
     assertTrue(openEnded28);
+  }
+
+  /**
+   * I piani ferie estesi sono in ordine cronologico anche se quelli del contratto precedente
+   * vengono aggiunti dopo quelli del contratto attuale: il calcolo delle ferie maturate e
+   * l'inizializzazione presuppongono l'ordine per data di inizio.
+   */
+  @Test
+  public void extendedVacationPeriodsAreSortedByBeginDate() {
+    Contract current = buildCurrentContract();
+
+    List<VacationPeriod> extended = current.getExtendedVacationPeriods();
+    assertEquals(2, extended.size());
+    assertEquals(current.getPreviousContract(), extended.get(0).getContract());
+    assertEquals(current, extended.get(1).getContract());
+    for (int i = 1; i < extended.size(); i++) {
+      assertFalse(extended.get(i).getBeginDate()
+          .isBefore(extended.get(i - 1).getBeginDate()));
+    }
   }
 
   @Test
@@ -192,6 +215,87 @@ public class VacationPreviousContractTest extends UnitTest {
 
     // eseguito di nuovo non trova più il contratto
     assertFalse(contractDao.getContractsWithVacationPeriodsAfterEnd().contains(previous));
+  }
+
+  /**
+   * Crea un contratto dal begin all'end, collegato al contratto precedente della persona
+   * (che termina a previousEnd), con i piani ferie uniti se i contratti sono contigui.
+   */
+  private Contract buildLinkedContract(LocalDate previousBegin, LocalDate previousEnd,
+      LocalDate begin, LocalDate end) {
+    Person person = h2Examples.normalEmployee(previousBegin, Optional.absent());
+    Contract previous = person.getContracts().get(0);
+    previous.setEndDate(previousEnd);
+    previous.save();
+
+    Contract current = new Contract();
+    current.setPerson(person);
+    current.setBeginDate(begin);
+    current.setEndDate(end);
+    assertTrue(contractManager.properContractCreate(current,
+        Optional.of(h2WorkingTimeTypeSupport.getWorkingTimeType(WorkingDefinition.Normal)),
+        false));
+    person.refresh();
+    assertTrue(contractManager.applyPreviousContractLink(current, true));
+    current.save();
+    current = contractDao.getContractById(current.getId());
+    current.refresh();
+    return current;
+  }
+
+  /**
+   * Rinnovo contiguo collegato al precedente con inizializzazione alla data di inizio del nuovo
+   * contratto (issue #804): le ferie del contratto precedente sono quelle dichiarate
+   * nell'inizializzazione, non si sommano alle assenze, e le maturate comprendono il periodo
+   * del contratto precedente.
+   */
+  @Test
+  public void initializationOnLinkedContractDoesNotCountPreviousAbsencesTwice() {
+    absenceService.enumInitializator();
+    Contract current = buildLinkedContract(new LocalDate(2026, 1, 21),
+        new LocalDate(2026, 11, 30), new LocalDate(2026, 12, 1), new LocalDate(2028, 11, 30));
+    Person person = current.getPerson();
+    h2AbsenceSupport.absence(DefaultAbsenceType.A_32, new LocalDate(2026, 5, 11),
+        Optional.absent(), 0, person);
+    h2AbsenceSupport.absence(DefaultAbsenceType.A_32, new LocalDate(2026, 8, 10),
+        Optional.absent(), 0, person);
+    h2AbsenceSupport.absence(DefaultAbsenceType.A_32, new LocalDate(2026, 10, 19),
+        Optional.absent(), 0, person);
+
+    current.setSourceDateVacation(new LocalDate(2026, 12, 1));
+    current.setSourceVacationLastYearUsed(0);
+    current.setSourceVacationCurrentYearUsed(3);
+    current.setSourcePermissionUsed(0);
+
+    GroupAbsenceType vacationGroup = absenceComponentDao
+        .groupAbsenceTypeByName(DefaultGroup.FERIE_CNR.name()).get();
+    VacationSituation situation = absenceService.buildVacationSituation(current, 2026,
+        vacationGroup, Optional.of(new LocalDate(2026, 12, 3)), false);
+
+    assertEquals(3, situation.currentYear.used());
+    assertTrue(situation.currentYear.accrued() > 0);
+    assertEquals(situation.currentYear.accrued() - 3, situation.currentYear.usable());
+  }
+
+  /**
+   * Contratto collegato a un precedente non contiguo: i mesi tra i due contratti non maturano
+   * ferie, quindi nell'anno non va garantito il minimo annuale del piano ferie.
+   */
+  @Test
+  public void linkedNotContiguousContractDoesNotAccrueTheGap() {
+    absenceService.enumInitializator();
+    Contract current = buildLinkedContract(new LocalDate(2020, 1, 1),
+        new LocalDate(2026, 4, 30), new LocalDate(2026, 10, 1), new LocalDate(2028, 9, 30));
+    assertNotNull(current.getPreviousContract());
+
+    GroupAbsenceType vacationGroup = absenceComponentDao
+        .groupAbsenceTypeByName(DefaultGroup.FERIE_CNR.name()).get();
+    VacationSituation situation = absenceService.buildVacationSituation(current, 2026,
+        vacationGroup, Optional.of(new LocalDate(2026, 12, 31)), false);
+
+    // gennaio-aprile e ottobre-dicembre: meno del minimo annuale di 26 giorni
+    assertTrue(situation.currentYear.total() > 0);
+    assertTrue(situation.currentYear.total() < 26);
   }
 
   /**

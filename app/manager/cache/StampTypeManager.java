@@ -27,7 +27,7 @@ import javax.persistence.EntityManager;
 import models.StampModificationType;
 import models.StampModificationTypeCode;
 import models.query.QStampModificationType;
-import org.apache.commons.lang.NotImplementedException;
+import org.apache.commons.lang3.NotImplementedException;
 import play.cache.Cache;
 
 /**

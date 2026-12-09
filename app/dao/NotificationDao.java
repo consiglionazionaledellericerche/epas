@@ -16,7 +16,6 @@
  */
 package dao;
 
-import java.util.List;
 
 import javax.inject.Inject;
 
@@ -58,6 +57,18 @@ public class NotificationDao {
       Optional<NotificationFilter> filter, Optional<NotificationSubject> subject) {
 
     final QNotification qn = QNotification.notification;
+    return queryFactory.selectFrom(qn)
+        .where(condition(operator, message, filter, subject))
+        .orderBy(qn.createdAt.desc());
+  }
+
+  /**
+   * Condizioni comuni alla lista delle notifiche e alla loro archiviazione massiva.
+   */
+  private BooleanBuilder condition(User operator, Optional<String> message,
+      Optional<NotificationFilter> filter, Optional<NotificationSubject> subject) {
+
+    final QNotification qn = QNotification.notification;
     final BooleanBuilder condition = new BooleanBuilder().and(qn.recipient.eq(operator));
     if (filter.isPresent()) {
       if (filter.get() == NotificationFilter.ARCHIVED) {
@@ -75,10 +86,7 @@ public class NotificationDao {
         condition.and(qn.subject.eq(NotificationSubject.ABSENCE_REQUEST));
       }
     }
-    
-    return queryFactory.selectFrom(qn)
-        .where(condition)
-        .orderBy(qn.createdAt.desc()); 
+    return condition;
   }
 
   /**
@@ -97,15 +105,26 @@ public class NotificationDao {
   }
 
   /**
-   * Tutte le notifiche.
+   * Segna come lette, con un solo UPDATE, le notifiche non lette dell'operatore che
+   * corrispondono agli stessi filtri della lista (issue #793). Aggiorna anche updatedAt e la
+   * versione, come farebbe il salvataggio delle singole entità.
+   * Le notifiche già caricate nella sessione non vengono aggiornate: chi le usa dopo la chiamata
+   * nella stessa transazione deve ricaricarle.
    *
-   * @param operator operator which is the the notification recipient
-   * @param message text filter
-   * @param filter specify if it returns ALL, TO_READ, ARCHIVED Notification
+   * @param operator destinatario delle notifiche
+   * @param message filtro sul testo
+   * @param filter filtro ALL, TO_READ, ARCHIVED (con ARCHIVED non aggiorna nulla)
+   * @return il numero di notifiche segnate come lette
    */
-  public List<Notification> listAllFor(User operator, Optional<String> message, 
-      Optional<NotificationFilter> filter, Optional<NotificationSubject> subject) {
-    return notifications(operator, message, filter, subject).fetch();
-  } 
+  public long markAllRead(User operator, Optional<String> message,
+      Optional<NotificationFilter> filter) {
+    final QNotification qn = QNotification.notification;
+    return queryFactory.update(qn)
+        .set(qn.read, true)
+        .set(qn.updatedAt, LocalDateTime.now())
+        .set(qn.version, qn.version.add(1))
+        .where(condition(operator, message, filter, Optional.absent()), qn.read.eq(false))
+        .execute();
+  }
 
 }

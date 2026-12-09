@@ -132,8 +132,7 @@ public class LostPassword extends Controller {
 
     user.updatePassword(nuovaPassword);
     Security.clearLoginAttempts(user.getUsername());
-    user.setRecoveryToken(null);
-    user.setExpireRecoveryToken(null);
+    user.assignRecoveryToken(null, null);
     user.save();
 
     flash.success("La password è stata re-impostata con successo.");
