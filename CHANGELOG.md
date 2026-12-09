@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Changed
+  - Timbratura web: ogni sede può abilitare al massimo 3 indirizzi IP. Al salvataggio sono
+    accettati solo indirizzi IPv4 o IPv6 singoli (niente sottoreti, caratteri jolly o indirizzi
+    incompleti), separati da virgole, spazi o a capo, senza duplicati; il limite non vale per
+    gli amministratori di sistema. L'evoluzione 232 normalizza le liste esistenti tenendo i
+    primi 3 indirizzi validi di ogni sede; il valore precedente resta nello storico della
+    configurazione (#839).
+
 ## [2.46.0] - 2026-12-09
 ### Changed
   - Aggiornato log4j2 dalla 2.23.1 di Play 1.9 alla 2.26.1 (log4j-api, log4j-core,
