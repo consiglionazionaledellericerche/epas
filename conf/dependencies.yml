@@ -1,20 +1,29 @@
 # Application dependencies
 
+# Per ogni dipendenza solo la configurazione default di ivy (scope compile e runtime di
+# maven): con il default di play (tutte le configurazioni) ivy 2.5 di play 1.9 includerebbe
+# anche le dipendenze di test e opzionali dei pom (junit, powermock, spring, driver jdbc, ...)
+configurations:
+    - default
+
 require:
-    - play:
-       # xstream e commons-fileupload sono dichiarate sotto in versione aggiornata
-       exclude:
-        - com.thoughtworks.xstream -> xstream
-        - commons-fileupload -> commons-fileupload
+    - play
     - play -> secure
     - play -> shibboleth 1.2
-    - play-codeborne -> fastergt 1.10
-    - org.hibernate -> hibernate-envers 5.4.1.Final:
+    # fastergt 1.10 di codeborne corretto per Play 1.9 (jars/fastergt-patch/README.md)
+    - it.cnr.iit -> fastergt 1.10-epas1
+    # envers allineato all'hibernate-core 5.6.5 di play: dalla 5.6.x successive usa classi
+    # (org.hibernate.collection.spi.LazyInitializable) assenti nella 5.6.5
+    - org.hibernate -> hibernate-envers 5.6.5.Final:
        transitive: false
-    # spring-core serve solo all'integrazione con spring di jadira bindings, non usata
+    # spring-core serve solo all'integrazione con spring di jadira bindings, non usata;
+    # i driver oracle (dbunit di jadira) non sono pubblicati e play deps fallirebbe;
     - org.jadira.usertype -> usertype.core 6.0.1.GA:
        exclude:
         - org.springframework -> spring-core
+        - com.oracle -> *
+        # hibernate (e con lui dom4j 1.6.1) è quello di play
+        - org.hibernate -> *
     - com.google.guava -> guava 33.7.2-jre
     - com.google.inject -> guice 5.0.1:
        exclude:
@@ -22,10 +31,22 @@ require:
     - com.google.inject.extensions -> guice-assistedinject 5.0.1:
        exclude:
         - org.ow2.asm -> asm *
-    # ant serve a ecj, testng e dbunit solo per i rispettivi task ant, non usati
-    - org.eclipse.jdt.core.compiler -> ecj 4.6.1:
-       exclude:
-        - org.apache.ant -> *
+    # log4j2 2.23.1 di play ha CVE corrette dalla 2.25.5 e dalla 2.26.1: le versioni aggiornate
+    # in lib/ lo sostituiscono e quelle di play sono rimosse dall'immagine docker. Senza
+    # dipendenze transitive: slf4j-api è quello di play
+    - org.apache.logging.log4j -> log4j-api 2.26.1:
+       force: true
+       transitive: false
+    - org.apache.logging.log4j -> log4j-core 2.26.1:
+       force: true
+       transitive: false
+    - org.apache.logging.log4j -> log4j-slf4j2-impl 2.26.1:
+       force: true
+       transitive: false
+    # API di log4j 1 sopra log4j2, nella stessa versione: la usa il modulo pdf, il cui
+    # log4j-1.2.16 è rimosso dall'immagine docker
+    - org.apache.logging.log4j -> log4j-1.2-api 2.26.1:
+       transitive: false
     - play -> pdf 0.9:
        exclude:
         - jaxen -> jaxen *
@@ -35,8 +56,10 @@ require:
     - org.dbunit -> dbunit 2.5.1:
        exclude:
         - commons-collections -> commons-collections
+        - com.oracle -> *
         - ant -> *
         - org.apache.poi -> poi-ooxml
+        - log4j -> log4j
         - org.apache.poi -> poi-ooxml-schemas
         - org.apache.xmlbeans -> xmlbeans
     - org.mockito -> mockito-core 3.11.0
@@ -113,6 +136,8 @@ require:
     - org.glassfish.jaxb -> txw2 2.3.1:
        transitive: false
     - net.lingala.zip4j -> zip4j 2.8.0
+    # @Generated delle Q-class di querydsl: tolta dal JDK dalla versione 11
+    - javax.annotation -> javax.annotation-api 1.3.2
     - com.querydsl -> querydsl-codegen 4.2.2:
         exclude:
           - asm -> asm *
@@ -123,8 +148,13 @@ require:
           - org.springframework.roo -> org.springframework.roo.annotations *
           - org.eclipse.persistence -> eclipselink *
           - org.hibernate.javax.persistence -> hibernate-jpa-2.0-api *
+          # ecj vecchio: in lib/ precederebbe il compilatore di play
+          - org.eclipse.jdt.core.compiler -> ecj *
+          - org.slf4j -> slf4j-log4j12 *
     - com.querydsl -> querydsl-jpa 4.2.2:
        exclude:
+        # driver oracle di querydsl-sql: non pubblicato, play deps fallirebbe
+        - com.oracle -> *
         - asm -> asm *
         - cglib -> cglib *
         - org.apache.geronimo.specs -> geronimo-jpa_3.0_spec *
@@ -133,6 +163,9 @@ require:
         - org.springframework.roo -> org.springframework.roo.annotations *
         - org.eclipse.persistence -> eclipselink *
         - org.hibernate.javax.persistence -> hibernate-jpa-2.0-api *
+        # ecj vecchio: in lib/ precederebbe il compilatore di play
+        - org.eclipse.jdt.core.compiler -> ecj *
+        - org.slf4j -> slf4j-log4j12 *
     - com.querydsl -> querydsl-apt 4.2.2:
        exclude:
         - asm -> asm *
@@ -143,8 +176,12 @@ require:
         - org.springframework.roo -> org.springframework.roo.annotations *
         - org.eclipse.persistence -> eclipselink *
         - org.hibernate.javax.persistence -> hibernate-jpa-2.0-api *
-    - play-codeborne -> lombok 1.2.5
-    - org.projectlombok -> lombok 1.18.20
+        # ecj vecchio: in lib/ precederebbe il compilatore di play
+        - org.eclipse.jdt.core.compiler -> ecj *
+        - org.slf4j -> slf4j-log4j12 *
+    # Lombok come javaagent di ecj: il modulo locale jars/lombok-agent (module.lombokagent in
+    # application.conf) lo aggiunge ai comandi di play usando il jar di questa versione in lib/
+    - org.projectlombok -> lombok 1.18.48
     - com.fatboyindustrial.gson-jodatime-serialisers -> gson-jodatime-serialisers 1.8.0
     - com.fatboyindustrial.gson-javatime-serialisers -> gson-javatime-serialisers 1.1.1
     - com.fasterxml.jackson.core -> jackson-core 2.21.8
@@ -158,11 +195,10 @@ require:
     - org.testng -> testng 6.9.10:
        exclude:
         - org.apache.ant -> *
-    - org.apache.poi -> poi 4.1.2
-    # amqp-client serve solo per l'invio via AMQP, non usato (si usa UDP/TCP)
-    - org.graylog2 -> gelfj 1.1.16:
+    # log4j 1: play usa log4j2
+    - org.apache.poi -> poi 4.1.2:
        exclude:
-        - com.rabbitmq -> amqp-client
+        - log4j -> log4j
     - org.apache.commons -> commons-csv 1.8
     - org.apache.commons -> commons-compress 1.28.0
     - io.micrometer -> micrometer-registry-prometheus 1.15.12
@@ -172,54 +208,31 @@ require:
         - org.osgi -> org.osgi.core
         - org.osgi -> org.osgi.enterprise
     - xerces -> xercesImpl 2.12.2
-    # Versioni aggiornate di librerie incluse in play 1.5.3 (framework/lib): le librerie
-    # dell'applicazione (lib/) precedono quelle del framework nel classpath. Le versioni
-    # sostituite sono rimosse dall'immagine docker (Dockerfile).
-    - ch.qos.reload4j -> reload4j 1.2.27:
-       exclude:
-        - javax.jms -> javax.jms-api
-    # senza dipendenze transitive: quelle opzionali (servlet, portlet, jdom, xom, ...) non
-    # servono e play le includerebbe
-    - commons-fileupload -> commons-fileupload 1.6.0:
-       force: true
+    # commons-lang 2 (tolto da play 1.9) serve ancora a fastergt (gt-engine) e al modulo pdf
+    - commons-lang -> commons-lang 2.6:
        transitive: false
-    - com.thoughtworks.xstream -> xstream 1.4.21:
-       force: true
-       transitive: false
+    # Versioni aggiornate di librerie incluse in play 1.9.0 (framework/lib): le librerie
+    # dell'applicazione (lib/) precedono quelle del framework nel classpath.
+    # mxparser è il parser XML di xstream (quella di play), non incluso in play
     - io.github.x-stream -> mxparser 1.2.2
-    # play usa ivy anche a runtime, per leggere l'ordine dei moduli da dependencies.yml
-    # (play.deps.YamlParser): la 2.5 è compatibile con le classi di play.deps
-    - org.apache.ivy -> ivy 2.5.2:
+    # cache di play (play.cache.EhCacheImpl): l'ehcache 2.10.9.2 di play contiene versioni
+    # vulnerabili di jackson e jetty (gestione REST, non usata) ed è rimosso dall'immagine
+    # docker; ehcache-core 2.6 ha le stesse API usate da play
+    - net.sf.ehcache -> ehcache-core 2.6.11:
+       transitive: false
+    # bouncycastle 1.81 di play (usato solo dal server https di play, non da ePAS) ha CVE
+    # corrette dalla 1.85: le versioni aggiornate in lib/ lo sostituiscono e quelle di play
+    # sono rimosse dall'immagine docker
+    - org.bouncycastle -> bcprov-jdk18on 1.87:
        force: true
+       transitive: false
+    - org.bouncycastle -> bcpkix-jdk18on 1.87:
+       force: true
+       transitive: false
+    - org.bouncycastle -> bcutil-jdk18on 1.87:
        transitive: false
     - org.yaml -> snakeyaml 2.7:
        force: true
-    - org.dom4j -> dom4j 2.1.4:
-       force: true
-       # dipendenze opzionali non usate
-       exclude:
-        - pull-parser -> *
-        - xpp3 -> *
-        - net.java.dev.msv -> *
-        - relaxngDatatype -> *
-        - javax.xml.stream -> *
-        - javax.xml.bind -> *
-        - jaxen -> *
-    - commons-beanutils -> commons-beanutils 1.11.0:
-       force: true
-       transitive: false
-    - org.apache.commons -> commons-email 1.6.0:
-       force: true
-       transitive: false
-    # JavaMail 1.6 richiesta da commons-email 1.6 (la mail-1.4.7 di play e' rimossa
-    # dall'immagine). Dichiarata esplicitamente per non dipendere da quella portata da
-    # ical4j; activation e' quella di play (framework/lib)
-    - com.sun.mail -> javax.mail 1.6.2:
-       force: true
-       transitive: false
-    - com.google.code.gson -> gson 2.13.2:
-       force: true
-       transitive: false
     # richieste da commons-compress, commons-fileupload e tika-core (helpers.ImageUtils)
     - commons-io -> commons-io 2.20.0:
        force: true
@@ -236,17 +249,16 @@ require:
     - io.jsonwebtoken -> jjwt-jackson 0.11.5
     - io.github.openfeign -> feign-core 12.4
     - io.github.openfeign -> feign-gson 12.4
-    - io.github.openfeign -> feign-micrometer 12.4
+    # feign-mock e micrometer-test (con wiremock, spring, ...) servono solo ai test di feign
+    - io.github.openfeign -> feign-micrometer 12.4:
+       exclude:
+        - io.github.openfeign -> feign-mock
+        - io.micrometer -> micrometer-test
     - com.auth0 -> jwks-rsa 0.19.0
 
 # My custom repository
 
 repositories:
-    - codeborne:
-        type: http
-        artifact: https://repo.codeborne.com/play-[module]/[module]-[revision].zip
-        contains:
-            - play-codeborne -> *
     - github:
          type:      http
          artifact:  "https://github.com/jackmoore/colorbox"
@@ -257,3 +269,8 @@ repositories:
         artifact: ${application.path}/jars/[module]-[revision].jar
         contains:
           - it.cnr.iit -> play-qmodel 1.5.3
+    - localModules:
+        type: local
+        artifact: ${application.path}/jars/[module]-[revision].zip
+        contains:
+          - it.cnr.iit -> fastergt

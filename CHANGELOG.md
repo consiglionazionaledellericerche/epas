@@ -6,10 +6,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Changed
+  - Aggiornato log4j2 dalla 2.23.1 di Play 1.9 alla 2.26.1 (log4j-api, log4j-core,
+    log4j-slf4j2-impl e log4j-1.2-api), per le CVE segnalate da Trivy; i jar di Play sono
+    rimossi dall'immagine docker (#763).
+  - Lombok è aggiunto come javaagent del compilatore di play dal modulo locale
+    jars/lombok-agent, con il jar di lib/ della versione dichiarata in conf/dependencies.yml,
+    al posto del modulo play-codeborne/lombok 1.2.5 (fermo a Play 1.4, con lombok 1.16.12,
+    scaricato da repo.codeborne.com). Con le classi precompilate dell'immagine docker l'agent
+    non viene più caricato; le run configuration di play eclipsify lo includono da sole e la
+    riga %dev.jvm.memory di application.conf non serve più (#762).
   - `docker-compose.yml` e installazione con Ansible: l'immagine è
     `consiglionazionalericerche/epas:stable` (ultima release) invece di quella senza tag
     (`latest`, ultimo commit di `main`). Le installazioni esistenti non cambiano finché non si
     modifica il proprio `docker-compose.yml` (#815).
+  - Aggiornato Play Framework dalla 1.5.3 alla 1.9.0 (Hibernate 5.6.5, log4j2, Groovy 3, script
+    in python3), sempre su Java 11. La nuova immagine docker di base è
+    ghcr.io/criluc/play1:1.9.0-temurin-11-patched, con le patch per l'attributo SameSite dei
+    cookie e per la copia dei moduli di play deps --forProd: chi sviluppa con un play locale
+    deve usare il play-1.9.0.jar dell'immagine (README_DEVELOPERS.md). Il modulo fastergt,
+    non più mantenuto, è corretto per Play 1.9 e incluso nel repository (jars/fastergt-patch)
+    (#758).
+  - La configurazione dei log passa a log4j2 (conf/log4j2.dev.xml, conf/log4j2.prod.xml e il
+    template docker_conf/log4j2.prod.xml): le variabili del docker (LOG_LEVEL, APPENDERS,
+    GRAYLOG_*) restano le stesse, ma chi usava un file log4j.prod.properties personalizzato deve
+    riscriverlo in formato log4j2. L'appender graylog2 usa il GelfLayout di log4j2 al posto di
+    gelfj: restano i campi source, environment, tag, logger, thread e user; FATAL ha level 1
+    invece di 0, message contiene il testo completo senza stack trace e full_message solo lo
+    stack trace delle eccezioni; mancano facility, file, line e timestampMs e il prefisso tcp:
+    in GRAYLOG_HOST non è più riconosciuto (docs/sysadmin/configurazioneLog.rst). La nuova
+    variabile GRAYLOG_PROTOCOL sceglie UDP (default, come finora) o TCP, che richiede un input
+    GELF TCP su graylog; su UDP i messaggi oltre la dimensione di un pacchetto vengono scartati,
+    su TCP senza input attivo la scrittura dei log può bloccarsi fino a 30 secondi. Valori non
+    validi delle variabili dei log impediscono l'avvio (#758).
+  - Immagine Docker `latest` (ultimo commit di `main`): oltre che a ogni push su `main` viene
+    ricostruita ogni lunedì, o con l'avvio manuale del workflow, con i pacchetti di sistema
+    aggiornati, e ripubblicata solo se sono cambiati i pacchetti o il commit. Prima restava
+    con i pacchetti del giorno dell'ultimo push (#816).
 ### Fixed
   - Modifica delle date di un contratto dalla pagina del contratto: la conferma confrontava le
     date inviate con se stesse invece che con quelle salvate, quindi diceva sempre che non
@@ -24,6 +56,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     recupero (o, dopo la fine dell'ultimo contratto, a quest'ultimo). Un riepilogo ricostruito
     due volte nella stessa operazione (per esempio dividendo un contratto) sommava di nuovo i
     valori della prima ricostruzione, fra cui le ore recuperate e il saldo del mese (#828).
+  - Utente in sessione disattivato o non più presente: ogni pagina dava errore 500
+    (NullPointerException nei controlli dei permessi) finché la sessione restava aperta. Ora la
+    sessione viene chiusa e il cookie rememberme rimosso; con un accesso SSO si passa dal logout
+    del provider e si torna alla pagina di login con il messaggio "Utente non abilitato
+    all'accesso a ePAS", negli altri casi (e per le richieste ajax) la risposta è 403. Un nuovo
+    login SSO usa l'utente del token appena ricevuto anche se in sessione era rimasto quello
+    precedente (#802).
 
 ## [2.45.1] - 2026-12-04
 ### Added

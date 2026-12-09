@@ -14,9 +14,9 @@ repositories {
 }
 
 ext {
-  playVersion = '1.5.3'
-  fastergtVersion = '1.9.2'
-  lombokVersion = '1.18.10'
+  playVersion = '1.9.0'
+  fastergtVersion = '1.10-epas1'
+  lombokVersion = '1.18.48'
   def homePath = System.properties['user.home']
   playHome = findProperty('playHome') ?: "${homePath}/java/play-${playVersion}"
   playId = ''
@@ -66,8 +66,8 @@ dependencies {
 
 // compileJava.doFirst { tasks.codeGeneratorTaks.execute() }
 
-sourceCompatibility = 1.8
-targetCompatibility = 1.8
+sourceCompatibility = 11
+targetCompatibility = 11
 
 sourceSets {
   main {
@@ -85,7 +85,7 @@ sourceSets {
 eclipse {
   classpath {
      containers.remove('org.eclipse.jdt.launching.JRE_CONTAINER')
-     containers 'org.eclipse.jdt.launching.JRE_CONTAINER/org.eclipse.jdt.internal.debug.ui.launcher.StandardVMType/JavaSE-1.8'
+     containers 'org.eclipse.jdt.launching.JRE_CONTAINER/org.eclipse.jdt.internal.debug.ui.launcher.StandardVMType/JavaSE-11'
   }
 }
 

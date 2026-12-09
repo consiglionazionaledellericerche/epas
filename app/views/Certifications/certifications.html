@@ -121,7 +121,7 @@
   #{/if}
 
   #{if !notInAttestati.empty}
-    #{alert color:'danger', , dismissible: true}
+    #{alert color:'danger', dismissible: true}
     <p>Ci sono persone attive nel mese in ePAS non in attestati. Controllare le loro matricole.</p>
       #{list notInAttestati}
         <span class="label label-danger">${_}</span>

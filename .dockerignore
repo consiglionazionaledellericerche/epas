@@ -2,7 +2,7 @@
 !app
 !conf
 conf/dev.conf
-conf/log4j.dev.properties
+conf/log4j2.dev.xml
 !db
 !docker_conf
 !public
@@ -11,3 +11,4 @@ conf/log4j.dev.properties
 !LICENZE
 !README.md
 !jars
+**/__pycache__

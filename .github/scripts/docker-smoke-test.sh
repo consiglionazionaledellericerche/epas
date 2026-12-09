@@ -10,6 +10,8 @@
 # Variabili opzionali:
 #   POSTGRES_IMAGE  immagine di postgres (default postgres:12, come nel docker-compose)
 #   SMOKE_TIMEOUT   secondi di attesa per l'avvio di ePAS (default 300)
+#   PLAY_VERSION    versione di play attesa (default quella dell'immagine di base nel
+#                   FROM del Dockerfile, per esempio 1.9.0 da play1:1.9.0-temurin-11-...)
 
 set -euo pipefail
 # Nelle pipeline si usa "grep ... >/dev/null" e non "grep -q": con pipefail,
@@ -18,6 +20,11 @@ set -euo pipefail
 IMAGE=${1:?Uso: $0 <immagine ePAS>}
 POSTGRES_IMAGE=${POSTGRES_IMAGE:-postgres:12}
 SMOKE_TIMEOUT=${SMOKE_TIMEOUT:-300}
+if [ -z "${PLAY_VERSION:-}" ]; then
+  dockerfile="$(dirname "$0")/../../Dockerfile"
+  PLAY_VERSION=$(sed -nE 's/^FROM [^ ]*play1:([0-9]+\.[0-9]+\.[0-9]+)-.*/\1/p' "$dockerfile" | head -n 1)
+  [ -n "$PLAY_VERSION" ] || { echo "[smoke-test] versione di play non trovata nel FROM di $dockerfile" >&2; exit 1; }
+fi
 
 NAME=epas-smoke-$$
 NETWORK=$NAME
@@ -93,7 +100,10 @@ docker exec "$APP" sh -c 'zcat /home/epas/epas/backups/localhost-*.sql.gz | grep
 log "OK backup del database"
 
 docker exec "$APP" java -version 2>&1 | grep 'version "11\.' >/dev/null || fail "java 11 non trovato"
-docker exec "$APP" play version 2>/dev/null | grep '^1\.5\.3' >/dev/null || fail "play 1.5.3 non trovato"
-log "OK java 11 e play 1.5.3"
+play_output=$(docker exec "$APP" play version 2>/dev/null) || fail "play version fallito"
+play_version=$(printf '%s\n' "$play_output" | sed -nE '/^[0-9]+\.[0-9]+/{p;q;}')
+[ "$play_version" = "$PLAY_VERSION" ] \
+  || fail "play $PLAY_VERSION non trovato (play version: '${play_version}')"
+log "OK java 11 e play $PLAY_VERSION"
 
 log "tutti i controlli sono passati"

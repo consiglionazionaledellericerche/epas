@@ -29,8 +29,8 @@ import play.test.UnitTest;
 
 /**
  * Play usa ivy anche a runtime, all'avvio, per leggere l'ordine dei moduli da
- * dependencies.yml. Verifica che con ivy 2.5 (in lib/, al posto della 2.4.0 di play, #684)
- * la lettura funzioni come prima.
+ * dependencies.yml. Verifica che con ivy 2.5 (quella di play 1.9, prima in lib/ al posto della
+ * 2.4.0 di play 1.5.3, #684) la lettura funzioni come prima.
  */
 public class IvyRuntimeTest extends UnitTest {
 
@@ -40,11 +40,12 @@ public class IvyRuntimeTest extends UnitTest {
   @Test
   public void ivyIsTheUpgradedVersion() {
     String jar = Ivy.class.getProtectionDomain().getCodeSource().getLocation().getPath();
-    assertTrue(jar, jar.endsWith("ivy-2.5.2.jar"));
+    assertTrue(jar, jar.endsWith("ivy-2.5.3.jar"));
   }
 
   /**
-   * L'elenco ordinato dei moduli letto da play contiene tutti i moduli dell'applicazione.
+   * L'elenco ordinato dei moduli letto da play contiene tutti i moduli di dependencies.yml.
+   * Il modulo locale lombok-agent non c'è: è dichiarato in application.conf (#762).
    */
   @Test
   public void playReadsTheOrderedModuleList() throws Exception {
@@ -61,6 +62,5 @@ public class IvyRuntimeTest extends UnitTest {
     assertTrue(names.toString(), names.contains("shibboleth"));
     assertTrue(names.toString(), names.contains("fastergt"));
     assertTrue(names.toString(), names.contains("pdf"));
-    assertTrue(names.toString(), names.contains("lombok"));
   }
 }
