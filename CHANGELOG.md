@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.46.0] - 2026-12-09
 ### Changed
   - Aggiornato log4j2 dalla 2.23.1 di Play 1.9 alla 2.26.1 (log4j-api, log4j-core,
     log4j-slf4j2-impl e log4j-1.2-api), per le CVE segnalate da Trivy; i jar di Play sono
@@ -42,6 +42,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     ricostruita ogni lunedì, o con l'avvio manuale del workflow, con i pacchetti di sistema
     aggiornati, e ripubblicata solo se sono cambiati i pacchetti o il commit. Prima restava
     con i pacchetti del giorno dell'ultimo push (#816).
+  - CI più veloce: nel Dockerfile le dipendenze di Play sono risolte in un layer che dipende
+    solo da `conf/dependencies.yml` e `jars/`, preso dalla cache dei layer nei job `e2e` e
+    Trivy; la scansione Trivy ricostruisce sempre i pacchetti di sistema (`apt-get upgrade`).
+    Il browser di Playwright è in cache e sulle PR che cambiano solo la documentazione
+    `autotest` ed `e2e` sono saltati, così come su quelle che aggiornano solo la versione
+    (`VERSION`, `publiccode.yml`, `CHANGELOG.md`) (#824).
 ### Fixed
   - Modifica delle date di un contratto dalla pagina del contratto: la conferma confrontava le
     date inviate con se stesse invece che con quelle salvate, quindi diceva sempre che non
@@ -67,12 +73,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     inferiore a un'altra già pubblicata. La documentazione indica `stable` per le
     installazioni in produzione e `latest` (ultimo commit di `main`) per sviluppo e prove;
     avverte di non passare mai a un'immagine più vecchia di quella in uso (#815).
-  - CI più veloce: nel Dockerfile le dipendenze di Play sono risolte in un layer che dipende
-    solo da `conf/dependencies.yml` e `jars/`, preso dalla cache dei layer nei job `e2e` e
-    Trivy; la scansione Trivy ricostruisce sempre i pacchetti di sistema (`apt-get upgrade`).
-    Il browser di Playwright è in cache e sulle PR che cambiano solo la documentazione
-    `autotest` ed `e2e` sono saltati, così come su quelle che aggiornano solo la versione
-    (`VERSION`, `publiccode.yml`, `CHANGELOG.md`) (#824).
   - La richiesta di ferie prorogate (VACATION_DELAY_REQUEST) usa il codice 31_2025 per le ferie
     2025, richiedibili per i giorni del 2027; le richieste già fatte con il 31_2024 restano
     associate al gruppo della proroga 2024.
