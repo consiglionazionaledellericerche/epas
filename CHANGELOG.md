@@ -49,6 +49,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     contratto nel passato. Ora il ricalcolo parte dalla data giusta, compresa la giornata di oggi
     quando l'inizio è spostato a oggi o si proroga un contratto che finiva oggi; se cambiano sia
     l'inizio sia la fine si ricalcola dalla prima delle due date (#770).
+  - Utente in sessione disattivato o non più presente: ogni pagina dava errore 500
+    (NullPointerException nei controlli dei permessi) finché la sessione restava aperta. Ora la
+    sessione viene chiusa e il cookie rememberme rimosso; con un accesso SSO si passa dal logout
+    del provider e si torna alla pagina di login con il messaggio "Utente non abilitato
+    all'accesso a ePAS", negli altri casi (e per le richieste ajax) la risposta è 403. Un nuovo
+    login SSO usa l'utente del token appena ricevuto anche se in sessione era rimasto quello
+    precedente (#802).
 
 ## [2.45.1] - 2026-12-04
 ### Added
