@@ -66,7 +66,8 @@ RUN touch conf/dev.conf && \
         postgresql-42.7.7.jar c3p0-0.10.2.jar c3p0-oracle-thin-extras-0.9.5.jar \
         mchange-commons-java-0.3.2.jar hibernate-c3p0-5.6.15.Final.jar \
         hibernate-ehcache-5.6.15.Final.jar ehcache-2.10.9.2.jar mysql-connector-j-9.3.0.jar \
-        h2-1.4.200.jar bcprov-jdk18on-1.81.jar bcpkix-jdk18on-1.81.jar) && \
+        h2-1.4.200.jar bcprov-jdk18on-1.81.jar bcpkix-jdk18on-1.81.jar \
+        log4j-api-2.23.1.jar log4j-core-2.23.1.jar log4j-slf4j2-impl-2.23.1.jar) && \
     rm -rf /opt/play/play-${PLAY_VERSION}/framework/lib-test && \
     mkdir attachments logs tools backups && \
     # lib/ e modules/ sono già dell'utente (vedi sopra): qui solo i file creati dopo,

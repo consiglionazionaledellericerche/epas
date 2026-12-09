@@ -31,9 +31,21 @@ require:
     - com.google.inject.extensions -> guice-assistedinject 5.0.1:
        exclude:
         - org.ow2.asm -> asm *
-    # API di log4j 1 sopra log4j2 (quella di play): la usa il modulo pdf, il cui
+    # log4j2 2.23.1 di play ha CVE corrette dalla 2.25.5 e dalla 2.26.1: le versioni aggiornate
+    # in lib/ lo sostituiscono e quelle di play sono rimosse dall'immagine docker. Senza
+    # dipendenze transitive: slf4j-api è quello di play
+    - org.apache.logging.log4j -> log4j-api 2.26.1:
+       force: true
+       transitive: false
+    - org.apache.logging.log4j -> log4j-core 2.26.1:
+       force: true
+       transitive: false
+    - org.apache.logging.log4j -> log4j-slf4j2-impl 2.26.1:
+       force: true
+       transitive: false
+    # API di log4j 1 sopra log4j2, nella stessa versione: la usa il modulo pdf, il cui
     # log4j-1.2.16 è rimosso dall'immagine docker
-    - org.apache.logging.log4j -> log4j-1.2-api 2.23.1:
+    - org.apache.logging.log4j -> log4j-1.2-api 2.26.1:
        transitive: false
     - play -> pdf 0.9:
        exclude:

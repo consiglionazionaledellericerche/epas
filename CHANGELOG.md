@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Changed
+  - Aggiornato log4j2 dalla 2.23.1 di Play 1.9 alla 2.26.1 (log4j-api, log4j-core,
+    log4j-slf4j2-impl e log4j-1.2-api), per le CVE segnalate da Trivy; i jar di Play sono
+    rimossi dall'immagine docker (#763).
   - Lombok è aggiunto come javaagent del compilatore di play dal modulo locale
     jars/lombok-agent, con il jar di lib/ della versione dichiarata in conf/dependencies.yml,
     al posto del modulo play-codeborne/lombok 1.2.5 (fermo a Play 1.4, con lombok 1.16.12,
