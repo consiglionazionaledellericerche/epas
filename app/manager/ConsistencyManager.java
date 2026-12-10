@@ -155,9 +155,11 @@ public class ConsistencyManager {
    * @param user utente loggato
    * @param fromDate dalla data
    * @param onlyRecap se si vuole aggiornare solo i riepiloghi
+   * @return la promise che si completa quando sono terminati i ricalcoli di tutte le persone
+   *     (i ricalcoli sono eseguiti in job separati: chi deve attenderli chiami get()).
    */
-  public void fixPersonSituation(Optional<Person> person, Optional<User> user, LocalDate fromDate,
-      boolean onlyRecap) {
+  public Promise<List<Void>> fixPersonSituation(Optional<Person> person, Optional<User> user,
+      LocalDate fromDate, boolean onlyRecap) {
 
     Set<Office> offices = user.isPresent() ? secureManager.officesWriteAllowed(user.get())
         : Sets.newHashSet(officeDao.getAllOffices());
@@ -194,8 +196,9 @@ public class ConsistencyManager {
       }.now());
 
     }
-    Promise.waitAll(results);
-    log.info("Conclusa procedura FixPersonsSituation con parametri!");
+    log.info("Avviata procedura FixPersonsSituation con parametri per {} persone",
+        personList.size());
+    return Promise.waitAll(results);
   }
 
   /**
@@ -407,14 +410,49 @@ public class ConsistencyManager {
         }
       });
     }
-    // (6) Controllo se per quel giorno person ha anche un turno associato ed effettuo, i ricalcoli
-    
-    Optional<PersonShiftDay> psd = personShiftDayDao.byPersonAndDate(person, from);
-    if (psd.isPresent()) {
-      shiftManager2.checkShiftValid(psd.get());
-    }
-        
+    // (6) Ricontrollo dei turni della persona nei giorni ricalcolati
+    checkPersonShifts(person, from, lastPersonDayToCompute);
+
     log.trace("... ricalcolo dei riepiloghi conclusa.");
+  }
+
+  /**
+   * Ricontrolla i turni della persona dal giorno from al giorno to compresi. Le timbrature
+   * arrivano di solito nel giorno stesso del turno, quando i controlli sulle tolleranze non
+   * possono ancora essere fatti (il turno è segnato come giorno futuro): i turni vanno quindi
+   * ricontrollati nei ricalcoli successivi, compreso quello notturno.
+   * Il turno del giorno from è controllato sempre, come in passato. Gli altri sono
+   * ricontrollati solo dal primo giorno del mese precedente (la finestra del ricalcolo
+   * notturno), per non cambiare le segnalazioni dei turni storici nei ricalcoli che partono da
+   * molto indietro, e solo se il mese dell'attività non è già stato approvato, per non
+   * modificare le segnalazioni su cui sono state calcolate le competenze.
+   *
+   * @param person la persona di cui ricontrollare i turni
+   * @param from il primo giorno da ricontrollare
+   * @param to l'ultimo giorno da ricontrollare (se precedente a from si controlla solo from,
+   *     ad esempio per un'assenza inserita in un giorno futuro)
+   */
+  private void checkPersonShifts(Person person, LocalDate from, LocalDate to) {
+    final LocalDate last = to.isBefore(from) ? from : to;
+    final LocalDate windowStart = shiftRecheckWindowStart();
+    for (PersonShiftDay shift : personShiftDayDao.listByPeriod(person, from, last)) {
+      if (shift.getShiftType() == null) {
+        continue;
+      }
+      if (shift.getDate().equals(from)
+          || (!shift.getDate().isBefore(windowStart)
+              && !shift.getShiftType().approvedOn(shift.getDate()))) {
+        shiftManager2.checkShiftValid(shift);
+      }
+    }
+  }
+
+  /**
+   * Il primo giorno da cui i ricalcoli ricontrollano i turni: il primo giorno del mese
+   * precedente, lo stesso da cui parte il ricalcolo notturno.
+   */
+  public static LocalDate shiftRecheckWindowStart() {
+    return LocalDate.now().minusMonths(1).dayOfMonth().withMinimumValue();
   }
 
   /**

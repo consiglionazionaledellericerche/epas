@@ -661,6 +661,25 @@ public class ShiftManager2 {
   }
 
   /**
+   * Ricontrolla i giorni di turno dell'attività tra from e to compresi (copertura degli slot e
+   * problemi sugli altri slot), saltando i mesi già approvati. Va eseguito dopo aver
+   * ricontrollato i singoli turni, perché si basa sulle loro segnalazioni.
+   *
+   * @param activity l'attività di turno
+   * @param from il primo giorno da ricontrollare
+   * @param to l'ultimo giorno da ricontrollare
+   */
+  public void checkShiftDaysInPeriod(ShiftType activity, LocalDate from, LocalDate to) {
+    if (to.isBefore(from)) {
+      return;
+    }
+    shiftDao.getShiftDaysByPeriodAndType(from, to, activity).stream()
+        .map(PersonShiftDay::getDate).distinct().sorted()
+        .filter(date -> !activity.approvedOn(date))
+        .forEach(date -> checkShiftDayValid(date, activity));
+  }
+
+  /**
    * Effettua il calcolo dei minuti di turno maturati nel mese su un'attività per ogni persona in
    * turno.
    *
