@@ -80,7 +80,7 @@ public class DarkNightJob extends Job {
       // Si attende la fine dei ricalcoli delle persone: i controlli sui giorni di turno si
       // basano sulle segnalazioni dei singoli turni, aggiornate dai ricalcoli.
       consistencyManager.fixPersonSituation(Optional.absent(), Optional.absent(),
-          LocalDate.now().minusMonths(1).dayOfMonth().withMinimumValue(), false).get();
+          ConsistencyManager.shiftRecheckWindowStart(), false).get();
     } catch (InterruptedException ex) {
       Thread.currentThread().interrupt();
       log.error("DarkNightJob interrotto durante il ricalcolo delle persone", ex);
@@ -89,7 +89,7 @@ public class DarkNightJob extends Job {
       log.error("Errore nel ricalcolo di almeno una persona", ex);
     }
 
-    LocalDate begin = LocalDate.now().minusMonths(1).dayOfMonth().withMinimumValue();
+    LocalDate begin = ConsistencyManager.shiftRecheckWindowStart();
     LocalDate end = LocalDate.now().minusDays(1);
 
     checkShiftDays(begin, end);

@@ -421,9 +421,11 @@ public class ConsistencyManager {
    * arrivano di solito nel giorno stesso del turno, quando i controlli sulle tolleranze non
    * possono ancora essere fatti (il turno è segnato come giorno futuro): i turni vanno quindi
    * ricontrollati nei ricalcoli successivi, compreso quello notturno.
-   * Il turno del giorno from è controllato sempre, come in passato; gli altri solo se il mese
-   * dell'attività non è già stato approvato, per non modificare le segnalazioni su cui sono
-   * state calcolate le competenze.
+   * Il turno del giorno from è controllato sempre, come in passato. Gli altri sono
+   * ricontrollati solo dal primo giorno del mese precedente (la finestra del ricalcolo
+   * notturno), per non cambiare le segnalazioni dei turni storici nei ricalcoli che partono da
+   * molto indietro, e solo se il mese dell'attività non è già stato approvato, per non
+   * modificare le segnalazioni su cui sono state calcolate le competenze.
    *
    * @param person la persona di cui ricontrollare i turni
    * @param from il primo giorno da ricontrollare
@@ -432,14 +434,25 @@ public class ConsistencyManager {
    */
   private void checkPersonShifts(Person person, LocalDate from, LocalDate to) {
     final LocalDate last = to.isBefore(from) ? from : to;
+    final LocalDate windowStart = shiftRecheckWindowStart();
     for (PersonShiftDay shift : personShiftDayDao.listByPeriod(person, from, last)) {
       if (shift.getShiftType() == null) {
         continue;
       }
-      if (shift.getDate().equals(from) || !shift.getShiftType().approvedOn(shift.getDate())) {
+      if (shift.getDate().equals(from)
+          || (!shift.getDate().isBefore(windowStart)
+              && !shift.getShiftType().approvedOn(shift.getDate()))) {
         shiftManager2.checkShiftValid(shift);
       }
     }
+  }
+
+  /**
+   * Il primo giorno da cui i ricalcoli ricontrollano i turni: il primo giorno del mese
+   * precedente, lo stesso da cui parte il ricalcolo notturno.
+   */
+  public static LocalDate shiftRecheckWindowStart() {
+    return LocalDate.now().minusMonths(1).dayOfMonth().withMinimumValue();
   }
 
   /**

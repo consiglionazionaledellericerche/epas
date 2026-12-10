@@ -129,6 +129,41 @@ public class ShiftToleranceRecheckTest extends UnitTest {
   }
 
   /**
+   * I ricalcoli che partono da molto indietro non ricontrollano i turni precedenti alla
+   * finestra del ricalcolo notturno (dal primo giorno del mese precedente).
+   */
+  @Test
+  public void shiftBeforeWindowIsNotRechecked() {
+    ShiftType activity = activity();
+    LocalDate oldDay = ConsistencyManager.shiftRecheckWindowStart().minusDays(5);
+    PersonShiftDay shift =
+        shiftWithStampings(activity, ShiftSlot.MORNING, oldDay, 7, 30, 14, 0);
+
+    consistencyManager.updatePersonSituation(personOf(shift).id, oldDay.minusDays(3));
+
+    PersonShiftDay checked = reload(shift);
+    assertTrue(checked.hasError(ShiftTroubles.FUTURE_DAY));
+    assertFalse(checked.hasError(ShiftTroubles.MIN_ENTRANCE_TOLERANCE_EXCEEDED));
+  }
+
+  /**
+   * Il turno precedente alla finestra è controllato se il ricalcolo parte dal suo giorno.
+   */
+  @Test
+  public void shiftBeforeWindowIsCheckedFromItsDay() {
+    ShiftType activity = activity();
+    LocalDate oldDay = ConsistencyManager.shiftRecheckWindowStart().minusDays(5);
+    PersonShiftDay shift =
+        shiftWithStampings(activity, ShiftSlot.MORNING, oldDay, 7, 30, 14, 0);
+
+    consistencyManager.updatePersonSituation(personOf(shift).id, oldDay);
+
+    PersonShiftDay checked = reload(shift);
+    assertFalse(checked.hasError(ShiftTroubles.FUTURE_DAY));
+    assertTrue(checked.hasError(ShiftTroubles.MIN_ENTRANCE_TOLERANCE_EXCEEDED));
+  }
+
+  /**
    * Il ricontrollo dei giorni di turno segnala sugli altri slot i problemi di un turno non
    * valido e li toglie quando il turno torna valido.
    */
@@ -197,6 +232,14 @@ public class ShiftToleranceRecheckTest extends UnitTest {
    */
   private PersonShiftDay shiftWithStampings(ShiftType activity, ShiftSlot slot,
       int inHour, int inMinute, int outHour, int outMinute) {
+    return shiftWithStampings(activity, slot, YESTERDAY, inHour, inMinute, outHour, outMinute);
+  }
+
+  /**
+   * Come sopra, per un turno nel giorno indicato.
+   */
+  private PersonShiftDay shiftWithStampings(ShiftType activity, ShiftSlot slot, LocalDate date,
+      int inHour, int inMinute, int outHour, int outMinute) {
     final Person person = h2Examples.activeNormalEmployee(LocalDate.now().minusMonths(3));
 
     final PersonShift personShift = new PersonShift();
@@ -211,7 +254,7 @@ public class ShiftToleranceRecheckTest extends UnitTest {
     period.save();
     activity.getPersonShiftShiftTypes().add(period);
 
-    final PersonDay personDay = personDayManager.getOrCreateAndPersistPersonDay(person, YESTERDAY);
+    final PersonDay personDay = personDayManager.getOrCreateAndPersistPersonDay(person, date);
     stamping(personDay, inHour, inMinute, WayType.in);
     stamping(personDay, outHour, outMinute, WayType.out);
 
@@ -219,7 +262,7 @@ public class ShiftToleranceRecheckTest extends UnitTest {
     shift.setPersonShift(personShift);
     shift.setShiftType(activity);
     shift.setShiftSlot(slot);
-    shift.setDate(YESTERDAY);
+    shift.setDate(date);
     shift.setExceededThresholds(0);
     shift.save();
     new PersonShiftDayInTrouble(shift, ShiftTroubles.FUTURE_DAY).save();
@@ -231,7 +274,7 @@ public class ShiftToleranceRecheckTest extends UnitTest {
   private static void stamping(PersonDay personDay, int hour, int minute,
       WayType way) {
     final Stamping stamping = new Stamping(personDay,
-        YESTERDAY.toLocalDateTime(new LocalTime(hour, minute)));
+        personDay.getDate().toLocalDateTime(new LocalTime(hour, minute)));
     stamping.setWay(way);
     stamping.save();
   }
