@@ -655,9 +655,11 @@ public class ConsistencyManager {
           continue;
         }
         
+        // Le variazioni servono a tutti i riepiloghi ricostruiti, fino all'ultimo mese da
+        // riepilogare: ogni riepilogo considera solo quelle del proprio mese.
         LocalDate begin = person.getOffice().getBeginDate();
-        LocalDate end = new LocalDate(yearMonthFrom.getYear(), 
-            yearMonthFrom.getMonthOfYear(), 1).dayOfMonth().withMaximumValue();
+        LocalDate end = wrContract.getLastMonthToRecap().toLocalDate(1)
+            .dayOfMonth().withMaximumValue();
         
         List<Absence> absences = absenceDao.absenceInPeriod(person, begin, end, "91CE");
         List<TimeVariation> list = absences.stream()
