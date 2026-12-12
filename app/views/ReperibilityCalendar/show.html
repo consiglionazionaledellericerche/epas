@@ -22,7 +22,7 @@
 <div class="row">
     <div class="col-sm-6 col-sm-offset-3">
         #{form action:@ReperibilityCalendar.show(), method:'GET', class:'form form-horizontal',
-        onChange:"getCurrentViewDate('#date'); this.submit();" }
+        'data-calendar-switcher':'true' }
         #{f.hidden 'date', value:date.format() /}
         #{f.selectModel 'reperibility', items:reperibilities, value: reperibilitySelected /}
         #{/form}

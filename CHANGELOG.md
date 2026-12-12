@@ -178,9 +178,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
   - Cache di Play: `conf/ehcache.xml` porta gli elementi in memoria da 10.000 a 50.000;
     le situazioni ferie in cache non contengono più l'entità del contratto (#711).
+  - Content Security Policy: le view non usano più handler javascript inline negli attributi
+    (onclick, onchange, onload), che in modalità enforce non sarebbero eseguiti. I selettori di
+    giorno, persona e sede del menu e il caricamento degli allegati dei parametri usano
+    `data-autosubmit`, i pulsanti Indietro `data-history-back`, le conferme della conversione
+    103BP e 103RT `data-confirm`; l'orologio della timbratura web è in `clock.js` (#778).
+  - Pagine di errore 403, 404 e 500: l'icona di avviso è un SVG nella pagina invece di
+    un'immagine in http da icons.iconarchive.com, che la Content Security Policy non ammette (#778).
 ### Removed
   - `RemoveInvalidStampingsJob`, mai usato: non calcolava la validità delle timbrature e
     avrebbe cancellato tutte quelle del periodo (#669).
+  - Le view `save.html` di Competences, Persons e Stampings, mai mostrate (#778).
 ### Security
   - Le azioni che modificano dati (cancellazioni, approvazioni, salvataggi, sincronizzazioni)
     non sono più eseguibili con una richiesta GET, cioè con un semplice link anche da un altro
