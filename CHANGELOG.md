@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Changed
+  - Timbratura web: ogni sede può abilitare al massimo 3 indirizzi IP. Al salvataggio sono
+    accettati solo indirizzi IPv4 o IPv6 singoli (niente sottoreti, caratteri jolly o indirizzi
+    incompleti), separati da virgole, spazi o a capo, senza duplicati; il limite non vale per
+    gli amministratori di sistema. L'evoluzione 232 normalizza le liste esistenti tenendo i
+    primi 3 indirizzi validi di ogni sede; il valore precedente resta nello storico della
+    configurazione (#839).
   - Nella pagina dei parametri di configurazione della sede non compaiono più, e non possono
     essere modificati da nessuno, i parametri che non sono più una scelta della singola sede
     (#742):
@@ -23,6 +29,249 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     smartworking, i cui codici sono scaduti nel 2022 e nel 2021: vengono disattivati per tutti.
     Sono state rimosse anche le due opzioni della configurazione generale che ne abilitavano la
     visualizzazione (#742).
+### Fixed
+  - Buoni pasto: l'evoluzione 233 riporta a `electronic` il tipo di blocchetto predefinito
+    delle sedi che avevano "false", il vecchio valore predefinito del parametro, e le nuove
+    sedi ricevono `electronic` (#775). La modifica è registrata nello storico delle
+    configurazioni. Per gli utenti associati a una persona, in queste sedi la gestione dei
+    buoni pasto passa all'interfaccia dei buoni elettronici (report Repas, schede dei buoni
+    elettronici), come già avveniva per i buoni inviati ad Attestati; le sedi con buoni
+    cartacei devono impostare il parametro "Tipologia blocchetti buoni pasto" della sede.
+  - Nelle sedi con il flusso di richiesta assenza attivo la pagina di accesso negato era
+    mostrata come semplice testo "Access forbidden": il menu dei flussi falliva quando
+    l'utente corrente non era ancora disponibile alla pagina (#742).
+  - I dipendenti potevano accedere all'inserimento delle proprie assenze anche senza alcun
+    parametro di auto inserimento attivo: alla regola dei permessi bastava che la
+    configurazione esistesse. Ora serve almeno un parametro attivo, compresi il lavoro agile
+    e i congedi parentali, prima abilitati solo grazie a questo errore (#742).
+
+## [2.46.0] - 2026-12-09
+### Changed
+  - Aggiornato log4j2 dalla 2.23.1 di Play 1.9 alla 2.26.1 (log4j-api, log4j-core,
+    log4j-slf4j2-impl e log4j-1.2-api), per le CVE segnalate da Trivy; i jar di Play sono
+    rimossi dall'immagine docker (#763).
+  - Lombok è aggiunto come javaagent del compilatore di play dal modulo locale
+    jars/lombok-agent, con il jar di lib/ della versione dichiarata in conf/dependencies.yml,
+    al posto del modulo play-codeborne/lombok 1.2.5 (fermo a Play 1.4, con lombok 1.16.12,
+    scaricato da repo.codeborne.com). Con le classi precompilate dell'immagine docker l'agent
+    non viene più caricato; le run configuration di play eclipsify lo includono da sole e la
+    riga %dev.jvm.memory di application.conf non serve più (#762).
+  - `docker-compose.yml` e installazione con Ansible: l'immagine è
+    `consiglionazionalericerche/epas:stable` (ultima release) invece di quella senza tag
+    (`latest`, ultimo commit di `main`). Le installazioni esistenti non cambiano finché non si
+    modifica il proprio `docker-compose.yml` (#815).
+  - Aggiornato Play Framework dalla 1.5.3 alla 1.9.0 (Hibernate 5.6.5, log4j2, Groovy 3, script
+    in python3), sempre su Java 11. La nuova immagine docker di base è
+    ghcr.io/criluc/play1:1.9.0-temurin-11-patched, con le patch per l'attributo SameSite dei
+    cookie e per la copia dei moduli di play deps --forProd: chi sviluppa con un play locale
+    deve usare il play-1.9.0.jar dell'immagine (README_DEVELOPERS.md). Il modulo fastergt,
+    non più mantenuto, è corretto per Play 1.9 e incluso nel repository (jars/fastergt-patch)
+    (#758).
+  - La configurazione dei log passa a log4j2 (conf/log4j2.dev.xml, conf/log4j2.prod.xml e il
+    template docker_conf/log4j2.prod.xml): le variabili del docker (LOG_LEVEL, APPENDERS,
+    GRAYLOG_*) restano le stesse, ma chi usava un file log4j.prod.properties personalizzato deve
+    riscriverlo in formato log4j2. L'appender graylog2 usa il GelfLayout di log4j2 al posto di
+    gelfj: restano i campi source, environment, tag, logger, thread e user; FATAL ha level 1
+    invece di 0, message contiene il testo completo senza stack trace e full_message solo lo
+    stack trace delle eccezioni; mancano facility, file, line e timestampMs e il prefisso tcp:
+    in GRAYLOG_HOST non è più riconosciuto (docs/sysadmin/configurazioneLog.rst). La nuova
+    variabile GRAYLOG_PROTOCOL sceglie UDP (default, come finora) o TCP, che richiede un input
+    GELF TCP su graylog; su UDP i messaggi oltre la dimensione di un pacchetto vengono scartati,
+    su TCP senza input attivo la scrittura dei log può bloccarsi fino a 30 secondi. Valori non
+    validi delle variabili dei log impediscono l'avvio (#758).
+  - Immagine Docker `latest` (ultimo commit di `main`): oltre che a ogni push su `main` viene
+    ricostruita ogni lunedì, o con l'avvio manuale del workflow, con i pacchetti di sistema
+    aggiornati, e ripubblicata solo se sono cambiati i pacchetti o il commit. Prima restava
+    con i pacchetti del giorno dell'ultimo push (#816).
+  - CI più veloce: nel Dockerfile le dipendenze di Play sono risolte in un layer che dipende
+    solo da `conf/dependencies.yml` e `jars/`, preso dalla cache dei layer nei job `e2e` e
+    Trivy; la scansione Trivy ricostruisce sempre i pacchetti di sistema (`apt-get upgrade`).
+    Il browser di Playwright è in cache e sulle PR che cambiano solo la documentazione
+    `autotest` ed `e2e` sono saltati, così come su quelle che aggiornano solo la versione
+    (`VERSION`, `publiccode.yml`, `CHANGELOG.md`) (#824).
+### Fixed
+  - Modifica delle date di un contratto dalla pagina del contratto: la conferma confrontava le
+    date inviate con se stesse invece che con quelle salvate, quindi diceva sempre che non
+    servivano ricalcoli e il salvataggio ricalcolava solo da oggi, anche spostando l'inizio del
+    contratto nel passato. Ora il ricalcolo parte dalla data giusta, compresa la giornata di oggi
+    quando l'inizio è spostato a oggi o si proroga un contratto che finiva oggi; se cambiano sia
+    l'inizio sia la fine si ricalcola dalla prima delle due date (#770).
+  - Riepiloghi mensili e riposi compensativi per chiusura ente (91CE): un ricalcolo che parte
+    da un mese passato considerava le ore recuperate solo nel primo mese ricalcolato e
+    sovrastimava il residuo dei mesi successivi. Con due contratti nello stesso mese le ore
+    recuperate erano addebitate a entrambi invece che al contratto in vigore nel giorno del
+    recupero (o, dopo la fine dell'ultimo contratto, a quest'ultimo). Un riepilogo ricostruito
+    due volte nella stessa operazione (per esempio dividendo un contratto) sommava di nuovo i
+    valori della prima ricostruzione, fra cui le ore recuperate e il saldo del mese (#828).
+  - Utente in sessione disattivato o non più presente: ogni pagina dava errore 500
+    (NullPointerException nei controlli dei permessi) finché la sessione restava aperta. Ora la
+    sessione viene chiusa e il cookie rememberme rimosso; con un accesso SSO si passa dal logout
+    del provider e si torna alla pagina di login con il messaggio "Utente non abilitato
+    all'accesso a ePAS", negli altri casi (e per le richieste ajax) la risposta è 403. Un nuovo
+    login SSO usa l'utente del token appena ricevuto anche se in sessione era rimasto quello
+    precedente (#802).
+
+## [2.45.1] - 2026-12-04
+### Added
+  - Codice 31_2025 "Ferie anno 2025 prorogate" (valido dal 1/12/2026 al 1/7/2027) con il
+    relativo gruppo "31_2025 - Proroga ferie 2025".
+### Changed
+  - Immagine Docker: il tag `stable` (ultima release) è pubblicato anche su Docker Hub, non
+    solo su GitHub Container Registry, e non viene aggiornato da una release con versione
+    inferiore a un'altra già pubblicata. La documentazione indica `stable` per le
+    installazioni in produzione e `latest` (ultimo commit di `main`) per sviluppo e prove;
+    avverte di non passare mai a un'immagine più vecchia di quella in uso (#815).
+  - La richiesta di ferie prorogate (VACATION_DELAY_REQUEST) usa il codice 31_2025 per le ferie
+    2025, richiedibili per i giorni del 2027; le richieste già fatte con il 31_2024 restano
+    associate al gruppo della proroga 2024.
+  - Al salvataggio di una richiesta di ferie prorogate il server ripete i controlli del
+    riepilogo (ferie prorogabili disponibili, anno di fruizione, validità del codice) e, se non
+    sono superati, mostra di nuovo il form con gli errori senza salvare la richiesta.
+  - Le richieste di ferie prorogate non possono superare i giorni ancora disponibili: si
+    contano i giorni della richiesta (esclusi i festivi) e quelli delle richieste di proroga
+    ancora in attesa di approvazione.
+  - All'approvazione di una richiesta di ferie prorogate si ricontrolla che i giorni da
+    inserire siano ancora disponibili; se non lo sono la richiesta non viene approvata e
+    l'approvatore vede il motivo.
+### Fixed
+  - Notifiche: "Archivia tutte" segna come lette le notifiche con un solo aggiornamento sul
+    database invece di salvarle una alla volta; per gli utenti con molte notifiche non lette
+    poteva durare decine di minuti (#793).
+  - Flussi: il salvataggio di una richiesta di assenza non dà più errore 500 se tra i
+    destinatari della mail di approvazione c'è un utente senza persona associata (es. un utente
+    di servizio) o senza indirizzo email. Questi utenti sono esclusi dall'invio con un
+    avviso nel log, anche nelle mail delle richieste di competenza e informative, delle
+    comunicazioni di assenza, delle rimozioni da gruppi, turni e reperibilità e delle missioni
+    con problemi. Un errore nell'invio non fa più fallire il salvataggio della richiesta (#795).
+  - Inserimento assenze con scelta automatica del codice (es. congedi parentali 23 → 25 → 25A):
+    se il primo codice della catena era esaurito e l'assenza veniva inserita con il successivo,
+    il riepilogo prima dell'inserimento mostrava anche una riga di errore per il codice esaurito
+    e contava quel giorno fra quelli esclusi. Le assenze salvate erano già corrette. La causa era
+    il confronto fra periodi di assenza, che ignorava il gruppo (#809).
+
+## [2.45.0] - 2026-12-03
+### Added
+  - Requisiti delle nuove password, uguali in tutti i punti in cui si impostano (cambio e
+    recupero password, modifica utente, creazione e cambio password dei lettori badge): almeno
+    12 caratteri per gli utenti e 16 per i lettori badge; sotto i 16 caratteri servono tre tipi
+    di carattere fra minuscole, maiuscole, cifre e simboli; non sono accettate le password
+    comuni (`conf/password-blocklist.txt`), anche con cifre e simboli aggiunti, né quelle che
+    contengono username, nome, cognome, email o codice del lettore. Le soglie si configurano
+    con `security.password.*` in `application.conf`; le password già salvate restano valide.
+    I requisiti sono mostrati sotto i campi della password (#779).
+  - Lettori badge: campo di conferma della password e pulsante per generare una password
+    casuale (#779).
+### Fixed
+  - Flussi informativi da approvare: il responsabile di sede e l'amministratore del personale
+    vedono, anche nei badge del menu, solo le richieste delle sedi su cui hanno quel ruolo e non
+    quelle delle sedi su cui hanno altri ruoli. Le condizioni dei due ruoli non si sommano più
+    per chi li ha entrambi (#724).
+  - Flussi informativi terminati: il responsabile di sede e l'amministratore del personale
+    vedono quelli delle sedi su cui hanno il ruolo, il responsabile di gruppo quelli che ha
+    approvato o respinto, di cui può anche aprire il dettaglio. Tra le richieste da approvare, una persona fa parte del gruppo dal
+    primo giorno di affiliazione.
+  - Selettori di persona, sede e giorno nel menu, scelta dell'attività nei calendari di turni
+    e reperibilità e riquadri laterali dei calendari: le richieste sono in GET perché non
+    modificano dati. Con una pagina aperta prima di un nuovo login non vengono più segnalate
+    (o, con `csrf.mode=enforce`, rifiutate) per il token anti-CSRF non valido (#789).
+  - Selettori del menu: tolto l'handler `onChange` dei form, che a ogni cambio di persona,
+    sede o giorno dava un errore JavaScript (`this.form` non definito) (#789).
+  - Gestione di utenti, persone e lettori badge: le form salvano solo i campi previsti (i
+    campi interni dell'utente, l'utente di una persona e quello di un lettore non hanno più
+    setter) e i permessi sono verificati sulla sede salvata, non su quella indicata nella
+    form; un nuovo lettore badge ha sempre un nuovo utente. Al primo avvio il ruolo DEVELOPER
+    dell'utente admin è assegnato da `Bootstrap` invece che da `developer.yml`. Le
+    collezioni delle sedi non si impostano dalle form e i campi interni delle entità sono
+    ignorati nei parametri delle richieste. Zone di timbratura: i permessi sono verificati
+    sul lettore salvato delle zone e le form creano solo zone e collegamenti nuovi.
+  - Lettori badge: il cambio password con errori di validazione dava un errore 500 invece di
+    mostrare gli errori (#779).
+  - Le password inserite (anche quella attuale nel cambio password) non vengono più rimandate
+    nella pagina quando il salvataggio non supera la validazione (#779).
+  - Modifica di un utente esistente: i permessi sono verificati prima della validazione (#779).
+  - Log delle richieste lente: oscurata anche la nuova password dei lettori badge (#779).
+  - Cancellazione dell'ultima timbratura in telelavoro di un giorno: la situazione della
+    persona viene ricalcolata una sola volta invece di due (#670).
+  - Cancellazione delle timbrature: la timbratura cancellata viene tolta anche dalla lista
+    delle timbrature del giorno già caricata, che viene poi salvata. Prima il ricalcolo
+    successivo poteva fallire con "detached entity passed to persist" (#669).
+  - Invio attestati: il riepilogo delle persone senza blocchetti di buoni pasto consegnati
+    falliva ("Errore nel caricamento delle informazioni da Attestati") nelle sedi create dopo
+    gennaio 2023, che avevano "false" come tipo di blocchetto predefinito. Un valore non
+    valido è ora trattato come `electronic`, come già avveniva negli altri calcoli dei buoni
+    da inviare ad Attestati, e le nuove sedi hanno `electronic` come valore predefinito
+    (#771). Per gli utenti associati a una persona, nelle nuove sedi la gestione dei buoni
+    pasto usa quindi l'interfaccia dei buoni elettronici (report Repas, schede dei buoni
+    elettronici); con "false" la sede era trattata come cartacea. Le nuove sedi con buoni
+    cartacei devono impostare il parametro "Tipologia blocchetti buoni pasto". I valori
+    "false" già salvati non sono modificati e quelle sedi restano con l'interfaccia dei
+    buoni cartacei.
+  - Competenze: il salvataggio di una S2 che non supera la validazione mostra il messaggio di
+    errore invece di un errore 500; mese o anno non validi danno 400 (#748).
+  - Situazioni ferie in cache: le situazioni dell'anno Y e dell'anno Y-1 condividevano la
+    chiave delle ferie dell'anno Y-1, calcolate a oggi nella prima e al 31/12 nella seconda.
+    Aprendo una situazione dopo l'altra, le ferie dell'anno precedente potevano risultare non
+    scadute e utilizzabili. Ora c'è una sola chiave per contratto e anno, e la situazione in
+    cache vale solo per la data in cui è stata calcolata (scade a mezzanotte) (#711).
+  - Svuotamento della cache delle ferie: le chiavi vengono cancellate invece di essere
+    impostate a null, che in EhCache occupavano elementi della cache per 30 giorni e facevano
+    uscire le situazioni valide. La cache del contratto viene svuotata anche al salvataggio di
+    un piano ferie e al collegamento o scollegamento del contratto precedente (#711).
+  - Orari di lavoro della sede: un orario orizzontale che non supera la validazione (es. nome
+    già presente) ripresenta il form con gli errori invece di un errore 500 (#782).
+  - Sincronizzazione delle persone con Perseo: il log di debug della richiesta non contiene
+    più la password dell'utente usato per Perseo (#784).
+  - Login OAuth: i messaggi di log non contengono più id, access e refresh token né la
+    chiave jwt.key generata quando non è configurata (#786).
+### Changed
+  - Cache di Play: `conf/ehcache.xml` porta gli elementi in memoria da 10.000 a 50.000;
+    le situazioni ferie in cache non contengono più l'entità del contratto (#711).
+  - Content Security Policy: le view non usano più handler javascript inline negli attributi
+    (onclick, onchange, onload), che in modalità enforce non sarebbero eseguiti. I selettori di
+    giorno, persona e sede del menu e il caricamento degli allegati dei parametri usano
+    `data-autosubmit`, i pulsanti Indietro `data-history-back`, le conferme della conversione
+    103BP e 103RT `data-confirm`; l'orologio della timbratura web è in `clock.js` (#778).
+  - Pagine di errore 403, 404 e 500: l'icona di avviso è un SVG nella pagina invece di
+    un'immagine in http da icons.iconarchive.com, che la Content Security Policy non ammette (#778).
+### Removed
+  - `RemoveInvalidStampingsJob`, mai usato: non calcolava la validità delle timbrature e
+    avrebbe cancellato tutte quelle del periodo (#669).
+  - Le view `save.html` di Competences, Persons e Stampings, mai mostrate (#778).
+### Security
+  - Le azioni che modificano dati (cancellazioni, approvazioni, salvataggi, sincronizzazioni)
+    non sono più eseguibili con una richiesta GET, cioè con un semplice link anche da un altro
+    sito, ma solo in POST con il token anti-CSRF. I link dell'interfaccia che eseguivano
+    direttamente queste azioni inviano ora un form POST, che parte una sola volta anche con più
+    clic mentre la richiesta è in corso; anche l'invio dei dati ad Attestati
+    (di tutta la sede o della singola persona) è fatto in POST. La verifica segue il parametro
+    csrf.mode (CSRF_MODE in docker): con report le GET rifiutate sono solo segnalate nel log,
+    con enforce sono rifiutate con 403.
+
+## [2.44.0] - 2026-11-30
+### Added
+  - Statistiche delle query per ogni richiesta e job: alla chiusura della sessione Hibernate
+    vengono registrati nel log l'azione, il numero di statement JDBC, il tempo speso a eseguirli
+    e la durata. Le sessioni con almeno `jpa.queryStats.threshold` statement (default 100)
+    sono registrate a INFO, le altre a DEBUG (#707).
+  - Documentazione del reverse proxy: sezione sul server HTTP di ePAS (Netty 3), con le
+    vulnerabilità mitigate dal proxy (CVE-2019-20444, CVE-2019-16869) e i limiti di Netty
+    sulle richieste (request line fino a 4096 byte, circa 8192 byte di header in tutto):
+    oltre i limiti ePAS chiude la connessione e il client riceve un 502 dal proxy.
+    Nell'esempio di Apache LimitRequestLine passa da 8190 a 4095 (Apache accetta un byte in
+    più quando la riga termina con CRLF), così una request line
+    troppo lunga riceve un 414 da Apache; per gli header e con nginx e Traefik il limite è
+    documentato (#751).
+  - La documentazione è generata e pubblicata su GitHub Pages da un workflow GitHub Actions
+    al posto di CircleCI, che non la aggiornava più da settembre (#750).
+### Changed
+  - Caricamento a blocchi (`@BatchSize`) delle associazioni che generavano una query per
+    elemento: anomalie delle assenze, gruppi e comportamenti dei tipi assenza, contratti e
+    periodi ferie delle persone, utenti, tipi di giustificazione, tab delle categorie, giorni
+    dei tipi orario. Le query diminuiscono da 112 a 67 nel cartellino del dipendente, da 111
+    a 64 in quello visto dall'amministratore, da 172 a 70 nella presenza giornaliera e da 349
+    a 75 nella lista delle persone. Non si usa `hibernate.default_batch_fetch_size` globale:
+    caricava anche configurazioni, ruoli e riepiloghi di altre sedi e rallentava fino a 2
+    volte le pagine dell'amministratore (#707).
   - I cookie di Play (sessione, flash, errori) hanno l'attributo SameSite=Lax: il browser non
     li invia nelle richieste che partono da un altro sito, tranne quando l'utente arriva su
     ePAS da un link o da un redirect (come al ritorno dal login OIDC o Shibboleth). Il valore
@@ -56,13 +305,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     La policy chiede ai browser l'inizio dello script che viola la policy (report-sample),
     riportato nel log senza cifre per trovare più facilmente il punto da correggere (#733).
 ### Fixed
-  - Nelle sedi con il flusso di richiesta assenza attivo la pagina di accesso negato era
-    mostrata come semplice testo "Access forbidden": il menu dei flussi falliva quando
-    l'utente corrente non era ancora disponibile alla pagina (#742).
-  - I dipendenti potevano accedere all'inserimento delle proprie assenze anche senza alcun
-    parametro di auto inserimento attivo: alla regola dei permessi bastava che la
-    configurazione esistesse. Ora serve almeno un parametro attivo, compresi il lavoro agile
-    e i congedi parentali, prima abilitati solo grazie a questo errore (#742).
   - Gli esiti dei controlli dei permessi condivisi tra le richieste vengono invalidati dopo il
     salvataggio dei dati letti dalle regole (persona, qualifica, sede, utente, configurazioni
     della sede e della persona, impostazioni generali, categorie di turno, turnisti, tipi di

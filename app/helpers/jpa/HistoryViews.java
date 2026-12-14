@@ -40,7 +40,7 @@ import javassist.CtMethod;
 import javassist.LoaderClassPath;
 import javassist.NotFoundException;
 import models.base.HistoryValueFrom;
-import org.apache.commons.lang.WordUtils;
+import org.apache.commons.text.WordUtils;
 import org.hibernate.envers.NotAudited;
 import org.joda.time.LocalDateTime;
 import org.slf4j.Logger;

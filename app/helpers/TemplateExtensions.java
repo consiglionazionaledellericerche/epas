@@ -34,7 +34,7 @@ import java.util.Calendar;
 import java.util.Date;
 import models.absences.JustifiedType;
 import models.base.BaseModel;
-import org.apache.commons.lang.WordUtils;
+import org.apache.commons.text.WordUtils;
 import org.joda.time.LocalDate;
 import org.joda.time.LocalDateTime;
 import org.joda.time.LocalTime;

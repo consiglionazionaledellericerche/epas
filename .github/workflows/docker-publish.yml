@@ -79,4 +79,76 @@ jobs:
           tags: |
             consiglionazionalericerche/epas:${{ github.ref_name }}
             ghcr.io/consiglionazionaledellericerche/epas:${{ github.ref_name }}
-            ghcr.io/consiglionazionaledellericerche/epas:stable
+
+  # stable è l'ultima release, su Docker Hub e su ghcr.io: la documentazione lo indica per
+  # le installazioni in produzione. Ogni run lo porta sulla release più alta già pubblicata
+  # su entrambi i registry, senza nuova build: un tag di una versione precedente (per
+  # esempio una patch) non lo riporta indietro e un tag più alto la cui build è fallita non
+  # lo blocca.
+  stable:
+    needs: docker
+    runs-on: ubuntu-latest
+    # Una promozione alla volta. Un run in attesa sostituito da uno più recente non fa
+    # danni: ogni run calcola da sé la release più alta, e la build e i tag di versione
+    # sono nel job docker, che non è serializzato.
+    concurrency:
+      group: docker-publish-stable
+      cancel-in-progress: false
+    steps:
+      -
+        name: Checkout
+        uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
+      -
+        name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v2
+      -
+        name: Login to Docker Hub
+        uses: docker/login-action@v2
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      -
+        name: Login to GitHub Container Registry
+        uses: docker/login-action@v2
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      -
+        name: Aggiorna stable
+        run: |
+          # I tag sono riletti qui per vedere anche quelli arrivati durante la build.
+          # Solo i tag vX.Y.Z (ce ne sono di storici fuori formato, come v.2.19.0).
+          git fetch --tags --force --quiet origin
+          repos='consiglionazionalericerche/epas ghcr.io/consiglionazionaledellericerche/epas'
+
+          # 0 se l'immagine c'è, 1 se il registry risponde che non c'è; per ogni altro
+          # errore (rete, limiti di richieste) il job si ferma senza toccare stable.
+          published() {
+            local out
+            if out=$(docker buildx imagetools inspect "$1" 2>&1); then return 0; fi
+            if grep -qi 'not found' <<<"$out"; then return 1; fi
+            echo "::error::verifica di $1 non riuscita: $out"
+            exit 1
+          }
+
+          target=
+          for tag in $(git tag --list 'v*.*.*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$'); do
+            ok=1
+            for repo in $repos; do published "$repo:$tag" || ok=0; done
+            if [ "$ok" = 1 ]; then target=$tag; break; fi
+            echo "$tag non è pubblicata su entrambi i registry"
+          done
+          if [ -z "$target" ]; then
+            echo "::error::nessuna release pubblicata su entrambi i registry"
+            exit 1
+          fi
+          if [ "$target" != "$GITHUB_REF_NAME" ]; then
+            echo "::notice::la release più alta pubblicata è $target, non $GITHUB_REF_NAME"
+          fi
+          for repo in $repos; do
+            docker buildx imagetools create -t "$repo:stable" "$repo:$target"
+          done
+          echo "stable: $target"

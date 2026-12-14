@@ -32,7 +32,7 @@ import models.absences.definitions.DefaultGroup;
 import models.absences.query.QAbsenceType;
 import models.absences.query.QGroupAbsenceType;
 import models.enumerate.AbsenceTypeMapping;
-import org.apache.commons.lang.NotImplementedException;
+import org.apache.commons.lang3.NotImplementedException;
 import org.testng.collections.Sets;
 import play.cache.Cache;
 

@@ -1,16 +1,16 @@
 import fs from 'node:fs';
 import { request, type APIRequestContext } from '@playwright/test';
 import {
-  ADMIN_STATE, ADMIN_USERNAME, AUTH_DIR, BASE_URL, EMPLOYEE, EMPLOYEE_DATA, EMPLOYEE_STATE,
+  ADMIN_STATE, ADMIN_USERNAME, AUTH_DIR, BASE_URL, CHART_EMPLOYEE, EMPLOYEE, EMPLOYEE_DATA, EMPLOYEE_STATE,
   PERSONNEL_ADMIN, PERSONNEL_ADMIN_ROLE, PERSONNEL_ADMIN_ROLE_SECTION, PERSONNEL_ADMIN_STATE,
-  adminPassword,
+  adminPassword, epasCurrentMonth,
 } from './support/env';
 
 /**
  * Prepara i dati usati dai test su un ePAS appena avviato con un database vuoto:
  * con l'utente admin di bootstrap crea un dipendente con un contratto nella sede
- * iniziale e un amministratore del personale della sede, poi salva le sessioni
- * dell'admin e dei due dipendenti. I test partono già autenticati come il dipendente
+ * iniziale, un amministratore del personale della sede e un dipendente con l'apostrofo
+ * nel cognome per i grafici, poi salva le sessioni dell'admin e dei primi due dipendenti. I test partono già autenticati come il dipendente
  * (storageState in playwright.config.ts).
  *
  * È ripetibile: i dipendenti e il ruolo già presenti vengono riusati.
@@ -41,7 +41,17 @@ async function prepare(rest: APIRequestContext, web: APIRequestContext, password
   const employee = await findEmployee(rest, EMPLOYEE.number)
     ?? await createEmployee(rest, EMPLOYEE, office.id);
   await ensureContract(rest, employee.id);
-  fs.writeFileSync(EMPLOYEE_DATA, JSON.stringify({ personId: employee.id }));
+
+  // I grafici sugli straordinari usano i riepiloghi mensili, calcolati solo per i contratti
+  // che non iniziano prima della data di creazione della persona in ePAS (il 31 dicembre
+  // dell'anno precedente): senza inizializzazione il contratto non ha riepiloghi.
+  const chartEmployee = await findEmployee(rest, CHART_EMPLOYEE.number)
+    ?? await createEmployee(rest, CHART_EMPLOYEE, office.id);
+  await ensureContract(rest, chartEmployee.id, `${epasCurrentMonth().year}-01-01`);
+
+  fs.writeFileSync(EMPLOYEE_DATA, JSON.stringify({
+    personId: employee.id, officeId: office.id, chartPersonId: chartEmployee.id,
+  }));
 
   const personnelAdmin = await findEmployee(rest, PERSONNEL_ADMIN.number)
     ?? await createEmployee(rest, PERSONNEL_ADMIN, office.id);
@@ -54,9 +64,11 @@ async function prepare(rest: APIRequestContext, web: APIRequestContext, password
 }
 
 /** Crea il contratto se la persona non ne ha (API REST: serve il contesto rest, non web). */
-async function ensureContract(rest: APIRequestContext, personId: number) {
+async function ensureContract(
+  rest: APIRequestContext, personId: number, beginDate = `${new Date().getFullYear() - 1}-01-01`,
+) {
   if (!(await hasContract(rest, personId))) {
-    await createContract(rest, personId);
+    await createContract(rest, personId, beginDate);
   }
 }
 
@@ -122,11 +134,11 @@ async function hasContract(rest: APIRequestContext, personId: number): Promise<b
   return (await jsonOrThrow(response, 'contratti del dipendente')).length > 0;
 }
 
-async function createContract(rest: APIRequestContext, personId: number) {
+async function createContract(rest: APIRequestContext, personId: number, beginDate: string) {
   const response = await rest.post('/rest/v2/contracts/create', {
     data: {
       personId,
-      beginDate: `${new Date().getFullYear() - 1}-01-01`,
+      beginDate,
       contractType: 'structured_public_administration',
     },
   });

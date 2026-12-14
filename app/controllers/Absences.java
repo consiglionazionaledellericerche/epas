@@ -24,6 +24,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import com.google.common.collect.Table;
 import com.google.common.collect.TreeBasedTable;
+import common.security.PostOnly;
 import common.security.SecurityRules;
 import dao.AbsenceDao;
 import dao.AbsenceTypeDao;
@@ -153,6 +154,7 @@ public class Absences extends Controller {
    * @param absence     l'assenza
    * @param absenceFile il file associato a quella assenza
    */
+  @PostOnly
   public static void addAttach(@Required Absence absence, Blob absenceFile) {
 
     Verify.verify(absence.isPersistent(), "Assenza specificata inesistente!");
@@ -189,6 +191,7 @@ public class Absences extends Controller {
    * @param hours le ore da salvare
    * @param minutes i minuti da salvare
    */
+  @PostOnly
   public static void overtimeAbsence(Long absenceId, Integer hours, Integer minutes) {
     //TODO: va completata la business logic di questo metodo!!!
     Absence absence = absenceDao.getAbsenceById(absenceId);
@@ -218,6 +221,7 @@ public class Absences extends Controller {
    *
    * @param absenceId l'id della assenza
    */
+  @PostOnly
   public static void removeAttach(@Required Long absenceId) {
 
     Absence absence = absenceDao.getAbsenceById(absenceId);
@@ -417,6 +421,13 @@ public class Absences extends Controller {
     render(personAbsenceListWithFile, year, month, person);
   }
 
+  private static class DateComparator implements Comparator<Absence> {
+    @Override
+    public int compare(Absence a, Absence b) {
+      return a.getPersonDay().getDate().compareTo(b.getPersonDay().getDate());
+    }
+  }
+
   /**
    * Vista delle assenze nel periodo.
    *
@@ -437,13 +448,6 @@ public class Absences extends Controller {
       to = LocalDate.now();
     }
 
-    class DateComparator implements Comparator<Absence> {
-      @Override
-      public int compare(Absence a, Absence b) {
-        return a.getPersonDay().getDate().compareTo(b.getPersonDay().getDate());
-      }
-    }
-    
     List<Absence> missioni = Lists.newArrayList();
     List<Absence> ferie = Lists.newArrayList();
     List<Absence> riposiCompensativi = Lists.newArrayList();

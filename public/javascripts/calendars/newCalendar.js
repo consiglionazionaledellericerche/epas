@@ -55,7 +55,8 @@ $(document).ready(function() {
           };
           $('[data-render-load]').each(function() {
             var url = $(this).data('render-load');
-            $(this).load(url, data);
+            // GET: con un oggetto data $.load userebbe POST, ma sono solo letture
+            $(this).load(url + (url.indexOf('?') < 0 ? '?' : '&') + $.param(data));
           });
         }
       },
@@ -280,3 +281,9 @@ function getCurrentViewDate(input) {
   var currentViewDate = $('[data-calendar]').fullCalendar('getDate').format('DD/MM/YYYY');
   $(input).val(currentViewDate);
 }
+// Cambio dell'attività: il form è inviato con la data mostrata dal calendario.
+// Sostituisce l'handler inline onChange, non ammesso dalla Content Security Policy.
+$(document).on('change', 'form[data-calendar-switcher]', function () {
+  getCurrentViewDate('#date');
+  this.submit();
+});

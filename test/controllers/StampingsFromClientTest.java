@@ -231,7 +231,7 @@ public class StampingsFromClientTest extends FunctionalTest {
 
     BadgeReader badgeReader = new BadgeReader();
     badgeReader.setCode("lettore-" + UUID.randomUUID());
-    badgeReader.setUser(readerUser);
+    badgeReader.assignUser(readerUser);
     badgeReader.save();
     BadgeSystem badgeSystem = new BadgeSystem();
     badgeSystem.setName("sistema-" + UUID.randomUUID());

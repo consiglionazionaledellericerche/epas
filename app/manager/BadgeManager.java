@@ -172,7 +172,7 @@ public class BadgeManager {
       if (readers.isEmpty()) {
         // Creo il Client timbrature se non è già presente
         badgeReader = new BadgeReader();
-        badgeReader.setUser(new User());
+        badgeReader.assignUser(new User());
         badgeReader.setCode(namePattern);
         badgeReader.getUser().setUsername(namePattern.toLowerCase(Locale.ITALY));
         badgeReader.getUser().setOwner(office);

@@ -43,6 +43,7 @@ import javax.persistence.PreRemove;
 import javax.persistence.PreUpdate;
 import javax.persistence.Table;
 import javax.persistence.Transient;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -54,10 +55,12 @@ import models.base.PeriodModel;
 import models.enumerate.CertificationType;
 import models.flows.Affiliation;
 import models.flows.Group;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.envers.Audited;
 import org.hibernate.envers.NotAudited;
 import org.joda.time.LocalDate;
 import org.joda.time.ReadablePartial;
+import play.data.binding.NoBinding;
 import play.data.validation.CheckWith;
 import play.data.validation.Email;
 import play.data.validation.Required;
@@ -106,6 +109,8 @@ public class Person extends PeriodModel implements IPropertiesInPeriodOwner {
   @Required
   private String email;
 
+  @NoBinding
+  @Setter(AccessLevel.NONE)
   @OneToOne(optional = false, fetch = FetchType.LAZY, 
       cascade = { CascadeType.MERGE, CascadeType.PERSIST})
   private User user;
@@ -155,6 +160,7 @@ public class Person extends PeriodModel implements IPropertiesInPeriodOwner {
   @OneToMany(mappedBy = "supervisor")
   private List<PersonReperibilityType> reperibilityTypes = Lists.newArrayList();
 
+  @BatchSize(size = 16)
   @Getter
   @NotAudited
   @OneToMany(mappedBy = "person", cascade = {CascadeType.REMOVE})
@@ -508,5 +514,15 @@ public class Person extends PeriodModel implements IPropertiesInPeriodOwner {
   public int totalOvertimeHourInYear(Integer year) {
     return this.getPersonOvertimes().stream().filter(po -> po.getYear().equals(year))
     		.mapToInt(po -> po.getNumberOfHours()).sum();
+  }
+
+  /**
+   * Imposta l'utente della persona. Il campo non ha un setter: Play imposta dai parametri delle
+   * richieste solo le proprietà con un setter, anche sui proxy Hibernate.
+   *
+   * @param user l'utente della persona
+   */
+  public void assignUser(User user) {
+    this.user = user;
   }
 }

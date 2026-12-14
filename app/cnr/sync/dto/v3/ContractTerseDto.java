@@ -12,6 +12,18 @@ import models.Contract;
 @ToString
 public class ContractTerseDto {
 
+  /**
+   * Mapper condiviso e configurato una sola volta: ricrearlo a ogni chiamata ricalcolerebbe ogni
+   * volta i mapping (vedi PersonShowDto).
+   */
+  private static final ModelMapper MODEL_MAPPER = modelMapper();
+
+  private static ModelMapper modelMapper() {
+    ModelMapper modelMapper = new ModelMapper();
+    modelMapper.getConfiguration().setAmbiguityIgnored(true);
+    return modelMapper;
+  }
+
   private String number;
   private String name;
   private String surname;
@@ -21,9 +33,7 @@ public class ContractTerseDto {
   private int qualification;
   
   public static ContractTerseDto build (Contract contract) {
-    ModelMapper modelMapper = new ModelMapper();
-    modelMapper.getConfiguration().setAmbiguityIgnored(true);
-    val contractDto = modelMapper.map(contract, ContractTerseDto.class);
+    val contractDto = MODEL_MAPPER.map(contract, ContractTerseDto.class);
     if (contract.getPerson() != null) {
       contractDto.setNumber(contract.getPerson().getNumber());
       contractDto.setEmail(contract.getPerson().getEmail());

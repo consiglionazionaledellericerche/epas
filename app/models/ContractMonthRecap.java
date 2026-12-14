@@ -277,6 +277,16 @@ public class ContractMonthRecap extends BaseModel {
     this.riposiCompensativiMinutiPrint = 0;
     this.oreLavorate = 0;
 
+    //DATI DI APPOGGIO (transient: restano valorizzati se il riepilogo viene ricostruito di
+    //nuovo nella stessa sessione)
+
+    this.straordinariMinuti = 0;
+    this.riposiCompensativiMinuti = 0;
+    this.riposiCompensativiChiusuraEnteMinuti = 0;
+    this.progressivoFinaleNegativoMese = 0;
+    this.progressivoFinalePositivoMeseAux = 0;
+    this.progressivoFinalePositivoPerStraordinariAux = 0;
+
     //DECISIONI DELL'ALGORITMO
 
     this.progressivoFinaleNegativoMeseImputatoAnnoPassato = 0;

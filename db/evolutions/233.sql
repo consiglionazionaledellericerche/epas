@@ -1,39 +1,29 @@
 # --- !Ups
 
--- Parametri della persona nascosti (#742): COVID_19 e SMARTWORKING abilitano codici scaduti
--- (COVID19 e COVID19BP dal 15/04/2022, SMART dal 01/11/2021) e vengono disattivati per tutti.
--- Le modifiche vengono registrate nello storico con una nuova revisione.
-
-INSERT INTO revinfo (revtstmp) VALUES (EXTRACT(EPOCH FROM NOW())::BIGINT*1000);
-
-CREATE TEMP TABLE person_configurations_233 AS
-SELECT id FROM person_configurations
-WHERE epas_param IN ('COVID_19', 'SMARTWORKING') AND field_value <> 'false';
-
-UPDATE person_configurations pc SET field_value = 'false'
-FROM person_configurations_233 t
-WHERE pc.id = t.id;
-
-INSERT INTO person_configurations_history
-  (id, _revision, _revision_type, person_id, epas_param, field_value, begin_date, end_date)
-SELECT pc.id, (SELECT MAX(rev) FROM revinfo), 1, pc.person_id, pc.epas_param, pc.field_value,
-  pc.begin_date, pc.end_date
-FROM person_configurations pc JOIN person_configurations_233 t ON t.id = pc.id;
-
-DROP TABLE person_configurations_233;
-
--- Senza più i due parametri non servono le opzioni della configurazione generale che ne
--- abilitavano la visualizzazione.
-ALTER TABLE general_setting DROP COLUMN enable_autoconfig_covid19;
-ALTER TABLE general_setting_history DROP COLUMN enable_autoconfig_covid19;
-ALTER TABLE general_setting DROP COLUMN enable_autoconfig_smartworking;
-ALTER TABLE general_setting_history DROP COLUMN enable_autoconfig_smartworking;
+-- Il valore predefinito del parametro MEAL_TICKET_BLOCK_TYPE era "false", che non è un tipo
+-- di blocchetto. L'evoluzione 198 aveva corretto i valori presenti allora, ma le sedi create
+-- dopo hanno ricevuto di nuovo "false" (#771). Come nella 198 i valori diventano
+-- "electronic", il tipo già usato per i buoni inviati ad Attestati (#775).
+--
+-- La modifica è registrata nello storico delle configurazioni con una nuova revisione (creata
+-- solo se ci sono valori da correggere), per le righe effettivamente aggiornate.
+WITH rev AS (
+  INSERT INTO revinfo (revtstmp)
+    SELECT EXTRACT(EPOCH FROM NOW())::BIGINT*1000
+    WHERE EXISTS (SELECT 1 FROM configurations
+      WHERE field_value = 'false' AND epas_param = 'MEAL_TICKET_BLOCK_TYPE')
+  RETURNING rev
+), updated AS (
+  UPDATE configurations SET field_value = 'electronic'
+    WHERE field_value = 'false' AND epas_param = 'MEAL_TICKET_BLOCK_TYPE'
+    RETURNING id, office_id, epas_param, field_value, begin_date, end_date
+)
+INSERT INTO configurations_history
+    (id, _revision, _revision_type, office_id, epas_param, field_value, begin_date, end_date)
+  SELECT updated.id, rev.rev, 1, updated.office_id, updated.epas_param, updated.field_value,
+      updated.begin_date, updated.end_date
+    FROM updated, rev;
 
 # --- !Downs
 
-ALTER TABLE general_setting ADD COLUMN enable_autoconfig_covid19 BOOLEAN DEFAULT FALSE;
-ALTER TABLE general_setting_history ADD COLUMN enable_autoconfig_covid19 BOOLEAN DEFAULT FALSE;
-ALTER TABLE general_setting ADD COLUMN enable_autoconfig_smartworking BOOLEAN DEFAULT FALSE;
-ALTER TABLE general_setting_history ADD COLUMN enable_autoconfig_smartworking BOOLEAN DEFAULT FALSE;
-
--- I valori precedenti dei parametri restano nello storico delle configurazioni della persona
+-- non è necessaria una down

@@ -24,10 +24,12 @@ import com.google.inject.Provider;
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.jpa.JPQLQueryFactory;
 import dao.wrapper.IWrapperFactory;
+import it.cnr.iit.epas.DateInterval;
 import it.cnr.iit.epas.DateUtility;
 import java.util.List;
 import javax.inject.Inject;
 import javax.persistence.EntityManager;
+import javax.persistence.FlushModeType;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import models.Contract;
@@ -82,6 +84,27 @@ public class ContractDao extends DaoBase {
     QContract contract = QContract.contract;
     return getQueryFactory().selectFrom(contract)
         .where(contract.id.eq(id)).fetchOne();
+  }
+
+  /**
+   * L'intervallo ePAS del contratto con le date salvate nel database, come
+   * {@link dao.wrapper.IWrapperContract#getContractDatabaseInterval()}. Serve quando il
+   * contratto in memoria contiene già le date inviate da un form: la query non esegue il flush,
+   * quindi le modifiche non ancora salvate non vengono scritte né lette.
+   *
+   * @param id l'id del contratto
+   * @return l'intervallo con le date salvate.
+   */
+  public DateInterval getPersistedDatabaseInterval(Long id) {
+    Object[] dates = getEntityManager().createQuery(
+        "select c.beginDate, c.endDate, c.endContract, c.sourceDateResidual "
+            + "from Contract c where c.id = :id", Object[].class)
+        .setParameter("id", id)
+        .setFlushMode(FlushModeType.COMMIT)
+        .getSingleResult();
+    LocalDate begin = dates[3] != null ? (LocalDate) dates[3] : (LocalDate) dates[0];
+    LocalDate end = dates[2] != null ? (LocalDate) dates[2] : (LocalDate) dates[1];
+    return new DateInterval(begin, end);
   }
 
   /**

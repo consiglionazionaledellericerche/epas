@@ -39,6 +39,7 @@ import java.util.Map;
 import java.util.Set;
 import javax.inject.Inject;
 import javax.persistence.EntityManager;
+import javax.persistence.FlushModeType;
 import manager.configurations.EpasParam;
 import models.BadgeReader;
 import models.CompetenceCode;
@@ -86,6 +87,26 @@ public final class PersonDao extends DaoBase {
   @Inject
   PersonDao(JPQLQueryFactory queryFactory, Provider<EntityManager> emp) {
     super(queryFactory, emp);
+  }
+
+  /**
+   * La sede della persona com'è salvata nel database, anche se l'entità è stata modificata dal
+   * binding dei parametri della richiesta.
+   *
+   * @param person la persona (già salvata)
+   * @return la sede salvata, se presente
+   */
+  public Optional<Office> persistedOffice(Person person) {
+    // getId() funziona anche sui proxy Hibernate
+    final Long personId = person.getId();
+    Preconditions.checkState(personId != null);
+    List<Long> ids = getEntityManager()
+        .createQuery("select o.id from Person p join p.office o where p.id = :id", Long.class)
+        .setParameter("id", personId)
+        .setFlushMode(FlushModeType.COMMIT)
+        .getResultList();
+    return ids.isEmpty() ? Optional.absent()
+        : Optional.of(getEntityManager().find(Office.class, ids.get(0)));
   }
 
   /**

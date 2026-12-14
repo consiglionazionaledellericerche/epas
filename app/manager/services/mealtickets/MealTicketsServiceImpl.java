@@ -266,7 +266,7 @@ public class MealTicketsServiceImpl implements IMealTicketsService {
     if (list.size() == 0) {
 
       if (conf.isPresent()) {
-        composition.blockType = BlockType.valueOf(conf.get().getFieldValue()); 
+        composition.blockType = blockTypeOf(conf.get());
         composition.electronicMealTicket = monthRecap.getBuoniPastoUsatiNelMese();
         composition.paperyMealTicket = 0;
       }                 
@@ -278,11 +278,7 @@ public class MealTicketsServiceImpl implements IMealTicketsService {
       buoniDaConteggiare = buoniUsati;
       composition.isBlockMealTicketTypeKnown = false;      
       if (conf.isPresent()) {
-        try { 
-          blockType = BlockType.valueOf(conf.get().getFieldValue()); 
-        } catch (Exception e) {
-          blockType = BlockType.electronic;
-        }
+        blockType = blockTypeOf(conf.get());
         switch (blockType) {
           case electronic:
             buoniElettronici = buoniDaConteggiare;
@@ -323,6 +319,19 @@ public class MealTicketsServiceImpl implements IMealTicketsService {
     composition.paperyMealTicket = buoniCartacei;
 
     return composition;
+  }
+
+  /**
+   * Il tipo di blocchetto predefinito della sede, dal parametro MEAL_TICKET_BLOCK_TYPE.
+   * Se il valore non è un tipo di blocchetto (ad esempio "false", il vecchio valore
+   * predefinito del parametro, #771) il tipo è electronic.
+   */
+  private static BlockType blockTypeOf(Configuration conf) {
+    try {
+      return BlockType.valueOf(conf.getFieldValue());
+    } catch (IllegalArgumentException | NullPointerException e) {
+      return BlockType.electronic;
+    }
   }
 
 }

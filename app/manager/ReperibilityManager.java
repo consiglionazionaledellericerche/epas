@@ -559,6 +559,44 @@ public class ReperibilityManager {
 
 
   /**
+   * single person reperibility period in a month.
+   */
+  private static class Prp {
+
+    int inizio;
+    int fine;
+    String mese;
+    String tipo;
+
+    public Prp(int inizio, int fine, String mese, String tipo) {
+      this.inizio = inizio;
+      this.fine = fine;
+      this.mese = mese;
+      this.tipo = tipo;
+    }
+
+    @Override
+    public String toString() {
+      return (this.inizio != this.fine)
+          ? String.format("%d-%d/%s", inizio, fine, mese) : String.format("%d/%s", inizio, mese);
+    }
+  }
+
+  /**
+   * single person reperibility day.
+   */
+  private static class Prd {
+
+    int giorno;
+    String tipo;
+
+    public Prd(int giorno, String tipo) {
+      this.giorno = giorno;
+      this.tipo = tipo;
+    }
+  }
+
+  /**
    * Salva il riepilogo dei giorni di reperibilit√† e le reason di un certo mesenel database.
    * La reason contiene la descrizione dei periodi di reperibilit√† effettuati
    * in quel mese.
@@ -571,44 +609,6 @@ public class ReperibilityManager {
    */
   public int updateDbReperibilityCompetences(
       List<PersonReperibilityDay> personReperibilityDays, int year, int month) {
-
-    /**
-     * single person reperibility period in a month.
-     */
-    class Prp {
-
-      int inizio;
-      int fine;
-      String mese;
-      String tipo;
-
-      public Prp(int inizio, int fine, String mese, String tipo) {
-        this.inizio = inizio;
-        this.fine = fine;
-        this.mese = mese;
-        this.tipo = tipo;
-      }
-
-      @Override
-      public String toString() {
-        return (this.inizio != this.fine)
-            ? String.format("%d-%d/%s", inizio, fine, mese) : String.format("%d/%s", inizio, mese);
-      }
-    }
-
-    /**
-     * single person reperibility day.
-     */
-    class Prd {
-
-      int giorno;
-      String tipo;
-
-      public Prd(int giorno, String tipo) {
-        this.giorno = giorno;
-        this.tipo = tipo;
-      }
-    }
 
     // get the Competence code for the reperibility working or non-working days
     // CompetenceCode competenceCodeFs = competenceCodeDao.getCompetenceCodeByCode(codFs);

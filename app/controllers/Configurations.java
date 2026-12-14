@@ -20,6 +20,7 @@ package controllers;
 import com.google.common.base.Optional;
 import com.google.common.base.Preconditions;
 import com.google.common.base.Verify;
+import common.security.PostOnly;
 import common.security.SecurityRules;
 import dao.GeneralSettingDao;
 import dao.OfficeDao;
@@ -27,6 +28,7 @@ import dao.PersonDao;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -151,11 +153,19 @@ public class Configurations extends Controller {
       if (configurationDto.stringNewValue != null) {
         IpList ipList = (IpList) EpasParamValueType.parseValue(
             epasParam.epasParamValueType, configurationDto.stringNewValue);
-        // TODO: validazione sugli ip
-        newConfiguration = configurationManager.updateIpList(epasParam,
-            configuration.getOwner(), ipList.ipList,
-            Optional.fromNullable(configurationDto.validityBegin),
-            Optional.fromNullable(configurationDto.validityEnd), false);
+        List<String> invalidAddresses = ipList.invalidAddresses();
+        if (!invalidAddresses.isEmpty()) {
+          Validation.addError("configurationDto.stringNewValue",
+              "indirizzi IP non validi: " + String.join(", ", invalidAddresses) + ".");
+        } else if (ipList.ipList.size() > IpList.MAX_ADDRESSES && !isSystemAdmin()) {
+          Validation.addError("configurationDto.stringNewValue",
+              "sono ammessi al massimo " + IpList.MAX_ADDRESSES + " indirizzi IP.");
+        } else {
+          newConfiguration = configurationManager.updateIpList(epasParam,
+              configuration.getOwner(), ipList.ipList,
+              Optional.fromNullable(configurationDto.validityBegin),
+              Optional.fromNullable(configurationDto.validityEnd), false);
+        }
       } else {
         Validation.addError("configurationDto.stringNewValue", "valore non valido.");
       }
@@ -361,10 +371,17 @@ public class Configurations extends Controller {
    * @return il primo gennaio dell'anno precedente, null per gli amministratori di sistema.
    */
   private static LocalDate validityBeginLimit() {
-    if (Security.getUser().get().hasAccountRoles(AccountRole.DEVELOPER, AccountRole.ADMIN)) {
+    if (isSystemAdmin()) {
       return null;
     }
     return ConfigurationManager.minValidityBegin(LocalDate.now());
+  }
+
+  /**
+   * Indica se l'utente corrente è un amministratore di sistema (sviluppatore o amministratore).
+   */
+  private static boolean isSystemAdmin() {
+    return Security.getUser().get().hasAccountRoles(AccountRole.DEVELOPER, AccountRole.ADMIN);
   }
 
   /**
@@ -439,6 +456,7 @@ public class Configurations extends Controller {
    * @param configurationDto l'oggetto contenente la nuova configurazione.
    * @param confirmed        se siamo nel caso della conferma o no.
    */
+  @PostOnly
   public static void update(Configuration configuration,
       ConfigurationDto configurationDto, boolean confirmed) {
 
@@ -565,6 +583,7 @@ public class Configurations extends Controller {
    * @param configurationDto l'oggetto contenente la configurazione nuova.
    * @param confirmed        se siamo nello stato di conferma delle operazioni.
    */
+  @PostOnly
   public static void personUpdate(Long configurationId,
       ConfigurationDto configurationDto, boolean confirmed) {
 
@@ -641,6 +660,7 @@ public class Configurations extends Controller {
    * @param file file allegato.
    * @throws FileNotFoundException in casi di problemi con il file allegato.
    */
+  @PostOnly
   public static void uploadAttachment(Long officeId, File file) throws FileNotFoundException {
 
     final Office office = officeDao.getOfficeById(officeId);
@@ -668,6 +688,7 @@ public class Configurations extends Controller {
    *
    * @param attachmentId l'identificativo dell'allegato da rimuovere
    */
+  @PostOnly
   public static void removeAttachment(Long attachmentId) {
 
     final Attachment attachment = Attachment.findById(attachmentId);
@@ -699,6 +720,7 @@ public class Configurations extends Controller {
     renderBinary(attachment.getFile().get(), attachment.getFilename(), false);
   }
 
+  @PostOnly
   public static void copyConfiguration(Office sourceOffice, Office destinationOffice) {
     Preconditions.checkNotNull(sourceOffice);
     Preconditions.checkNotNull(destinationOffice);
@@ -707,6 +729,7 @@ public class Configurations extends Controller {
     rules.checkIfPermitted(destinationOffice);
     
     List<Configuration> sourceConfiguration = sourceOffice.getConfigurations();
+    List<String> skipped = new ArrayList<>();
     for (Configuration conf : sourceConfiguration) {
       
       ConfigurationDto dto = new ConfigurationDto(conf.getEpasParam(), conf.getBeginDate(), conf.getEndDate(), configurationManager.parseValue(
@@ -714,6 +737,15 @@ public class Configurations extends Controller {
       
       Configuration newConfiguration = (Configuration) compute(conf,
           conf.getEpasParam(), dto);
+      if (newConfiguration == null) {
+        // Valore che non supera la validazione (ad esempio indirizzi IP non validi): il
+        // parametro non si copia e gli errori non devono bloccare i parametri successivi
+        log.warn("Configurazione {} della sede {} non copiata: {}", conf.getEpasParam(),
+            sourceOffice, Validation.errors());
+        skipped.add(conf.getEpasParam().name());
+        Validation.clear();
+        continue;
+      }
       
       List<IPropertyInPeriod> periodRecaps = periodManager.updatePeriods(newConfiguration, false);
  
@@ -728,7 +760,12 @@ public class Configurations extends Controller {
       consistencyManager.performRecomputation(destinationOffice,
           conf.getEpasParam().recomputationTypes, recomputeRecap.recomputeFrom);
     }
-    flash.success("Configurazione aggiornata per la sede %s", destinationOffice);
+    if (skipped.isEmpty()) {
+      flash.success("Configurazione aggiornata per la sede %s", destinationOffice);
+    } else {
+      flash.error("Configurazione aggiornata per la sede %s, tranne i parametri con valori "
+          + "non ammessi: %s", destinationOffice, String.join(", ", skipped));
+    }
     Administration.utilities();
   }
 }

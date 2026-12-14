@@ -39,6 +39,18 @@ import play.data.validation.Required;
 @Data
 public class VacationPeriodCreateDto {
 
+  /**
+   * Mapper condiviso e configurato una sola volta: ricrearlo a ogni chiamata ricalcolerebbe ogni
+   * volta i mapping (vedi PersonShowDto).
+   */
+  private static final ModelMapper MODEL_MAPPER = modelMapper();
+
+  private static ModelMapper modelMapper() {
+    ModelMapper modelMapper = new ModelMapper();
+    modelMapper.getConfiguration().setAmbiguityIgnored(true);
+    return modelMapper;
+  }
+
   @Required
   private Long contractId;
   @Required
@@ -52,9 +64,7 @@ public class VacationPeriodCreateDto {
    * valori presenti nel rispettivo DTO.
    */
   public static VacationPeriod build(VacationPeriodCreateDto vpDto) {
-    ModelMapper modelMapper = new ModelMapper();
-    modelMapper.getConfiguration().setAmbiguityIgnored(true);
-    val vp = modelMapper.map(vpDto, VacationPeriod.class);
+    val vp = MODEL_MAPPER.map(vpDto, VacationPeriod.class);
     if (vpDto.getContractId() != null) {
       vp.setContract(Contract.findById(vpDto.getContractId()));
     }

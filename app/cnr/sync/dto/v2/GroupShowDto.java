@@ -35,6 +35,18 @@ import org.modelmapper.ModelMapper;
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class GroupShowDto extends GroupShowTerseDto {
+
+  /**
+   * Mapper condiviso e configurato una sola volta: ricrearlo a ogni chiamata ricalcolerebbe ogni
+   * volta i mapping (vedi PersonShowDto).
+   */
+  private static final ModelMapper MODEL_MAPPER = modelMapper();
+
+  private static ModelMapper modelMapper() {
+    ModelMapper modelMapper = new ModelMapper();
+    modelMapper.getConfiguration().setAmbiguityIgnored(true);
+    return modelMapper;
+  }
   
   private Set<PersonShowTerseDto> people = Sets.newHashSet();
   private OfficeDto office;
@@ -44,9 +56,7 @@ public class GroupShowDto extends GroupShowTerseDto {
    * dell'oggetto group passato.
    */
   public static GroupShowDto build(Group group) {
-    ModelMapper modelMapper = new ModelMapper();
-    modelMapper.getConfiguration().setAmbiguityIgnored(true);
-    val groupDto = modelMapper.map(group, GroupShowDto.class);
+    val groupDto = MODEL_MAPPER.map(group, GroupShowDto.class);
     groupDto.setManager(PersonShowTerseDto.build(group.getManager()));
     groupDto.setPeople(
         group.getPeople().stream().map(p -> PersonShowTerseDto.build(p))

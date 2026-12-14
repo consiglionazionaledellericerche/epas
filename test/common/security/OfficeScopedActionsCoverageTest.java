@@ -55,7 +55,8 @@ public class OfficeScopedActionsCoverageTest extends UnitTest {
       // i parametri sono tipi o configurazioni comuni a tutte le sedi, oppure la verifica è
       // fatta da un metodo chiamato (es. prepareNewRequest, certifications)
       "AbsenceGroups.editAbsenceType", "AbsenceGroups.editGroup", "AbsenceGroups.showGroups",
-      "AbsenceRequests.list", "AbsenceRequests.listToApprove", "Certifications.processAll",
+      "AbsenceRequests.list", "AbsenceRequests.listApproved", "AbsenceRequests.listToApprove",
+      "Certifications.processAll",
       "CompetenceRequests.list", "CompetenceRequests.listToApprove",
       "CompetenceRequests.listToApproveWithRequestInAdvance", "Competences.edit",
       "InformationRequests.editIllnessRequest", "InformationRequests.editServiceRequest",

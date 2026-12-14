@@ -28,7 +28,8 @@ import org.joda.time.LocalDateTime;
  * @author Dario Tagliaferri
  */
 @Getter
-@ToString
+// i token non vanno nei log
+@ToString(exclude = {"id_token", "access_token", "refresh_token"})
 public class OauthToken implements Serializable {
   
   private static final long serialVersionUID = -1971342980047760996L;

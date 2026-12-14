@@ -55,4 +55,17 @@ public class RecomputeRecap {
   public long personDays;
   //Il ricalcolo riguarda più di un anno di dati.
   public boolean longRecomputation;
+
+  /**
+   * Data da cui ricalcolare dopo una modifica delle date del target: recomputeFrom, ma mai dopo
+   * oggi. Anche quando non servono ricalcoli del passato la giornata e il riepilogo del mese
+   * corrente vanno ricostruiti: per esempio accorciando il contratto a una data futura cambiano
+   * i riposi compensativi successivi considerati nel riepilogo del mese corrente.
+   *
+   * @return la data da cui ricalcolare.
+   */
+  public LocalDate recomputeFromNotAfterToday() {
+    LocalDate today = LocalDate.now();
+    return recomputeFrom == null || recomputeFrom.isAfter(today) ? today : recomputeFrom;
+  }
 }

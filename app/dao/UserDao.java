@@ -34,6 +34,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import javax.inject.Inject;
 import javax.persistence.EntityManager;
+import javax.persistence.FlushModeType;
 import lombok.val;
 import manager.configurations.EpasParam;
 import models.Office;
@@ -66,6 +67,26 @@ public class UserDao extends DaoBase {
   public User byId(Long id) {
     final QUser user = QUser.user;
     return getQueryFactory().selectFrom(user).where(user.id.eq(id)).fetchOne();
+  }
+
+  /**
+   * La sede proprietaria dell'utente com'è salvata nel database, anche se l'entità è stata
+   * modificata dal binding dei parametri della richiesta.
+   *
+   * @param user l'utente (già salvato)
+   * @return la sede proprietaria salvata, se presente
+   */
+  public Optional<Office> persistedOwner(User user) {
+    // getId() funziona anche sui proxy Hibernate (es. badgeReader.getUser())
+    final Long userId = user.getId();
+    Preconditions.checkState(userId != null);
+    List<Long> ids = getEntityManager()
+        .createQuery("select o.id from User u join u.owner o where u.id = :id", Long.class)
+        .setParameter("id", userId)
+        .setFlushMode(FlushModeType.COMMIT)
+        .getResultList();
+    return ids.isEmpty() ? Optional.absent()
+        : Optional.of(getEntityManager().find(Office.class, ids.get(0)));
   }
 
   /**

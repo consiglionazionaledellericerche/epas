@@ -298,7 +298,14 @@ public class VacationFactory {
     if (!endYear.isEqual(periods.get(periods.size() - 1).to)) {
       return periods.stream().distinct().collect(Collectors.toList());
     }
-    
+    // ... senza buchi: con un contratto collegato a un precedente non contiguo i mesi tra i due
+    // contratti non maturano ferie e non va garantito il minimo annuale.
+    for (int i = 1; i < periods.size(); i++) {
+      if (!periods.get(i).from.isEqual(periods.get(i - 1).to.plusDays(1))) {
+        return periods.stream().distinct().collect(Collectors.toList());
+      }
+    }
+
     int lowerLimitSelected = lowerLimits.get(0);
     for (Integer lowerLimit : lowerLimits) {
       if (lowerLimitSelected > lowerLimit) {
