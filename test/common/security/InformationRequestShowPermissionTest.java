@@ -53,7 +53,7 @@ public class InformationRequestShowPermissionTest extends UnitTest {
     user.assignPerson(person);
     Office office = new Office();
     office.id = id++;
-    person.setOffice(office);
+    person.changeOffice(office, org.joda.time.LocalDate.now().minusYears(1));
     Role role = new Role();
     role.id = id++;
     role.setName(roleName);
@@ -74,7 +74,7 @@ public class InformationRequestShowPermissionTest extends UnitTest {
     requester.id = id++;
     Office office = new Office();
     office.id = id++;
-    requester.setOffice(office);
+    requester.changeOffice(office, org.joda.time.LocalDate.now().minusYears(1));
     request.setPerson(requester);
     request.setInformationType(InformationType.SERVICE_INFORMATION);
     request.setManagerApprovalRequired(true);

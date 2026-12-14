@@ -46,7 +46,7 @@ public class DenyPrecedenceTest extends UnitTest {
     user.assignPerson(person);
     Office office = new Office();
     office.id = 900003L;
-    person.setOffice(office);
+    person.changeOffice(office, org.joda.time.LocalDate.now().minusYears(1));
     Qualification q = new Qualification();
     q.id = 900004L;
     q.setQualification(qualification);
