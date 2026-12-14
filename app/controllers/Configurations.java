@@ -28,6 +28,7 @@ import dao.PersonDao;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -152,11 +153,19 @@ public class Configurations extends Controller {
       if (configurationDto.stringNewValue != null) {
         IpList ipList = (IpList) EpasParamValueType.parseValue(
             epasParam.epasParamValueType, configurationDto.stringNewValue);
-        // TODO: validazione sugli ip
-        newConfiguration = configurationManager.updateIpList(epasParam,
-            configuration.getOwner(), ipList.ipList,
-            Optional.fromNullable(configurationDto.validityBegin),
-            Optional.fromNullable(configurationDto.validityEnd), false);
+        List<String> invalidAddresses = ipList.invalidAddresses();
+        if (!invalidAddresses.isEmpty()) {
+          Validation.addError("configurationDto.stringNewValue",
+              "indirizzi IP non validi: " + String.join(", ", invalidAddresses) + ".");
+        } else if (ipList.ipList.size() > IpList.MAX_ADDRESSES && !isSystemAdmin()) {
+          Validation.addError("configurationDto.stringNewValue",
+              "sono ammessi al massimo " + IpList.MAX_ADDRESSES + " indirizzi IP.");
+        } else {
+          newConfiguration = configurationManager.updateIpList(epasParam,
+              configuration.getOwner(), ipList.ipList,
+              Optional.fromNullable(configurationDto.validityBegin),
+              Optional.fromNullable(configurationDto.validityEnd), false);
+        }
       } else {
         Validation.addError("configurationDto.stringNewValue", "valore non valido.");
       }
@@ -359,10 +368,17 @@ public class Configurations extends Controller {
    * @return il primo gennaio dell'anno precedente, null per gli amministratori di sistema.
    */
   private static LocalDate validityBeginLimit() {
-    if (Security.getUser().get().hasAccountRoles(AccountRole.DEVELOPER, AccountRole.ADMIN)) {
+    if (isSystemAdmin()) {
       return null;
     }
     return ConfigurationManager.minValidityBegin(LocalDate.now());
+  }
+
+  /**
+   * Indica se l'utente corrente è un amministratore di sistema (sviluppatore o amministratore).
+   */
+  private static boolean isSystemAdmin() {
+    return Security.getUser().get().hasAccountRoles(AccountRole.DEVELOPER, AccountRole.ADMIN);
   }
 
   /**
@@ -710,6 +726,7 @@ public class Configurations extends Controller {
     rules.checkIfPermitted(destinationOffice);
     
     List<Configuration> sourceConfiguration = sourceOffice.getConfigurations();
+    List<String> skipped = new ArrayList<>();
     for (Configuration conf : sourceConfiguration) {
       
       ConfigurationDto dto = new ConfigurationDto(conf.getEpasParam(), conf.getBeginDate(), conf.getEndDate(), configurationManager.parseValue(
@@ -717,6 +734,15 @@ public class Configurations extends Controller {
       
       Configuration newConfiguration = (Configuration) compute(conf,
           conf.getEpasParam(), dto);
+      if (newConfiguration == null) {
+        // Valore che non supera la validazione (ad esempio indirizzi IP non validi): il
+        // parametro non si copia e gli errori non devono bloccare i parametri successivi
+        log.warn("Configurazione {} della sede {} non copiata: {}", conf.getEpasParam(),
+            sourceOffice, Validation.errors());
+        skipped.add(conf.getEpasParam().name());
+        Validation.clear();
+        continue;
+      }
       
       List<IPropertyInPeriod> periodRecaps = periodManager.updatePeriods(newConfiguration, false);
  
@@ -731,7 +757,12 @@ public class Configurations extends Controller {
       consistencyManager.performRecomputation(destinationOffice,
           conf.getEpasParam().recomputationTypes, recomputeRecap.recomputeFrom);
     }
-    flash.success("Configurazione aggiornata per la sede %s", destinationOffice);
+    if (skipped.isEmpty()) {
+      flash.success("Configurazione aggiornata per la sede %s", destinationOffice);
+    } else {
+      flash.error("Configurazione aggiornata per la sede %s, tranne i parametri con valori "
+          + "non ammessi: %s", destinationOffice, String.join(", ", skipped));
+    }
     Administration.utilities();
   }
 }

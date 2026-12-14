@@ -49,6 +49,8 @@
     #{if configuration.epasParam.equals(manager.configurations.EpasParam.ADDRESSES_ALLOWED) }
       <p>Tramite questo parametro è possibile attuare una restrizione sui terminali abilitati alla timbratura
       via web dei dipendenti.</p> 
+      <p>Sono ammessi al massimo ${manager.configurations.EpasParam.EpasParamValueType.IpList.MAX_ADDRESSES}
+      indirizzi IP singoli (IPv4 o IPv6): non sono accettati sottoreti, caratteri jolly o indirizzi incompleti.</p>
     #{/if}
     
     #{if configuration.epasParam.equals(manager.configurations.EpasParam.PEOPLE_ALLOWED_INSERT_MEDICAL_EXAM) }
@@ -542,7 +544,7 @@
       <p>Inserire il mese nel formato numerico.</p>
     #{/if}
     #{if configuration.epasParam.epasParamValueType.equals(manager.configurations.EpasParam.EpasParamValueType.IP_LIST) }
-      <p>Inserire ogni IP separato da quello precedente tramite una virgola.</p>
+      <p>Inserire ogni IP separato da quello precedente tramite una virgola o un a capo.</p>
     #{/if}
     #{if configuration.epasParam.epasParamValueType.equals(manager.configurations.EpasParam.EpasParamValueType.DAY_MONTH) }
       <p>Inserire il giorno-mese nel formato GG/MM.</p>
