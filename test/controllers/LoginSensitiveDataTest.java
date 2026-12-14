@@ -149,7 +149,8 @@ public class LoginSensitiveDataTest extends FunctionalTest {
 
   @Test
   public void credentialsAreMaskedInLogs() {
-    for (String name : new String[] {"password", "nuovaPassword", "user.password", "passwd", "pwd",
+    for (String name : new String[] {"password", "nuovaPassword", "user.password", "passwd", "newPass",
+        "confirmNewPass", "pwd",
         "token", "apiKey", "api_key", "credentials", "code", "state", "pin"}) {
       assertEquals(name, "***", SensitiveParams.loggable(name, "segreto"));
     }

@@ -225,7 +225,7 @@
         #{/secure.link}
 
         #{secure.check 'Configurations.removeAttachment', target: autocert}
-        <a class="label label-badge label-danger" href="@{removeAttachment(autocert.id)}" webui-popover-hover data-content="Rimuovi File">
+        <a data-method="post" class="label label-badge label-danger" href="@{removeAttachment(autocert.id)}" webui-popover-hover data-content="Rimuovi File">
           <i class="fa fa-trash"></i> &{'crud.delete'}
         </a>
         #{/secure.check}
@@ -241,7 +241,7 @@
         #{form action:@uploadAttachment(), method:'POST', class:'form-horizontal', enctype:'multipart/form-data'}
         #{f.hidden 'officeId', value:office.id /}
 
-        #{f.input 'file', type: 'file', onChange:'javascript:this.form.submit()' /}
+        #{f.input 'file', type: 'file', 'data-autosubmit':'true' /}
 
         #{/form}
         #{/secure.check}

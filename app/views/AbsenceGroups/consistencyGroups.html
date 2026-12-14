@@ -4,7 +4,7 @@
 
  <div class="container-fluid">
  
-    <a class="btn btn-primary" href="@{AbsenceGroups.consistencyCleans()}">Pulizia</a>
+    <a class="btn btn-primary" data-method="post" href="@{AbsenceGroups.consistencyCleans()}">Pulizia</a>
    
     #{alert color:'info'}
      <p>Controllo Tabs <strong>TODO</strong> eliminare il campo isDefault non utilizzato.</p>

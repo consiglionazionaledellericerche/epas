@@ -139,7 +139,7 @@ public final class OpenIdConnectClient {
 
       WS.HttpResponse response = request.post();
 
-      log.trace("token response: {}", response.getJson());
+      log.trace("token response: status = {}", response.getStatus());
       if (validateAccessToken(response.getJson().getAsJsonObject())) {
         return new OAuth2.Response(response);
       }
@@ -169,7 +169,7 @@ public final class OpenIdConnectClient {
 
     WS.HttpResponse response = request.post();
 
-    log.trace("token response: {}", response.getJson());
+    log.trace("token response: status = {}", response.getStatus());
 
     if (validateAccessToken(response.getJson().getAsJsonObject())) {
       return new OAuth2.Response(response);
@@ -230,7 +230,7 @@ public final class OpenIdConnectClient {
       log.debug("ID TOKEN at_hash: {}; Calculated at_hash: {}", atHash, forgedAtHash);
       boolean isValid = atHash.equals(forgedAtHash);
       if (!isValid) {
-        log.error("Token Validation failed: {}", accessToken);
+        log.error("Token Validation failed: at_hash dell'id token diverso da quello calcolato");
       }
       return isValid;
     }

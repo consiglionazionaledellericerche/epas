@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Configurazione log4j2 per lo sviluppo e per i test (application.log.path in application.conf).
+  I messaggi fino a WARN vanno sullo standard output, ERROR e FATAL sullo standard error.
+-->
+<Configuration status="WARN">
+  <Properties>
+    <Property name="pattern">%d{yyyy-MM-dd HH:mm:ss,SSS} [%p](%c) - %m%n</Property>
+  </Properties>
+
+  <Appenders>
+    <Console name="stdout" target="SYSTEM_OUT">
+      <PatternLayout pattern="${pattern}"/>
+      <ThresholdFilter level="ERROR" onMatch="DENY" onMismatch="ACCEPT"/>
+    </Console>
+    <Console name="stderr" target="SYSTEM_ERR">
+      <PatternLayout pattern="${pattern}"/>
+      <ThresholdFilter level="ERROR" onMatch="ACCEPT" onMismatch="DENY"/>
+    </Console>
+    <RollingFile name="file" fileName="logs/epas.log" filePattern="logs/epas.log.%d{yyyy-MM-dd}">
+      <PatternLayout pattern="${pattern}"/>
+      <TimeBasedTriggeringPolicy/>
+    </RollingFile>
+    <!--
+      Invio a un server graylog (GELF su UDP, compresso). Per attivarlo aggiungere
+      <AppenderRef ref="graylog2"/> al Root.
+    <Socket name="graylog2" host="localhost" port="3514" protocol="UDP" immediateFail="false"
+        ignoreExceptions="true">
+      <GelfLayout host="localhost" compressionType="GZIP" includeStacktrace="true">
+        <KeyValuePair key="environment" value="DEV"/>
+        <KeyValuePair key="tag" value="epas"/>
+      </GelfLayout>
+    </Socket>
+    -->
+  </Appenders>
+
+  <Loggers>
+    <Logger name="play" level="DEBUG"/>
+    <Logger name="net" level="WARN"/>
+    <Logger name="common.injection" level="WARN"/>
+    <Logger name="com" level="WARN"/>
+    <Logger name="org" level="WARN"/>
+    <Logger name="org.hibernate" level="ERROR"/>
+    <Logger name="common.security.SecurityRules" level="INFO"/>
+
+    <Root level="DEBUG">
+      <AppenderRef ref="stdout"/>
+      <AppenderRef ref="stderr"/>
+    </Root>
+  </Loggers>
+</Configuration>

@@ -64,8 +64,8 @@ public class UserManager {
     //generate random token
     SecureRandom random = new SecureRandom();
 
-    person.getUser().setRecoveryToken(new BigInteger(130, random).toString(32));
-    person.getUser().setExpireRecoveryToken(LocalDate.now());
+    person.getUser().assignRecoveryToken(new BigInteger(130, random).toString(32),
+        LocalDate.now());
     person.getUser().save();
   }
 
@@ -127,7 +127,7 @@ public class UserManager {
 
     user.save();
 
-    person.setUser(user);
+    person.assignUser(user);
 
     log.info("Creato nuovo user per {}: username = {}", person.fullName(), user.getUsername());
 

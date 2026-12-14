@@ -17,7 +17,9 @@
   #{f.selectModel 'office', items:templateUtility.officeForBadgeReaders(), required:true /}
 
   #{f.input 'user.username' /}
-  #{f.input 'user.password', type:'password' /}
+  #{f.input 'user.password', type:'password', value:'' /}
+  #{f.input 'confirmPassword', type:'password', value:'' /}
+  #{passwordRequirements badgeReader:true, generate:'#user_password,#confirmPassword' /}
 
   #{b.buttons center:true}
     #{b.cancel @index() /}

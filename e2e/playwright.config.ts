@@ -4,8 +4,9 @@ import { BASE_URL, EMPLOYEE_STATE } from './support/env';
 /**
  * I test girano contro un ePAS già avviato (vedi stack.sh). Condividono lo stesso
  * database, quindi sono eseguiti in sequenza. La nota di un giorno, modificata in
- * tests/day-modal.spec.ts, è ripristinata al termine del test; gli straordinari assegnati
- * in tests/overtime-charts.spec.ts sono azzerati: oltre ai dati creati da global-setup.ts
+ * tests/day-modal.spec.ts, è ripristinata al termine del test; la timbratura inserita da
+ * tests/post-only.spec.ts è eliminata; gli straordinari assegnati in
+ * tests/overtime-charts.spec.ts sono azzerati: oltre ai dati creati da global-setup.ts
  * resta solo la competenza S1 a zero ore del dipendente dei grafici.
  */
 export default defineConfig({

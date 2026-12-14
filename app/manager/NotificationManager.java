@@ -641,6 +641,10 @@ public class NotificationManager {
       log.warn("Non si è trovato il ruolo a cui inviare la mail per il manager {}", manager);
       return;
     }
+    if (!canReceiveEmail(userDestination,
+        String.format("rimozione utenti dal gruppo %s", groupName))) {
+      return;
+    }
 
     try {
       simpleEmail.addTo(userDestination.getPerson().getEmail());
@@ -694,6 +698,10 @@ public class NotificationManager {
       log.warn("Non si è trovato il ruolo a cui inviare la mail per il supervisor {}", supervisor);
       return;
     }
+    if (!canReceiveEmail(userDestination,
+        String.format("rimozione utenti dal turno %s", shiftType))) {
+      return;
+    }
 
     try {
       simpleEmail.addTo(userDestination.getPerson().getEmail());
@@ -745,6 +753,10 @@ public class NotificationManager {
     log.info("Destination = {}", userDestination);
     if (userDestination == null) {
       log.warn("Non si è trovato il ruolo a cui inviare la mail per il supervisor {}", supervisor);
+      return;
+    }
+    if (!canReceiveEmail(userDestination,
+        String.format("rimozione utenti dalla reperibilità %s", description))) {
       return;
     }
 
@@ -801,6 +813,37 @@ public class NotificationManager {
   }
 
   /**
+   * Verifica che l'utente destinatario di una email abbia una persona associata con un
+   * indirizzo email. Gli utenti senza persona (es. utenti di servizio) o senza email
+   * vengono esclusi dall'invio, con un log a livello WARN.
+   *
+   * @param user    l'utente destinatario
+   * @param context descrizione del motivo dell'invio, usata nel log
+   * @return true se all'utente può essere inviata l'email
+   */
+  private boolean canReceiveEmail(User user, String context) {
+    if (user == null) {
+      log.warn("Email non inviata ({}): destinatario non presente", context);
+      return false;
+    }
+    if (user.getPerson() == null) {
+      log.warn("Email non inviata ({}): l'utente {} non ha una persona associata",
+          context, user.getUsername());
+      return false;
+    }
+    if (isBlank(user.getPerson().getEmail())) {
+      log.warn("Email non inviata ({}): la persona {} dell'utente {} non ha un indirizzo email",
+          context, user.getPerson().getFullname(), user.getUsername());
+      return false;
+    }
+    return true;
+  }
+
+  private static boolean isBlank(String email) {
+    return email == null || email.trim().isEmpty();
+  }
+
+  /**
    * Metodo che invia la mail all'utente responsabile dell'approvazione.
    *
    * @param absenceRequest la richiesta d'assenza
@@ -820,10 +863,13 @@ public class NotificationManager {
       return;
     }
 
+    final String context = String.format("approvazione richiesta d'assenza %s, ruolo %s",
+        absenceRequest.id, roleDestination.getName());
     person.getOffice().getUsersRolesOffices().stream().filter(uro -> 
     uro.getRole().equals(roleDestination))
-    .map(uro -> uro.getUser()).forEach(user -> {
-      SimpleEmail simpleEmail = new SimpleEmail();
+    .map(uro -> uro.getUser())
+    .filter(user -> canReceiveEmail(user, context))
+    .forEach(user -> {
       // Per i responsabili di gruppo l'invio o meno dell'email è parametrizzato.
       if (roleDestination.getName().equals(Role.GROUP_MANAGER)) {
         Optional<Group> group = groupDao.checkManagerPerson(user.getPerson(), person);
@@ -837,22 +883,20 @@ public class NotificationManager {
         }
       }
       try {
+        SimpleEmail simpleEmail = new SimpleEmail();
         simpleEmail.addTo(user.getPerson().getEmail());
-      } catch (EmailException e) {
-        e.printStackTrace();
-      }
-      simpleEmail.setSubject(String.format("ePas Approvazione flusso (%s)", absenceRequest.id));
-      val mailBody = createAbsenceRequestEmail(absenceRequest, user);
-      try {
+        simpleEmail.setSubject(String.format("ePas Approvazione flusso (%s)", absenceRequest.id));
+        val mailBody = createAbsenceRequestEmail(absenceRequest, user);
         simpleEmail.setMsg(mailBody);
-      } catch (EmailException e) {
-        e.printStackTrace();
+        Mail.send(simpleEmail);
+        log.info(
+            "Inviata email per richiesta di flusso richiesta: {}. "
+                + "Mail: \n\tTo: {}\n\tSubject: {}\n\tbody: {}",
+                absenceRequest, user.getPerson().getEmail(), simpleEmail.getSubject(), mailBody);
+      } catch (EmailException | RuntimeException e) {
+        // Un errore nell'invio della mail non deve far fallire il salvataggio della richiesta.
+        log.error("Impossibile inviare l'email all'utente {} ({})", user.getUsername(), context, e);
       }
-      Mail.send(simpleEmail);
-      log.info(
-          "Inviata email per richiesta di flusso richiesta: {}. "
-              + "Mail: \n\tTo: {}\n\tSubject: {}\n\tbody: {}",
-              absenceRequest, user.getPerson().getEmail(), simpleEmail.getSubject(), mailBody);
     });
   }
 
@@ -877,7 +921,10 @@ public class NotificationManager {
       recipients = 
           absenceRequest.getPerson().getOffice().getUsersRolesOffices().stream()
           .filter(uro -> uro.getRole().getName().equals(Role.SEAT_SUPERVISOR))
-          .map(uro -> uro.getUser().getPerson())
+          .map(uro -> uro.getUser())
+          .filter(user -> canReceiveEmail(user, String.format(
+              "comunicazione assenza %s al responsabile di sede", absenceRequest.id)))
+          .map(user -> user.getPerson())
           .collect(Collectors.toSet());
     }
     //Email al responsabile di sede per i livelli I-III che SONO
@@ -889,7 +936,10 @@ public class NotificationManager {
       recipients = 
           absenceRequest.getPerson().getOffice().getUsersRolesOffices().stream()
           .filter(uro -> uro.getRole().getName().equals(Role.SEAT_SUPERVISOR))
-          .map(uro -> uro.getUser().getPerson())
+          .map(uro -> uro.getUser())
+          .filter(user -> canReceiveEmail(user, String.format(
+              "comunicazione assenza %s al responsabile di sede", absenceRequest.id)))
+          .map(user -> user.getPerson())
           .collect(Collectors.toSet());
     }
     //Email al responsabile di gruppo per i livelli I-III del suo gruppo (se sono attive
@@ -905,6 +955,11 @@ public class NotificationManager {
 
     if (!recipients.isEmpty()) {
       recipients.forEach(r -> {
+        if (isBlank(r.getEmail())) {
+          log.warn("Email non inviata (comunicazione assenza {}): la persona {} non ha "
+              + "un indirizzo email", absenceRequest.id, r.getFullname());
+          return;
+        }
         try {
           SimpleEmail simpleEmail = new SimpleEmail();
           simpleEmail.addTo(r.getEmail());
@@ -916,9 +971,9 @@ public class NotificationManager {
           log.info(
               "Inviata email per richiesta di flusso richiesta: {}. "
                   + "Mail: \n\tTo: {}\n\tSubject: {}\n\tbody: {}",
-                  absenceRequest, r.getUser().getPerson().getEmail(), 
+                  absenceRequest, r.getEmail(), 
                   simpleEmail.getSubject(), mailBody);
-        } catch (EmailException e) {
+        } catch (EmailException | RuntimeException e) {
           log.error("Impossibile inviare l'email a {} che è destinatario del email "
               + "per la comunicazione dell'assenza di {}", 
               r.getFullname(), absenceRequest.getPerson().getFullname(), e);
@@ -926,6 +981,11 @@ public class NotificationManager {
       });
     }
 
+    if (isBlank(absenceRequest.getPerson().getEmail())) {
+      log.warn("Email non inviata (comunicazione assenza {}): la persona {} non ha "
+          + "un indirizzo email", absenceRequest.id, absenceRequest.getPerson().getFullname());
+      return;
+    }
     SimpleEmail email = new SimpleEmail();
     try {
       email.setSubject(
@@ -1373,6 +1433,10 @@ public class NotificationManager {
     } else {
       Role role = getProperRole(competenceRequest);
       List<User> usersList = uroDao.getUsersWithRoleOnOffice(role, competenceRequest.getPerson().getOffice());
+      final String context = String.format("approvazione richiesta di competenza %s, ruolo %s",
+          competenceRequest.id, role.getName());
+      usersList = usersList.stream().filter(user -> canReceiveEmail(user, context))
+          .collect(Collectors.toList());
       if (role.getName().equals(Role.GROUP_MANAGER)) {
         for (User user : usersList) {
           Optional<Group> group = groupDao.checkManagerPerson(user.getPerson(), competenceRequest.getPerson());
@@ -1380,7 +1444,7 @@ public class NotificationManager {
             userDestination = user;
           }
         }        
-      } else {
+      } else if (!usersList.isEmpty()) {
         userDestination = usersList.get(0);
       }      
     }
@@ -1392,6 +1456,10 @@ public class NotificationManager {
           competenceRequest.getPerson(), competenceRequest.getType(), 
           competenceRequest.getStartAt(),
           competenceRequest.getEndTo());
+      return;
+    }
+    if (!canReceiveEmail(userDestination,
+        String.format("approvazione richiesta di competenza %s", competenceRequest.id))) {
       return;
     }
 
@@ -1976,8 +2044,11 @@ public class NotificationManager {
               informationRequest.getStartAt(), informationRequest.getEndTo());
       return;
     }
+    final String context = String.format("approvazione richiesta informativa %s, ruolo %s",
+        informationRequest.id, roleDestination.getName());
     if (roleDestination.equals(roleDao.getRoleByName(Role.GROUP_MANAGER))) {
       person.getAffiliations().stream().map(gp -> gp.getGroup().getManager().getUser())
+      .filter(user -> canReceiveEmail(user, context))
       .forEach(user -> {
         SimpleEmail simpleEmail = new SimpleEmail();
         // Per i responsabili di gruppo l'invio o meno dell'email è parametrizzato.
@@ -2003,7 +2074,9 @@ public class NotificationManager {
     } else {
       person.getOffice().getUsersRolesOffices().stream()
       .filter(uro -> uro.getRole().equals(roleDestination))
-      .map(uro -> uro.getUser()).forEach(user -> {
+      .map(uro -> uro.getUser())
+      .filter(user -> canReceiveEmail(user, context))
+      .forEach(user -> {
         SimpleEmail simpleEmail = new SimpleEmail();
         // Per i responsabili di gruppo l'invio o meno dell'email è parametrizzato.
         try {
@@ -2231,7 +2304,9 @@ public class NotificationManager {
     if (Strings.isNullOrEmpty(replayTo)) {
       person.getOffice().getUsersRolesOffices().stream()
       .filter(uro -> uro.getRole().getName().equals(Role.PERSONNEL_ADMIN))
-      .map(uro -> uro.getUser()).forEach(u -> {
+      .map(uro -> uro.getUser())
+      .filter(u -> canReceiveEmail(u, String.format("missione con problemi %s", mission.id)))
+      .forEach(u -> {
         try {
           simpleEmail.addCc(u.getPerson().getEmail());
         } catch (EmailException e) {

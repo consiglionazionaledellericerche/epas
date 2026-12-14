@@ -151,6 +151,13 @@ public class SecurityRules {
     }
 
     final User user = currentUser.get().orNull();
+    if (user == null) {
+      // senza utente (es. disattivato con la sessione ancora aperta) le regole non si possono
+      // valutare: tutte usano currentOperator. Il permesso è negato.
+      log.debug("SecurityRules: nessun utente corrente, {} negato", check.getAction());
+      checks.get().put(check.getKey(), false);
+      return false;
+    }
     // chi ha modificato dati letti dalle regole non usa e non condivide esiti fino al commit
     final boolean shareable =
         check.getTarget() == null && !SharedChecksCache.hasPendingChanges();
@@ -166,7 +173,7 @@ public class SecurityRules {
     } else {
       doCheck(check, user);
       // gli esiti calcolati con dati modificati in memoria e non salvati restano della richiesta
-      if (shareable && sharedChecks.isEnabled() && user != null
+      if (shareable && sharedChecks.isEnabled()
           && !PermissionsDataListener.hasUnsavedChanges()) {
         sharedChecks.put(generation, user, check.getAction(), check.isGranted());
       }

@@ -5,17 +5,18 @@
 # (expired_at) la voce non vale più e il job fallisce: va rivalutata, non solo prorogata.
 #
 # Una nuova eccezione richiede il motivo per cui ePAS non è esposto, o la issue che la
-# risolve. Baseline del 2026-11-18 su main ddd66838b, Trivy 0.76.1.
+# risolve. Baseline del 2026-11-18 su main ddd66838b, Trivy 0.76.1; aggiornata il
+# 2026-11-30 per Play 1.9.0 (#758).
 
 vulnerabilities:
 
-  # --- Netty 3 (server HTTP di Play 1.5.3) ---------------------------------------
+  # --- Netty 3 (server HTTP di Play 1.9.0, la stessa 3.10.6 di Play 1.5.3) ---------
   # Netty 3 non è più mantenuto e non riceverà correzioni: si toglie solo cambiando
   # versione di Play. Le richieste arrivano a ePAS attraverso il reverse proxy, che
   # normalizza e ricompone le richieste HTTP (documentazione e compose della #631).
 
   - id: CVE-2019-20444
-    paths: ["opt/play/play-1.5.3/framework/lib/netty-3.10.6.Final.jar"]
+    paths: ["opt/play/play-1.9.0/framework/lib/netty-3.10.6.Final.jar"]
     statement: >-
       Request smuggling con header senza due punti: mitigata dal reverse proxy, che
       rifiuta le righe di header malformate (Apache con HttpProtocolOptions Strict,
@@ -25,37 +26,22 @@ vulnerabilities:
     expired_at: 2027-05-18
 
   - id: CVE-2019-16869
-    paths: ["opt/play/play-1.5.3/framework/lib/netty-3.10.6.Final.jar"]
+    paths: ["opt/play/play-1.9.0/framework/lib/netty-3.10.6.Final.jar"]
     statement: >-
       Request smuggling con spazi prima dei due punti: mitigata dal reverse proxy come
       CVE-2019-20444.
     expired_at: 2027-05-18
 
   - id: CVE-2021-37136
-    paths: ["opt/play/play-1.5.3/framework/lib/netty-3.10.6.Final.jar"]
+    paths: ["opt/play/play-1.9.0/framework/lib/netty-3.10.6.Final.jar"]
     statement: >-
       Riguarda Bzip2Decoder, che la pipeline HTTP di Play non usa.
     expired_at: 2027-05-18
 
   - id: CVE-2021-37137
-    paths: ["opt/play/play-1.5.3/framework/lib/netty-3.10.6.Final.jar"]
+    paths: ["opt/play/play-1.9.0/framework/lib/netty-3.10.6.Final.jar"]
     statement: >-
       Riguarda SnappyFrameDecoder, che la pipeline HTTP di Play non usa.
-    expired_at: 2027-05-18
-
-  # --- Hibernate di Play 1.5.3 ---------------------------------------------------
-
-  - id: CVE-2020-25638
-    paths: ["opt/play/play-1.5.3/framework/lib/hibernate-core-5.4.1.Final.patched.jar"]
-    statement: >-
-      SQL injection solo con hibernate.use_sql_comments attivo, che in
-      conf/application.conf è commentato (default false).
-    expired_at: 2027-05-18
-
-  - id: CVE-2017-7536
-    paths: ["opt/play/play-1.5.3/framework/lib/hibernate-validator-5.4.1.Final.jar"]
-    statement: >-
-      Riguarda l'esecuzione con un SecurityManager Java, che ePAS non usa.
     expired_at: 2027-05-18
 
   # --- Altre librerie dell'applicazione ------------------------------------------

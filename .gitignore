@@ -35,3 +35,7 @@ share/
 /pyvenv.cfg
 # analisi Trivy in locale (README_DEVELOPERS.md)
 /epas.tar
+
+# cache dei commands.py dei moduli di play
+__pycache__/
+*.pyc

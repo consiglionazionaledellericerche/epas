@@ -28,6 +28,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import javax.persistence.CascadeType;
@@ -233,6 +234,8 @@ public class Contract extends PeriodModel implements IPropertiesInPeriodOwner {
    * I piani ferie del contratto precedente sono limitati alla sua data di fine (vedi
    * {@link #getVacationPeriodsWithinContract()}), in modo che non si sovrappongano ai piani
    * ferie del contratto attuale.
+   * La lista è ordinata per data di inizio: il calcolo delle ferie maturate somma i periodi
+   * fino alla data di riferimento e presuppone che siano in ordine cronologico.
    *
    * @return i vacationPeriods del contratto più quelli del contratto precedente se presente.
    */
@@ -242,6 +245,7 @@ public class Contract extends PeriodModel implements IPropertiesInPeriodOwner {
     if (getPreviousContract() != null) {
       vp.addAll(getPreviousContract().getVacationPeriodsWithinContract());
     }
+    vp.sort(Comparator.comparing(VacationPeriod::getBeginDate));
     return vp;
   }
   

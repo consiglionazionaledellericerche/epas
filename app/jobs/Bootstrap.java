@@ -27,7 +27,9 @@ import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import models.Institute;
 import models.Qualification;
+import models.User;
 import models.WorkingTimeType;
+import models.enumerate.AccountRole;
 import org.dbunit.DatabaseUnitException;
 import org.dbunit.dataset.DataSetException;
 import org.dbunit.dataset.IDataSet;
@@ -55,6 +57,8 @@ public class Bootstrap extends Job<Void> {
 
   @Inject
   static UserDao userDao;
+
+  private static final String DEVELOPER_USERNAME = "admin";
   
   //Aggiunto qui perché non più presente nella classe Play dalla versione >= 1.4.3
   public static boolean runingInTestMode() {
@@ -77,8 +81,13 @@ public class Bootstrap extends Job<Void> {
 
     //Crea un utente admin con il ruolo di developer se non presente.
     //Utile per il primo setup dell'applicazione.
-    if (userDao.getUsersWithRoleDeveloper().isEmpty()) {
+    if (userDao.getUsersWithRoleDeveloper().isEmpty()
+        && userDao.byUsername(DEVELOPER_USERNAME) == null) {
       Fixtures.loadModels("../db/import/developer.yml");
+      // i ruoli di sistema non si impostano tramite binding (nemmeno dalle fixture)
+      User developer = userDao.byUsername(DEVELOPER_USERNAME);
+      developer.getRoles().add(AccountRole.DEVELOPER);
+      developer.save();
     }
 
     if (Institute.count() == 0) {

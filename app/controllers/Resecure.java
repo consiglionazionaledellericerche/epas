@@ -26,6 +26,7 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import javax.inject.Inject;
@@ -100,8 +101,39 @@ public class Resecure extends Controller {
       } else {
         Secure.checkAccess();
       }
+      if (Secure.Security.isConnected() && !Security.getUser().isPresent()) {
+        rejectMissingUser();
+      }
       rules.checkIfPermitted();
     }
+  }
+
+  /**
+   * L'utente della sessione non esiste più o è stato disattivato: la sessione viene chiusa e la
+   * richiesta rifiutata con 403. Non si rimanda al login perché con il login OAuth il provider
+   * riautenticherebbe subito lo stesso utente, in un ciclo di redirect.
+   *
+   * <p>Con una sessione OAuth si chiude anche la sessione sul provider (con l'id token della
+   * sessione): il ritorno è {@link #logout()}, che mostra la pagina di login con il motivo. Così
+   * dallo stesso browser si può entrare con un altro account.</p>
+   */
+  @Util
+  static void rejectMissingUser() {
+    final String message = "Utente non abilitato all'accesso a ePAS";
+    log.warn("L'utente {} della sessione non esiste o è disattivato: sessione chiusa",
+        Secure.Security.connected());
+    final Map<String, String> sessionCopy = new HashMap<>(session.all());
+    session.clear();
+    // altrimenti Secure.login rimetterebbe in sessione lo stesso utente
+    response.removeCookie("rememberme");
+    // una richiesta ajax non può seguire il redirect al provider: riceve il 403 e il logout sul
+    // provider avviene alla prima pagina aperta con il nuovo login
+    if (sessionCopy.containsKey(OAUTH) && sessionCopy.get(ID_TOKEN) != null
+        && !request.isAjax()) {
+      flash.error(message);
+      oauthLogout(sessionCopy);
+    }
+    forbidden(message);
   }
 
 
@@ -249,6 +281,11 @@ public class Resecure extends Controller {
       error("Could not retrieve jwt");
     } else {
       log.debug("Ricevuta OAuth2 Response, status = {}", response.status);
+      // l'utente è quello del token appena ricevuto, non quello di una sessione precedente
+      // (es. un utente disattivato rimasto in sessione): altrimenti
+      // setSessionUsernameIfAvailable terrebbe lo username vecchio.
+      session.remove(USERNAME);
+      session.remove(OAUTH);
       SecurityTokens.setJwtSession(oauthResponse);
       val jwtUsername = setSessionUsernameIfAvailable();
       if (!isConnected()) {

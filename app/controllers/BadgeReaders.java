@@ -18,17 +18,22 @@
 package controllers;
 
 import com.google.common.base.Optional;
+import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import com.querydsl.core.QueryResults;
+import common.security.PasswordPolicy;
+import common.security.PostOnly;
 import common.security.SecurityRules;
 import dao.BadgeDao;
 import dao.BadgeReaderDao;
 import dao.BadgeSystemDao;
 import dao.RoleDao;
+import dao.UserDao;
 import dao.UsersRolesOfficesDao;
 import helpers.Web;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import javax.inject.Inject;
 import models.Badge;
@@ -41,11 +46,12 @@ import models.UsersRolesOffices;
 import models.Zone;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import play.data.validation.MinSize;
+import play.data.validation.Equals;
 import play.data.validation.Required;
 import play.data.validation.Valid;
 import play.data.validation.Validation;
 import play.mvc.Controller;
+import play.mvc.Util;
 import play.mvc.With;
 
 /**
@@ -66,6 +72,8 @@ public class BadgeReaders extends Controller {
   private static SecurityRules rules;
   @Inject
   private static RoleDao roleDao;
+  @Inject
+  private static UserDao userDao;
   @Inject
   private static UsersRolesOfficesDao uroDao;
 
@@ -112,7 +120,7 @@ public class BadgeReaders extends Controller {
 
     final BadgeReader badgeReader = badgeReaderDao.byId(id);
     notFoundIfNull(badgeReader);
-    rules.checkIfPermitted(badgeReader.getUser().getOwner());
+    rules.checkIfPermitted(ownerOrUser(badgeReader.getUser()));
 
     QueryResults<?> results = badgeSystemDao.badgeSystems(Optional.<String>absent(),
         Optional.fromNullable(badgeReader)).listResults();
@@ -132,11 +140,12 @@ public class BadgeReaders extends Controller {
    *
    * @param id identificativo del badge reader da eliminare.
    */
+  @PostOnly
   public static void delete(Long id) {
 
     final BadgeReader badgeReader = BadgeReader.findById(id);
     notFoundIfNull(badgeReader);
-    rules.checkIfPermitted(badgeReader.getUser().getOwner());
+    rules.checkIfPermitted(ownerOrUser(badgeReader.getUser()));
 
     //elimino la sorgente se non è associata ad alcun gruppo.
     if (badgeReader.getBadgeSystems().isEmpty()) {
@@ -161,7 +170,14 @@ public class BadgeReaders extends Controller {
    *
    * @param badgeReader l'oggetto per cui si vogliono cambiare le impostazioni.
    */
+  @PostOnly
   public static void updateInfo(@Valid BadgeReader badgeReader, @Valid Office owner) {
+
+    notFoundIfNull(badgeReader);
+    if (!badgeReader.isPersistent()) {
+      notFound();
+    }
+    rules.checkIfPermitted(persistedOwnerTarget(badgeReader.getUser()));
 
     if (Validation.hasErrors()) {
       response.status = 400;
@@ -186,18 +202,27 @@ public class BadgeReaders extends Controller {
    * @param user Utente a cui modificare la password.
    * @param newPass nuova password da associare al lettore.
    */
-  public static void changePassword(@Valid User user,
-      @MinSize(5) @Required String newPass) {
+  @PostOnly
+  public static void changePassword(@Valid User user, @Required String newPass,
+      @Required @Equals(value = "newPass", message = "Le password non corrispondono")
+          String confirmNewPass) {
 
     notFoundIfNull(user.getBadgeReader());
     BadgeReader badgeReader = user.getBadgeReader();
-    rules.checkIfPermitted(badgeReader.getUser().getOwner());
+    rules.checkIfPermitted(persistedOwnerTarget(user));
+
+    if (!Strings.isNullOrEmpty(newPass)) {
+      PasswordPolicy.validate("newPass", newPass, PasswordPolicy.Kind.BADGE_READER,
+          PasswordPolicy.personalData(user));
+    }
 
     if (Validation.hasErrors()) {
-      response.status = 400;
+      // redirect invece del render: la paginazione della pagina copierebbe nei suoi link i
+      // parametri della richiesta, password compresa
       log.warn("validation errors for {}: {}", user, validation.errorsMap());
       flash.error(Web.msgHasErrors());
-      render("@edit", badgeReader);
+      Validation.keep();
+      edit(badgeReader.id);
     }
 
     user.updatePassword(newPass);
@@ -214,24 +239,29 @@ public class BadgeReaders extends Controller {
    * @param badgeReader l'oggetto badge reader da salvare.
    * @param user l'utente creato a partire dal badge reader.
    */
-  public static void save(@Valid BadgeReader badgeReader, @Valid Office office, @Valid User user) {
+  @PostOnly
+  public static void save(@Valid BadgeReader badgeReader, @Valid Office office, @Valid User user,
+      String confirmPassword) {
 
     log.info("BadgeReaders::save badgeReader = {}", badgeReader);
+    // solo nuovi lettori con un nuovo utente
+    if (badgeReader.isPersistent() || user.isPersistent()) {
+      badRequest();
+    }
+    PasswordPolicy.validate("user.password", user.getPassword(),
+        PasswordPolicy.Kind.BADGE_READER, user.getUsername(), badgeReader.getCode());
+    if (!Objects.equals(user.getPassword(), confirmPassword)) {
+      Validation.addError("confirmPassword", "Le password non corrispondono");
+    }
     if (Validation.hasErrors()) {
       response.status = 400;
       log.warn("validation errors for {}: {}", badgeReader, validation.errorsMap());
       flash.error(Web.msgHasErrors());
       render("@blank", badgeReader, office, user);
     }
-    if (user.getPassword().length() < 5) {
-      response.status = 400;
-      Validation.addError("user.password", "almeno 5 caratteri");
-      render("@blank", badgeReader, office, user);
-    }
-
     rules.checkIfPermitted(office);
 
-    badgeReader.setUser(user);
+    badgeReader.assignUser(user);
     badgeReader.getUser().setOwner(office);
     badgeReader.getUser().updatePassword(badgeReader.getUser().getPassword());
     badgeReader.getUser().save();
@@ -249,7 +279,7 @@ public class BadgeReaders extends Controller {
     final BadgeReader badgeReader = badgeReaderDao.byId(badgeReaderId);
     notFoundIfNull(badgeReader);
 
-    rules.checkIfPermitted(badgeReader.getUser().getOwner());
+    rules.checkIfPermitted(ownerOrUser(badgeReader.getUser()));
 
     render("@joinBadgeSystems", badgeReader);
   }
@@ -257,9 +287,10 @@ public class BadgeReaders extends Controller {
   /**
    * Salva la nuova associazione.
    */
+  @PostOnly
   public static void saveBadgeSystems(@Valid BadgeReader badgeReader, boolean confirmed) {
 
-    rules.checkIfPermitted(badgeReader.getUser().getOwner());
+    rules.checkIfPermitted(ownerOrUser(badgeReader.getUser()));
 
     // TODO:
     //creare gli uro mancanti, cancellare quelli non più usati
@@ -377,4 +408,30 @@ public class BadgeReaders extends Controller {
 
   }
 
+
+  /**
+   * L'oggetto su cui verificare i permessi per il lettore: la sede proprietaria del suo utente,
+   * oppure l'utente se non ha una sede proprietaria (con la sede nulla il controllo
+   * riguarderebbe solo l'azione).
+   *
+   * @param user l'utente del lettore badge
+   * @return la sede proprietaria, o l'utente se non ha una sede proprietaria
+   */
+  @Util
+  public static Object ownerOrUser(User user) {
+    return user.getOwner() != null ? user.getOwner() : user;
+  }
+
+  /**
+   * Ripristina sull'utente del lettore la sede proprietaria com'è salvata (quella indicata nei
+   * parametri della richiesta non conta) e restituisce l'oggetto su cui verificare i permessi:
+   * la sede, oppure l'utente se non ne ha una.
+   *
+   * @param user l'utente del lettore badge
+   * @return la sede proprietaria salvata, o l'utente se non ha una sede proprietaria
+   */
+  static Object persistedOwnerTarget(User user) {
+    user.setOwner(userDao.persistedOwner(user).orNull());
+    return ownerOrUser(user);
+  }
 }

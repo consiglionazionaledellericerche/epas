@@ -34,6 +34,18 @@ import play.data.validation.Required;
  */
 @Data
 public class GroupCreateDto {
+
+  /**
+   * Mapper condiviso e configurato una sola volta: ricrearlo a ogni chiamata ricalcolerebbe ogni
+   * volta i mapping (vedi PersonShowDto).
+   */
+  private static final ModelMapper MODEL_MAPPER = modelMapper();
+
+  private static ModelMapper modelMapper() {
+    ModelMapper modelMapper = new ModelMapper();
+    modelMapper.getConfiguration().setAmbiguityIgnored(true);
+    return modelMapper;
+  }
   
   @Required
   private String name;
@@ -51,9 +63,7 @@ public class GroupCreateDto {
    * valori presenti nel rispettivo DTO.
    */
   public static Group build(GroupCreateDto groupDto) {
-    ModelMapper modelMapper = new ModelMapper();
-    modelMapper.getConfiguration().setAmbiguityIgnored(true);
-    val group = modelMapper.map(groupDto, Group.class);
+    val group = MODEL_MAPPER.map(groupDto, Group.class);
     if (groupDto.getOfficeId() != null) {
       group.setOffice(Office.findById(groupDto.getOfficeId()));  
     }

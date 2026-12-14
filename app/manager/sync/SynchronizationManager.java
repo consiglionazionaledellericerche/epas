@@ -225,7 +225,7 @@ public class SynchronizationManager {
   public Optional<Person> personCreator(Person person) {
 
     try {
-      person.setUser(userManager.createUser(person));
+      person.assignUser(userManager.createUser(person));
       person.save();
 
       Role employee = roleDao.getRoleByName(Role.EMPLOYEE);
