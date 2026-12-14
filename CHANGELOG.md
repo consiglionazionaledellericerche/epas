@@ -12,6 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     gli amministratori di sistema. L'evoluzione 232 normalizza le liste esistenti tenendo i
     primi 3 indirizzi validi di ogni sede; il valore precedente resta nello storico della
     configurazione (#839).
+### Fixed
+  - Buoni pasto: l'evoluzione 233 riporta a `electronic` il tipo di blocchetto predefinito
+    delle sedi che avevano "false", il vecchio valore predefinito del parametro, e le nuove
+    sedi ricevono `electronic` (#775). La modifica è registrata nello storico delle
+    configurazioni. Per gli utenti associati a una persona, in queste sedi la gestione dei
+    buoni pasto passa all'interfaccia dei buoni elettronici (report Repas, schede dei buoni
+    elettronici), come già avveniva per i buoni inviati ad Attestati; le sedi con buoni
+    cartacei devono impostare il parametro "Tipologia blocchetti buoni pasto" della sede.
 
 ## [2.46.0] - 2026-12-09
 ### Changed
