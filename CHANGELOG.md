@@ -12,6 +12,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     gli amministratori di sistema. L'evoluzione 232 normalizza le liste esistenti tenendo i
     primi 3 indirizzi validi di ogni sede; il valore precedente resta nello storico della
     configurazione (#839).
+  - Nella pagina dei parametri di configurazione della sede non compaiono più, e non possono
+    essere modificati da nessuno, i parametri che non sono più una scelta della singola sede
+    (#742):
+    - integrazione con la piattaforma Missioni, sempre abilitata;
+    - numero di colonne di entrata/uscita da visualizzare, sempre 2;
+    - flusso di richiesta assenza e flussi informativi, sempre abilitati, anche per le nuove
+      sedi;
+    - data di inizio della gestione dei ticket restaurant, che mantiene il valore attuale.
+  - I parametri annuali sulla fruizione delle ferie e dei riposi compensativi dell'anno
+    precedente (giorno massimo per le ferie, mese massimo per i residui e numero massimo di
+    giorni di recupero per i livelli I-III e IV-VIII) restano visibili ma possono essere
+    modificati solo dagli amministratori di sistema (#742).
+  - Nella pagina dei parametri di configurazione della persona non compaiono più, e non possono
+    essere modificati da nessuno, gli auto inserimenti per l'emergenza COVID-19 e per lo
+    smartworking, i cui codici sono scaduti nel 2022 e nel 2021: vengono disattivati per tutti.
+    Sono state rimosse anche le due opzioni della configurazione generale che ne abilitavano la
+    visualizzazione (#742).
 ### Fixed
   - Buoni pasto: l'evoluzione 233 riporta a `electronic` il tipo di blocchetto predefinito
     delle sedi che avevano "false", il vecchio valore predefinito del parametro, e le nuove
@@ -20,6 +37,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     buoni pasto passa all'interfaccia dei buoni elettronici (report Repas, schede dei buoni
     elettronici), come già avveniva per i buoni inviati ad Attestati; le sedi con buoni
     cartacei devono impostare il parametro "Tipologia blocchetti buoni pasto" della sede.
+  - Nelle sedi con il flusso di richiesta assenza attivo la pagina di accesso negato era
+    mostrata come semplice testo "Access forbidden": il menu dei flussi falliva quando
+    l'utente corrente non era ancora disponibile alla pagina (#742).
+  - I dipendenti potevano accedere all'inserimento delle proprie assenze anche senza alcun
+    parametro di auto inserimento attivo: alla regola dei permessi bastava che la
+    configurazione esistesse. Ora serve almeno un parametro attivo, compresi il lavoro agile
+    e i congedi parentali, prima abilitati solo grazie a questo errore (#742).
 
 ## [2.46.0] - 2026-12-09
 ### Changed
