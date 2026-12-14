@@ -55,6 +55,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     contratto nel passato. Ora il ricalcolo parte dalla data giusta, compresa la giornata di oggi
     quando l'inizio è spostato a oggi o si proroga un contratto che finiva oggi; se cambiano sia
     l'inizio sia la fine si ricalcola dalla prima delle due date (#770).
+  - Riepiloghi mensili e riposi compensativi per chiusura ente (91CE): un ricalcolo che parte
+    da un mese passato considerava le ore recuperate solo nel primo mese ricalcolato e
+    sovrastimava il residuo dei mesi successivi. Con due contratti nello stesso mese le ore
+    recuperate erano addebitate a entrambi invece che al contratto in vigore nel giorno del
+    recupero (o, dopo la fine dell'ultimo contratto, a quest'ultimo). Un riepilogo ricostruito
+    due volte nella stessa operazione (per esempio dividendo un contratto) sommava di nuovo i
+    valori della prima ricostruzione, fra cui le ore recuperate e il saldo del mese (#828).
   - Utente in sessione disattivato o non più presente: ogni pagina dava errore 500
     (NullPointerException nei controlli dei permessi) finché la sessione restava aperta. Ora la
     sessione viene chiusa e il cookie rememberme rimosso; con un accesso SSO si passa dal logout
