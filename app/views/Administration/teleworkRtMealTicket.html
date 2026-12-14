@@ -99,7 +99,7 @@
         #{if selectedOffice}<input type="hidden" name="office.id" value="${selectedOffice.id}">#{/if}
         #{b.buttons center:true}
           <button type="submit" class="btn btn-danger"
-              onclick="return confirm('Confermi il ricalcolo dei ${report.peopleGaining} dipendenti con giorni 103RT che maturano il buono pasto? Il ricalcolo verrà eseguito in background.');">
+              data-confirm="Confermi il ricalcolo dei ${report.peopleGaining} dipendenti con giorni 103RT che maturano il buono pasto? Il ricalcolo verrà eseguito in background.">
             <i class="fa fa-refresh"></i> Esegui il ricalcolo
           </button>
         #{/b.buttons}
