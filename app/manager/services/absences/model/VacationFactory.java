@@ -406,7 +406,8 @@ public class VacationFactory {
    * completamente contenuta nel numero di giorni di riduzione del piano. I giorni che non
    * bastano a coprire un period non passano agli altri piani ferie.
    * Un period svuotato conserva l'eventuale integrazione al minimo annuale (fix del caso
-   * sfortunato), che è una garanzia per l'intero anno.
+   * sfortunato), che è una garanzia per l'intero anno, salvo che le riduzioni svuotino tutti i
+   * periods dell'anno.
    *
    * @param periods i periods di maturazione dell'anno, in ordine cronologico
    * @param reducingDates le date delle assenze che riducono la maturazione
@@ -440,6 +441,19 @@ public class VacationFactory {
         period.setFixedPeriodTakableAmount(period.unluckyIntegration);
       }
       groupEnd = groupBegin - 1;
+    }
+
+    //se le riduzioni hanno svuotato tutti i periods dell'anno non è maturato nulla: non c'è un
+    //minimo annuale da garantire e l'integrazione si perde con il resto.
+    boolean allEmptied = periods.stream().allMatch(period ->
+        period.reducingDays >= DateUtility.daysInInterval(period.periodInterval()));
+    if (allEmptied) {
+      for (AbsencePeriod period : periods) {
+        if (period.unluckyIntegration > 0) {
+          period.vacationAmountBeforeInitializationPatch = 0;
+          period.setFixedPeriodTakableAmount(0);
+        }
+      }
     }
   }
   

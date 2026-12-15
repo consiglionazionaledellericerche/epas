@@ -348,6 +348,14 @@ public class VacationSituation {
     }
     
     /**
+     * I giorni che si perdono svuotando il subPeriod con le riduzioni: l'eventuale integrazione
+     * al minimo annuale resta.
+     */
+    public int subAmountLostByPostPartum(AbsencePeriod period) {
+      return period.vacationAmountBeforeFixPostPartum - period.unluckyIntegration;
+    }
+
+    /**
      * L'ammontare utilizzabile fino al subPeriod.
      */
     public int subTotalAmount(AbsencePeriod period) {

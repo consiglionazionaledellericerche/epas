@@ -12,8 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     dell'anno. Ogni piano ferie viene ridotto solo dalle sue assenze e i giorni che non bastano
     ad azzerare un periodo di maturazione non passano all'altro piano. Con un solo piano ferie
     nell'anno il calcolo non cambia. L'integrazione al minimo annuale prevista quando il cambio
-    di piano fa maturare meno giorni del piano più basso non viene tolta dalle riduzioni. La
-    colonna "Giorni riduzione" del riepilogo ferie mostra i giorni imputati a ogni periodo.
+    di piano fa maturare meno giorni del piano più basso non viene tolta dalle riduzioni, salvo
+    che le assenze coprano tutto l'anno. La colonna "Giorni riduzione" del riepilogo ferie
+    mostra i giorni imputati a ogni periodo.
 
 ## [2.47.0] 2026-12-15
 ### Changed

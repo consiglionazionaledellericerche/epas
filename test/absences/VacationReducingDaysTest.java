@@ -144,6 +144,27 @@ public class VacationReducingDaysTest extends UnitTest {
   }
 
   /**
+   * Se le assenze coprono tutto l'anno non matura nulla: si perde anche l'integrazione al
+   * minimo annuale.
+   */
+  @Test
+  public void wholeYearReducedLosesUnluckyIntegration() {
+    absenceService.enumInitializator();
+    Person person = h2Examples.normalEmployee(new LocalDate(2023, 11, 1), Optional.absent());
+
+    for (LocalDate date = new LocalDate(YEAR, 1, 1); date.getYear() == YEAR;
+        date = date.plusDays(1)) {
+      reducingAbsences(person, date);
+    }
+
+    VacationSituation situation = situation(person);
+
+    assertEquals(365, situation.currentYear.postPartum().size());
+    assertEquals(0, situation.currentYear.total());
+    assertEquals(0, situation.permissions.total());
+  }
+
+  /**
    * Con un solo piano ferie nell'anno il comportamento non cambia: 17 giorni svuotano
    * l'ultimo periodo dell'anno (16/12 - 31/12, 3 giorni).
    */
