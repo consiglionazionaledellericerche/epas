@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Fixed
+  - Ferie e permessi legge: quando il piano ferie cambia durante l'anno, le assenze che riducono
+    la maturazione (ad esempio malattia del figlio senza retribuzione o aspettativa) si imputano
+    al piano ferie in cui sono state prese, invece di sommarle tutte a partire dalla fine
+    dell'anno. Ogni piano ferie viene ridotto solo dalle sue assenze e i giorni che non bastano
+    ad azzerare un periodo di maturazione non passano all'altro piano. Con un solo piano ferie
+    nell'anno il calcolo non cambia. La colonna "Giorni riduzione" del riepilogo ferie mostra i
+    giorni imputati a ogni periodo.
+
 ## [2.47.0] 2026-12-15
 ### Changed
   - Timbratura web: ogni sede può abilitare al massimo 3 indirizzi IP. Al salvataggio sono

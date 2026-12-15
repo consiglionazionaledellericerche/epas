@@ -236,20 +236,6 @@ public class VacationSituation {
     }
     
     /**
-     * L'ultimo subPeriod che ha contribuito alla maturazione. 
-     * (VacationCode che lo ha generato è popolato). 
-     */
-    private AbsencePeriod lastEffectiveSubPeriod() {
-      AbsencePeriod lastEffective = null;
-      for (AbsencePeriod period : this.absencePeriod.subPeriods) {
-        if (period.vacationCode != null) {
-          lastEffective = period;
-        }
-      }
-      return lastEffective;
-    }
-    
-    /**
      * I giorni da inizializzazione.
      */
     public int sourced() {
@@ -390,58 +376,24 @@ public class VacationSituation {
     }
     
     /**
-     * I giorni di fix post partum del subPeriod.  
+     * I giorni di fix post partum imputati al subPeriod (calcolati da VacationFactory per il
+     * piano ferie del subPeriod).
      */
     public int subDayPostPartum(AbsencePeriod period) {
-      
-      int postPartumToAssign = this.postPartum().size();
-      int postPartumAssigned = 0;
-      
-      //parto dall'ultimo period
-      AbsencePeriod lastEffective = this.lastEffectiveSubPeriod();
-      while (lastEffective != null) {
-        if (postPartumToAssign == 0) {
-          return 0;
-        }
-        int periodPostPartum = 0;
-        if (postPartumToAssign <= lastEffective.periodInterval().dayInInterval()) {
-          periodPostPartum = postPartumToAssign;
-        } else {
-          periodPostPartum = lastEffective.periodInterval().dayInInterval();
-        }
-        postPartumAssigned = postPartumAssigned + periodPostPartum;
-        postPartumToAssign = postPartumToAssign - periodPostPartum;
-        
-        if (period.equals(lastEffective)) {
-          return periodPostPartum;
-        }
-        lastEffective = this.absencePeriod.subPeriods
-            .get(this.absencePeriod.subPeriods.indexOf(lastEffective) - 1); 
-        //esiste sempre altrimenti sarei uscito alla condizione precedente 
-        //dal momento che lastEffective appartiene a subPeriods. 
-        
-      }
-      
-      return 0;
+      return period.reducingDays;
     }
-    
+
     /**
-     * Progressione dei giorni post partum fino a quel period.
+     * Progressione dei giorni post partum fino a quel period: somma dei giorni imputati dal
+     * period fino alla fine del suo piano ferie (le riduzioni si imputano partendo dal fondo
+     * di ciascun piano ferie).
      */
     public int subDayPostPartumProgression(AbsencePeriod period) {
+      List<AbsencePeriod> subPeriods = this.absencePeriod.subPeriods;
       int progress = 0;
-      //parto dall'ultimo period
-      AbsencePeriod lastEffective = this.lastEffectiveSubPeriod();
-      while (lastEffective != null) {
-        if (subDayPostPartum(lastEffective) == 0) {
-          return 0;
-        }
-        progress = progress + subDayPostPartum(lastEffective);
-        if (lastEffective.equals(period)) {
-          return progress;
-        }
-        lastEffective = this.absencePeriod.subPeriods
-            .get(this.absencePeriod.subPeriods.indexOf(lastEffective) - 1); 
+      for (int index = subPeriods.indexOf(period); index >= 0 && index < subPeriods.size()
+          && subPeriods.get(index).vacationPeriod == period.vacationPeriod; index++) {
+        progress = progress + subPeriods.get(index).reducingDays;
       }
       return progress;
     }
