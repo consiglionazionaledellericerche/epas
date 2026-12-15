@@ -254,14 +254,33 @@ public class H2Examples {
    * @return persisted entity
    */
   public Person activeVerticalPartTimeEmployee(LocalDate beginContract) {
-    final String name = "verticalPartTimeEmployee" + beginContract + UUID.randomUUID();
+    return activeEmployee(beginContract, WorkingDefinition.VerticalPartTime60);
+  }
+
+  /**
+   * Istanza di un dipendente con orario di allattamento (5 ore e 12 dal lunedì al venerdì) e
+   * data di attivazione pari all'inizio del contratto.
+   *
+   * @param beginContract inizio contratto e data di attivazione
+   * @return persisted entity
+   */
+  public Person activeBreastfeedingEmployee(LocalDate beginContract) {
+    return activeEmployee(beginContract, WorkingDefinition.Allattamento);
+  }
+
+  /**
+   * Istanza di un dipendente con l'orario indicato e data di attivazione pari all'inizio del
+   * contratto, da cui decorrono anche i suoi parametri di configurazione.
+   */
+  private Person activeEmployee(LocalDate beginContract, WorkingDefinition workingDefinition) {
+    final String name = workingDefinition.name() + "Employee" + beginContract + UUID.randomUUID();
     Office office = buildOffice(beginContract, name, name, name);
-    WorkingTimeType verticalPartTime = h2WorkingTimeTypeSupport
-        .getWorkingTimeType(WorkingDefinition.VerticalPartTime60);
+    WorkingTimeType workingTimeType = h2WorkingTimeTypeSupport
+        .getWorkingTimeType(workingDefinition);
     Person person = createPerson(office, name);
     Contract contract =
         buildContract(person, beginContract, Optional.absent(), Optional.absent(),
-            verticalPartTime);
+            workingTimeType);
     contract.refresh();
     person.refresh();
     person.setBeginDate(beginContract);
