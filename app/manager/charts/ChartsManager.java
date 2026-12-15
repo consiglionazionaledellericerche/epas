@@ -420,7 +420,8 @@ public class ChartsManager {
     for (int i = 1; i <= month; i++) {
       recap = wrapperFactory.create(contract.get())
           .getContractMonthRecap(new YearMonth(LocalDate.now().getYear(), i));
-      if (recap.isPresent()) {
+      // il contatore può essere nullo nei riepiloghi vecchi mai ricalcolati
+      if (recap.isPresent() && recap.get().getRecoveryDayUsed() != null) {
         riposiCompensativi += recap.get().getRecoveryDayUsed();
       }
     }

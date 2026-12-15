@@ -24,6 +24,7 @@ import dao.absences.AbsenceComponentDao;
 import dao.wrapper.IWrapperFactory;
 import db.h2support.H2Examples;
 import db.h2support.base.H2AbsenceSupport;
+import jobs.WorkingTimeTypeAdjust;
 import manager.AbsenceManager;
 import manager.ContractManager;
 import manager.PersonDayManager;
@@ -103,6 +104,27 @@ public class BreastfeedingFullDayAbsenceTest extends UnitTest {
         breastfeeding.fullDayAbsenceTime(null, AFTER, BREASTFEEDING_TIME));
     assertEquals(0, breastfeeding.fullDayAbsenceTime("91", AFTER, 0));
     assertEquals(216, normal.fullDayAbsenceTime("91", AFTER, 216));
+  }
+
+  /**
+   * Il job di avvio toglie l'adeguamento dei limiti agli orari che 631G e 91 trattano come
+   * allattamento, comunque sia scritta la descrizione.
+   */
+  @Test
+  public void adjustJobRecognizesBreastfeedingLikeAbsences() {
+    WorkingTimeType breastfeeding = new WorkingTimeType();
+    breastfeeding.setDescription("ORARIO ALLATTAMENTO " + java.util.UUID.randomUUID());
+    breastfeeding.save();
+    WorkingTimeType normal = new WorkingTimeType();
+    normal.setDescription("Orario normale " + java.util.UUID.randomUUID());
+    normal.save();
+
+    new WorkingTimeTypeAdjust().doJob();
+
+    breastfeeding.refresh();
+    normal.refresh();
+    assertFalse(breastfeeding.isEnableAdjustmentForQuantity());
+    assertTrue(normal.isEnableAdjustmentForQuantity());
   }
 
   /**
