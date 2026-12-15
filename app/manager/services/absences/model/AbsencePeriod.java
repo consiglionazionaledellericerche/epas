@@ -108,6 +108,8 @@ public class AbsencePeriod {
   public VacationPeriod vacationPeriod;
   //Giorni di assenza che riducono la maturazione imputati al period
   public int reducingDays = 0;
+  //Integrazione al minimo annuale (fix caso sfortunato): non viene tolta dalle riduzioni
+  public int unluckyIntegration = 0;
   // Se il period è stato splittato perchè a cavallo del primo anno contratto
   public AbsencePeriod splittedWith;
   

@@ -121,6 +121,29 @@ public class VacationReducingDaysTest extends UnitTest {
   }
 
   /**
+   * Con il cambio di piano il 01/11/2026 si maturano 21 (26+4) + 4 (28+4) = 25 giorni e il
+   * fix del caso sfortunato aggiunge 1 giorno per arrivare al minimo di 26. Se le assenze
+   * coprono tutto il 26+4 si perdono i suoi 21 giorni ma non l'integrazione annuale.
+   */
+  @Test
+  public void reducingDaysKeepUnluckyIntegration() {
+    absenceService.enumInitializator();
+    Person person = h2Examples.normalEmployee(new LocalDate(2023, 11, 1), Optional.absent());
+
+    assertEquals(26, situation(person).currentYear.total());
+
+    for (LocalDate date = new LocalDate(YEAR, 1, 1); date.isBefore(new LocalDate(YEAR, 11, 1));
+        date = date.plusDays(1)) {
+      reducingAbsences(person, date);
+    }
+
+    VacationSituation situation = situation(person);
+
+    assertEquals(304, situation.currentYear.postPartum().size());
+    assertEquals(5, situation.currentYear.total());
+  }
+
+  /**
    * Con un solo piano ferie nell'anno il comportamento non cambia: 17 giorni svuotano
    * l'ultimo periodo dell'anno (16/12 - 31/12, 3 giorni).
    */

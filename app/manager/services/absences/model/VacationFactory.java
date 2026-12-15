@@ -326,6 +326,8 @@ public class VacationFactory {
       int previousFixed = periods.get(0)
           .computePeriodTakableAmount(TakeCountBehaviour.period, null) / 100; //ex: 300 / 100
       int newAmount = previousFixed + lowerLimitSelected - totalTakable;
+      //l'integrazione è una garanzia annuale: le riduzioni del primo piano ferie non la toccano
+      periods.get(0).unluckyIntegration = lowerLimitSelected - totalTakable;
       periods.get(0).setFixedPeriodTakableAmount(newAmount);
       periods.get(0).vacationAmountBeforeFixPostPartum = newAmount;
       periods.get(0).vacationAmountBeforeInitializationPatch = newAmount;
@@ -403,6 +405,8 @@ public class VacationFactory {
    * All'interno di un piano ferie si svuotano, partendo dal fondo, i periods di dimensione
    * completamente contenuta nel numero di giorni di riduzione del piano. I giorni che non
    * bastano a coprire un period non passano agli altri piani ferie.
+   * Un period svuotato conserva l'eventuale integrazione al minimo annuale (fix del caso
+   * sfortunato), che è una garanzia per l'intero anno.
    *
    * @param periods i periods di maturazione dell'anno, in ordine cronologico
    * @param reducingDates le date delle assenze che riducono la maturazione
@@ -432,8 +436,8 @@ public class VacationFactory {
         reducingDays = reducingDays - days;
         int previousAmount = period.getFixedPeriodTakableAmount() / 100;
         period.vacationAmountBeforeFixPostPartum = previousAmount;
-        period.vacationAmountBeforeInitializationPatch = 0;
-        period.setFixedPeriodTakableAmount(0);
+        period.vacationAmountBeforeInitializationPatch = period.unluckyIntegration;
+        period.setFixedPeriodTakableAmount(period.unluckyIntegration);
       }
       groupEnd = groupBegin - 1;
     }
