@@ -56,6 +56,7 @@ import models.Contract;
 import models.ContractMandatoryTimeSlot;
 import models.ContractStampProfile;
 import models.ContractWorkingTimeType;
+import models.MealTicket;
 import models.Office;
 import models.Person;
 import models.PersonDay;
@@ -317,6 +318,24 @@ public class Contracts extends Controller {
       previousContract.save();
       previousContract.refresh();
     });
+    // Tolti dalla collezione del contratto da cancellare, altrimenti la cancellazione
+    // a cascata li eliminerebbe anche se ora appartengono al contratto precedente.
+    contract.getContractWorkingTimeType().clear();
+
+    //2-ter) i buoni pasto del contratto da cancellare passano al contratto che rimarrà
+    for (MealTicket mealTicket : contract.getMealTickets()) {
+      mealTicket.setContract(previousContract);
+      mealTicket.save();
+    }
+    contract.getMealTickets().clear();
+
+    //2-quater) i contratti che avevano come precedente quello da cancellare (es. si fonde un
+    // contratto che non è l'ultimo) vengono collegati al contratto che rimarrà, altrimenti la
+    // cancellazione viola il vincolo contracts_previous_contract_id_fkey.
+    for (Contract nextContract : contractDao.getContractsWithPreviousContract(contract)) {
+      nextContract.setPreviousContract(previousContract);
+      nextContract.save();
+    }
 
     //2) cancello il contratto più recente
     contract.delete();
