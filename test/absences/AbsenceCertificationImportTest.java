@@ -27,14 +27,19 @@ import manager.attestati.dto.internal.CruscottoDipendente.SituazioneDipendenteAs
 import manager.attestati.dto.internal.CruscottoDipendente.SituazioneDipendenteAssenze.SituazioneCodiceAssenza;
 import manager.attestati.dto.internal.CruscottoDipendente.SituazioneParametriControllo;
 import manager.attestati.dto.internal.PeriodoDipendente.PeriodoDipendenteDettagli;
+import manager.PersonDayManager;
 import manager.services.absences.AbsenceCertificationService;
 import manager.services.absences.AbsenceService;
 import models.Person;
+import models.PersonDay;
+import models.Stamping;
+import models.Stamping.WayType;
 import models.absences.Absence;
 import models.absences.AbsenceType;
 import models.absences.definitions.DefaultAbsenceType;
 import models.enumerate.MealTicketBehaviour;
 import org.joda.time.LocalDate;
+import org.joda.time.LocalTime;
 import org.junit.Before;
 import org.junit.Test;
 import play.cache.Cache;
@@ -53,6 +58,8 @@ public class AbsenceCertificationImportTest extends UnitTest {
   private static AbsenceService absenceService;
   @Inject
   private static AbsenceCertificationService absenceCertificationService;
+  @Inject
+  private static PersonDayManager personDayManager;
 
   private final int year = LocalDate.now().getYear();
 
@@ -96,12 +103,53 @@ public class AbsenceCertificationImportTest extends UnitTest {
   }
 
   /**
+   * Il lavoro agile non viene importato in un giorno in cui in ePAS ci sono già timbrature:
+   * assegnando l'intera giornata le annullerebbe.
+   */
+  @Test
+  public void agileWorkIsNotImportedOnDayWithStampings() {
+    LocalDate date = new LocalDate(year, 3, 12);
+    Person person = person();
+    PersonDay personDay = personDayManager.getOrCreateAndPersistPersonDay(person, date);
+    Stamping stamping = new Stamping(personDay, date.toLocalDateTime(new LocalTime(9, 0)));
+    stamping.setWay(WayType.in);
+    stamping.save();
+    cruscotto(person, "L-AGILE", date);
+
+    assertTrue(absenceCertificationService.absencesToPersist(person, year).isEmpty());
+  }
+
+  /**
    * Il codice identico ha la precedenza sul codice attestati.
    */
   @Test
   public void sameCodeWins() {
-    assertEquals(DefaultAbsenceType.A_39LA.getCode(),
-        absenceCertificationService.absenceTypeForCertificationCode("39LA").get().getCode());
+    assertEquals(DefaultAbsenceType.A_92.getCode(), absenceCertificationService
+        .absenceTypeForCertificationCode("92", LocalDate.now()).get().getCode());
+  }
+
+  /**
+   * 39LA si importa come 39LABP da quando questo è valido (2 luglio 2026), prima come 39LA.
+   */
+  @Test
+  public void thirtyNineLaIsImportedWithMealTicketWhenValid() {
+    assertEquals(DefaultAbsenceType.A_39LA.getCode(), absenceCertificationService
+        .absenceTypeForCertificationCode("39LA", new LocalDate(2026, 7, 1)).get().getCode());
+    assertEquals(DefaultAbsenceType.A_39LABP.getCode(), absenceCertificationService
+        .absenceTypeForCertificationCode("39LA", new LocalDate(2026, 7, 2)).get().getCode());
+  }
+
+  /**
+   * Per codice attestati si usa solo un tipo valido alla data dell'assenza: 245PROV è valido dal
+   * 2024.
+   */
+  @Test
+  public void certificationCodeRespectsValidityAtDate() {
+    String code = DefaultAbsenceType.A_245PROV.certificationCode;
+    assertFalse(absenceCertificationService
+        .absenceTypeForCertificationCode(code, new LocalDate(2023, 6, 1)).isPresent());
+    assertEquals(DefaultAbsenceType.A_245PROV.getCode(), absenceCertificationService
+        .absenceTypeForCertificationCode(code, new LocalDate(2024, 6, 3)).get().getCode());
   }
 
   /**
@@ -112,8 +160,8 @@ public class AbsenceCertificationImportTest extends UnitTest {
     absenceType("ZZTEST1", "ZZ-TEST");
     absenceType("ZZTEST2", "ZZ-TEST");
 
-    assertFalse(absenceCertificationService.absenceTypeForCertificationCode("ZZ-TEST")
-        .isPresent());
+    assertFalse(absenceCertificationService
+        .absenceTypeForCertificationCode("ZZ-TEST", LocalDate.now()).isPresent());
   }
 
   private Person person() {
