@@ -315,13 +315,14 @@ public class Contracts extends Controller {
     //1-bis) si salvano i tipi orario di lavoro
     Set<ContractWorkingTimeType> cwtts = Sets.newHashSet(contract. getContractWorkingTimeType());
 
-    //1-ter) se tra i due contratti c'è un intervallo, l'ultimo orario di lavoro del contratto
-    // che rimarrà lo copre fino all'inizio del contratto fuso: altrimenti quei giorni, che
-    // entrano nel contratto prorogato, resterebbero senza orario di lavoro.
+    //1-ter) l'ultimo orario di lavoro del contratto che rimarrà finisce il giorno prima
+    // dell'inizio del contratto fuso: se tra i due contratti c'è un intervallo lo copre (quei
+    // giorni entrano nel contratto prorogato e resterebbero senza orario), se è senza fine o
+    // va oltre (dati anomali) non si sovrappone agli orari del contratto fuso.
     previousContract.getContractWorkingTimeType().stream()
         .max(Comparator.comparing(ContractWorkingTimeType::getBeginDate))
-        .filter(last -> last.getEndDate() != null
-            && last.getEndDate().isBefore(contract.getBeginDate().minusDays(1)))
+        .filter(last -> last.getEndDate() == null
+            || !last.getEndDate().isEqual(contract.getBeginDate().minusDays(1)))
         .ifPresent(last -> {
           last.setEndDate(contract.getBeginDate().minusDays(1));
           last.save();

@@ -159,14 +159,43 @@ public class ContractsMergeTest extends FunctionalTest {
     assertStatus(302, merge(after, before));
 
     JPA.em().clear();
+    List<ContractWorkingTimeType> cwtts = assertContiguousWorkingTimeTypes(before, begin);
+    assertNull(cwtts.get(cwtts.size() - 1).getEndDate());
+  }
+
+  /**
+   * Dati anomali: l'ultimo orario di lavoro del contratto precedente è senza fine. Dopo la
+   * fusione non si sovrappone agli orari del contratto fuso.
+   */
+  @Test
+  public void mergeWithOpenLastWorkingTimeTypeDoesNotOverlap() {
+    for (ContractWorkingTimeType cwtt : first.getContractWorkingTimeType()) {
+      cwtt.setEndDate(null);
+      cwtt.save();
+    }
+    commit();
+
+    assertStatus(302, merge(second, first));
+
+    JPA.em().clear();
+    assertContiguousWorkingTimeTypes(first, first.getBeginDate());
+  }
+
+  /**
+   * Gli orari di lavoro del contratto partono da begin e non hanno buchi né sovrapposizioni.
+   *
+   * @return gli orari di lavoro del contratto ordinati per data inizio
+   */
+  private List<ContractWorkingTimeType> assertContiguousWorkingTimeTypes(
+      Contract contract, LocalDate begin) {
     List<ContractWorkingTimeType> cwtts =
-        ContractWorkingTimeType.find("contract.id = ?1 order by beginDate", before.id).fetch();
+        ContractWorkingTimeType.find("contract.id = ?1 order by beginDate", contract.id).fetch();
     assertEquals(begin, cwtts.get(0).getBeginDate());
     for (int i = 1; i < cwtts.size(); i++) {
-      assertEquals("giorni senza orario di lavoro tra due periodi",
+      assertEquals("buchi o sovrapposizioni tra gli orari di lavoro",
           cwtts.get(i).getBeginDate().minusDays(1), cwtts.get(i - 1).getEndDate());
     }
-    assertNull(cwtts.get(cwtts.size() - 1).getEndDate());
+    return cwtts;
   }
 
   /**
