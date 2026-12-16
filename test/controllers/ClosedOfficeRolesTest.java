@@ -45,18 +45,7 @@ public class ClosedOfficeRolesTest extends FunctionalTest {
 
   @Test
   public void adminRolesOnlyOnClosedOfficesFallBackToOwnOffice() {
-    Person employee = h2Examples.activeNormalEmployee(new LocalDate(2026, 1, 1));
-    addRole(employee, employee.getOffice(), Role.EMPLOYEE);
-
-    Office closedOffice = h2Examples
-        .normalEmployee(new LocalDate(2020, 1, 1), Optional.absent()).getOffice();
-    closedOffice.setEndDate(LocalDate.now().minusDays(1));
-    closedOffice.save();
-    addRole(employee, closedOffice, Role.PERSONNEL_ADMIN);
-    commit();
-
-    POST("/login?username=" + employee.getUser().getUsername() + "&password="
-        + H2Examples.DEFAULT_PASSWORD);
+    Person employee = loggedEmployeeAdminOnlyOfClosedOffice();
     String stampings = Router.reverse("Stampings.stampings").url + "?year="
         + LocalDate.now().getYear() + "&month=" + LocalDate.now().getMonthOfYear();
     Response response = GET(stampings);
@@ -65,6 +54,40 @@ public class ClosedOfficeRolesTest extends FunctionalTest {
     assertNotNull(response.cookies.get("PLAY_SESSION"));
     assertTrue(Pattern.compile("[-&]officeSelected=" + employee.getOffice().id + "(&|$)")
         .matcher(response.cookies.get("PLAY_SESSION").value).find());
+  }
+
+  /**
+   * Il cartellino di sé stesso dalle pagine amministrative (con la scelta della persona) non dà
+   * un errore 500 quando nelle sedi amministrate, tutte chiuse, non ci sono persone da proporre.
+   */
+  @Test
+  public void personSwitcherOnSelfWithOnlyClosedOfficesIsNotAnError() {
+    Person employee = loggedEmployeeAdminOnlyOfClosedOffice();
+    Response response = GET(Router.reverse("Stampings.personStamping").url + "?personId="
+        + employee.id + "&year=" + LocalDate.now().getYear()
+        + "&month=" + LocalDate.now().getMonthOfYear());
+    assertTrue("status " + response.status, response.status < 500);
+  }
+
+  /**
+   * Dipendente con il ruolo EMPLOYEE sulla propria sede e PERSONNEL_ADMIN solo su una sede chiusa
+   * ieri, senza persone con contratto attivo, collegato con login.
+   */
+  private Person loggedEmployeeAdminOnlyOfClosedOffice() {
+    Person employee = h2Examples.activeNormalEmployee(new LocalDate(2026, 1, 1));
+    addRole(employee, employee.getOffice(), Role.EMPLOYEE);
+
+    Person closedOfficeEmployee = h2Examples.normalEmployee(new LocalDate(2020, 1, 1),
+        Optional.of(new LocalDate(2020, 12, 31)));
+    Office closedOffice = closedOfficeEmployee.getOffice();
+    closedOffice.setEndDate(LocalDate.now().minusDays(1));
+    closedOffice.save();
+    addRole(employee, closedOffice, Role.PERSONNEL_ADMIN);
+    commit();
+
+    POST("/login?username=" + employee.getUser().getUsername() + "&password="
+        + H2Examples.DEFAULT_PASSWORD);
+    return employee;
   }
 
   private void addRole(Person person, Office office, String roleName) {

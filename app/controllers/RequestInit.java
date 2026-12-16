@@ -441,7 +441,10 @@ public class RequestInit extends Controller {
       //Patch: caso in cui richiedo una operazione con switch person (ex il tabellone timbrature) 
       //su me stesso, ma la mia sede non appartiene alle sedi che amministro
       //OSS: le action switch person sono tutte in sola lettura quindi il redirect è poco rischioso
-      if (!offices.isEmpty() && user.getPerson() != null && user.getPerson().id.equals(personId)) {
+      //Senza persone da proporre (es. solo sedi chiuse) niente redirect: decidono i permessi
+      //dell'azione, invece di un errore 500 (#833).
+      if (!offices.isEmpty() && !persons.isEmpty() && user.getPerson() != null
+          && user.getPerson().id.equals(personId)) {
         if (!offices.contains(user.getPerson().getOffice())) {
           Long personSelected = persons.iterator().next().id;
           session.put("personSelected", personSelected);
