@@ -191,23 +191,25 @@ public class RequestInit extends Controller {
     } else if (session.get("officeSelected") != null 
         && !session.get("officeSelected").equals("null")) {
       officeId = Long.valueOf(session.get("officeSelected"));
-    } else if (!offices.isEmpty()) {
-      val officesNotClosed = offices.stream().filter(off -> off.getEndDate() == null).collect(Collectors.toList());
-      if (!officesNotClosed.isEmpty()) {
-        officeId = officesNotClosed.stream().sorted((o, o1) -> o.getName().compareTo(o1.getName())).findFirst().get().id;
+    } else {
+      // La prima sede amministrata non chiusa; se le sedi amministrate sono tutte chiuse
+      // (o non ce ne sono) la sede della persona collegata all'utente (#833).
+      officeId = offices.stream().filter(off -> off.getEndDate() == null)
+          .sorted((o, o1) -> o.getName().compareTo(o1.getName()))
+          .map(off -> off.id).findFirst().orElse(null);
+      if (officeId == null && currentUser.getPerson() != null
+          && currentUser.getPerson().getOffice() != null) {
+        officeId = currentUser.getPerson().getOffice().id;
       }
-    } else if (currentUser.getPerson() != null && currentUser.getPerson().getOffice() != null) {
-      officeId = currentUser.getPerson().getOffice().id;
     }
-    
+
     session.put("officeSelected", officeId);
 
     //TODO: Da offices rimuovo la sede di cui ho solo il ruolo employee
-    if (user.get().getPerson() != null) {
-      BlockType type = (BlockType) configurationManager
-          .configValue(
-              officeDao.getOfficeById(officeId), 
-              EpasParam.MEAL_TICKET_BLOCK_TYPE, LocalDate.now());
+    if (user.get().getPerson() != null && officeId != null) {
+      Office selectedOffice = officeDao.getOfficeById(officeId);
+      BlockType type = selectedOffice == null ? null : (BlockType) configurationManager
+          .configValue(selectedOffice, EpasParam.MEAL_TICKET_BLOCK_TYPE, LocalDate.now());
       if (type != null && type.equals(BlockType.electronic)) {
         renderArgs.put("electronicMealTicket", true);
       }
