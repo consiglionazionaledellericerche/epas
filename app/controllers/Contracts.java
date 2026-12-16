@@ -318,9 +318,11 @@ public class Contracts extends Controller {
     //1-ter) l'ultimo orario di lavoro del contratto che rimarrà finisce il giorno prima
     // dell'inizio del contratto fuso: se tra i due contratti c'è un intervallo lo copre (quei
     // giorni entrano nel contratto prorogato e resterebbero senza orario), se è senza fine o
-    // va oltre (dati anomali) non si sovrappone agli orari del contratto fuso.
+    // va oltre (dati anomali) non si sovrappone agli orari del contratto fuso. Un orario che
+    // inizia dal contratto fuso in poi (dati anomali) non si tocca: finirebbe prima di iniziare.
     previousContract.getContractWorkingTimeType().stream()
         .max(Comparator.comparing(ContractWorkingTimeType::getBeginDate))
+        .filter(last -> last.getBeginDate().isBefore(contract.getBeginDate()))
         .filter(last -> last.getEndDate() == null
             || !last.getEndDate().isEqual(contract.getBeginDate().minusDays(1)))
         .ifPresent(last -> {

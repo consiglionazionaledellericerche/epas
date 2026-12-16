@@ -182,6 +182,40 @@ public class ContractsMergeTest extends FunctionalTest {
   }
 
   /**
+   * Dati anomali: l'ultimo orario di lavoro del contratto precedente inizia dopo l'inizio del
+   * contratto fuso. Non viene modificato e non finisce prima di iniziare.
+   */
+  @Test
+  public void mergeWithLastWorkingTimeTypeAfterMergedBeginKeepsValidDates() {
+    ContractWorkingTimeType existing = first.getContractWorkingTimeType().iterator().next();
+    ContractWorkingTimeType late = new ContractWorkingTimeType();
+    late.setContract(first);
+    late.setWorkingTimeType(existing.getWorkingTimeType());
+    late.setBeginDate(second.getBeginDate().plusDays(4));
+    late.save();
+    // il contratto fuso ha un secondo orario che inizia dopo quello anomalo: dopo la fusione
+    // l'orario anomalo non è l'ultimo e la proroga del contratto non ne corregge la fine
+    ContractWorkingTimeType secondCwtt = second.getContractWorkingTimeType().iterator().next();
+    secondCwtt.setEndDate(second.getBeginDate().plusDays(9));
+    secondCwtt.save();
+    ContractWorkingTimeType secondLater = new ContractWorkingTimeType();
+    secondLater.setContract(second);
+    secondLater.setWorkingTimeType(secondCwtt.getWorkingTimeType());
+    secondLater.setBeginDate(second.getBeginDate().plusDays(10));
+    secondLater.setEndDate(second.getEndDate());
+    secondLater.save();
+    commit();
+
+    assertStatus(302, merge(second, first));
+
+    JPA.em().clear();
+    ContractWorkingTimeType reloaded = ContractWorkingTimeType.findById(late.id);
+    assertNotNull(reloaded);
+    assertFalse("orario di lavoro che finisce prima di iniziare", reloaded.getEndDate() != null
+        && reloaded.getEndDate().isBefore(reloaded.getBeginDate()));
+  }
+
+  /**
    * Gli orari di lavoro del contratto partono da begin e non hanno buchi né sovrapposizioni.
    *
    * @return gli orari di lavoro del contratto ordinati per data inizio
