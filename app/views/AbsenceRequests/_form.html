@@ -21,7 +21,7 @@ riportando il/i codice/i inserito/i al completamento del flusso.  </p>
 	#{f.hidden 'absenceRequest.person.id' /}
 	#{f.hidden 'absenceRequest.type' /}
 	#{f.hidden 'persist', value:persist /}
-	#{f.hidden 'groupAbsenceType.id', value:absenceForm.groupSelected.id /}
+	#{f.hidden 'groupAbsenceType.id', value:absenceForm?.groupSelected?.id ?: groupAbsenceType?.id /}
 
 	#{f.date 'absenceRequest.startAt', required:true, class:'auto-submit-parent',
 		value:absenceRequest.startAt?.format("dd/MM/yyyy") /}
@@ -158,11 +158,11 @@ riportando il/i codice/i inserito/i al completamento del flusso.  </p>
       	
     	#{/if}
     #{/if}
-	#{if absenceForm.automaticChoiceSelected}
+	#{if absenceForm?.automaticChoiceSelected}
 		#{f.hidden 'absenceCode', value:' ' /}
 	#{/if}
 	#{else}
-		#{f.hidden 'absenceCode', value:absenceForm.absenceTypeSelected.code /}
+		#{f.hidden 'absenceCode', value:absenceForm?.absenceTypeSelected?.code /}
 	#{/else}
 	
 	#{b.buttons center:true}
