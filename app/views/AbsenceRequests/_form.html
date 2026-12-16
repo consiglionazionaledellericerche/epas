@@ -94,32 +94,35 @@ riportando il/i codice/i inserito/i al completamento del flusso.  </p>
 			<h3>Il dipendente ha a disposizione ancora ${vacationDelayResidual - vacationDelayList.size()} giorni di ferie per l'anno ${vacationDelayYear}</h3>
 		</div>
 		*{ Le ferie residue dell'anno della proroga possono essere prese solo nell'anno VACATION_DELAY_USABLE_YEAR }*
-		#{if absenceRequest.startAt.getYear() != vacationDelayUsableYear}
-			#{alert color:info}
-			<strong>Modifica le date per richiedere le ferie prorogate.<br>
-				Si sta richiedendo di usare un codice di proroga ferie ${vacationDelayYear} in una data dell'anno ${absenceRequest.startAt.getYear()}.
-				<br>Il codice di assenza per la proroga però può essere utilizzato esclusivamente per i giorni dell'anno ${vacationDelayUsableYear}.
-			</strong>
-			#{/alert}
-		#{/if}
-		*{ Questo è il caso in cui la data richiesta è nell'anno VACATION_DELAY_USABLE_YEAR }*
-		#{else}
-			#{if vacationDelayResidual - vacationDelayList.size() > 0}
-				#{if existing != null}
+		*{ Senza data di inizio gli errori sono già mostrati sui campi data (#843) }*
+		#{if absenceRequest.startAt != null}
+			#{if absenceRequest.startAt.getYear() != vacationDelayUsableYear}
+				#{alert color:info}
+				<strong>Modifica le date per richiedere le ferie prorogate.<br>
+					Si sta richiedendo di usare un codice di proroga ferie ${vacationDelayYear} in una data dell'anno ${absenceRequest.startAt.getYear()}.
+					<br>Il codice di assenza per la proroga però può essere utilizzato esclusivamente per i giorni dell'anno ${vacationDelayUsableYear}.
+				</strong>
+				#{/alert}
+			#{/if}
+			*{ Questo è il caso in cui la data richiesta è nell'anno VACATION_DELAY_USABLE_YEAR }*
+			#{else}
+				#{if vacationDelayResidual - vacationDelayList.size() > 0}
+					#{if existing != null}
+						<div class="container-fluid"> 
+							#{include './existing.html' /}
+						</div>
+					#{/if}
 					<div class="container-fluid"> 
-						#{include './existing.html' /}
+						#{include './_report.html' /}
 					</div>
 				#{/if}
-				<div class="container-fluid"> 
-					#{include './_report.html' /}
-				</div>
-			#{/if}
-			#{else}
-				#{alert color:info}
-					<strong>Non ci sono ferie ${vacationDelayYear} da utilizzare.</strong>
-				#{/alert}
+				#{else}
+					#{alert color:info}
+						<strong>Non ci sono ferie ${vacationDelayYear} da utilizzare.</strong>
+					#{/alert}
+				#{/else}
 			#{/else}
-		#{/else}
+		#{/if}
 	#{/if}
 	*{ Fine del trattamento speciale delle VACATION_DELAY_REQUEST }*
 

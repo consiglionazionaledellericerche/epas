@@ -23,6 +23,7 @@ import db.h2support.H2Examples;
 import java.util.HashMap;
 import java.util.Map;
 import javax.inject.Inject;
+import manager.flows.AbsenceRequestManager;
 import manager.services.absences.AbsenceService;
 import models.Person;
 import models.Role;
@@ -86,6 +87,44 @@ public class AbsenceRequestsIncompleteEditTest extends FunctionalTest {
     Response response = POST(editUrl(), params);
     assertStatus(400, response);
     assertContentMatch("Entrambi i campi data devono essere valorizzati", response);
+  }
+
+  /**
+   * Lo stesso per le ferie prorogate: il template andava in errore sull'anno della data di
+   * inizio mancante.
+   */
+  @Test
+  public void vacationDelayEditWithoutDatesShowsTheFormWithErrors() {
+    Person employee = loggedEmployee();
+    Map<String, String> params = new HashMap<>();
+    params.put("absenceRequest.type", AbsenceRequestType.VACATION_DELAY_REQUEST.name());
+    params.put("absenceRequest.person.id", employee.id.toString());
+    params.put("groupAbsenceType.id", absenceComponentDao.groupAbsenceTypeByName(
+        AbsenceRequestManager.VACATION_DELAY_GROUP.name()).get().id.toString());
+    Response response = POST(editUrl(), params);
+    assertStatus(400, response);
+    assertContentMatch("Entrambi i campi data devono essere valorizzati", response);
+  }
+
+  /**
+   * Con le date il blocco delle ferie prorogate continua a segnalare una data fuori dall'anno in
+   * cui la proroga si può usare.
+   */
+  @Test
+  public void vacationDelayEditOutsideUsableYearShowsTheWarning() {
+    Person employee = loggedEmployee();
+    Map<String, String> params = new HashMap<>();
+    params.put("absenceRequest.type", AbsenceRequestType.VACATION_DELAY_REQUEST.name());
+    params.put("absenceRequest.person.id", employee.id.toString());
+    params.put("groupAbsenceType.id", absenceComponentDao.groupAbsenceTypeByName(
+        AbsenceRequestManager.VACATION_DELAY_GROUP.name()).get().id.toString());
+    LocalDate outside = new LocalDate(AbsenceRequestManager.VACATION_DELAY_USABLE_YEAR - 1, 12, 1);
+    params.put("absenceRequest.startAt", outside.toString("dd/MM/yyyy"));
+    params.put("absenceRequest.endTo", outside.toString("dd/MM/yyyy"));
+    Response response = POST(editUrl(), params);
+    // 200 o 400 per gli errori di validazione della richiesta, non un errore 500
+    assertTrue("status " + response.status, response.status < 500);
+    assertContentMatch("Modifica le date per richiedere le ferie prorogate", response);
   }
 
   /**
