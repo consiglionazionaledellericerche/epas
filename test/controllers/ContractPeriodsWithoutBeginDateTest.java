@@ -24,6 +24,7 @@ import java.util.Map;
 import javax.inject.Inject;
 import models.Contract;
 import models.ContractMandatoryTimeSlot;
+import models.ContractWorkingTimeType;
 import models.Person;
 import models.PersonalWorkingTime;
 import models.Role;
@@ -67,6 +68,29 @@ public class ContractPeriodsWithoutBeginDateTest extends FunctionalTest {
     assertContentMatch("Obbligatorio", response);
     assertEquals(0L, PersonalWorkingTime.count("contract.id = ?1",
         Long.valueOf(params.get("pwt.contract.id"))));
+  }
+
+  /**
+   * Il tipo orario confermato senza data di inizio non viene salvato: prima sostituiva i tipi
+   * orario del contratto su un intervallo sbagliato (dall'inizio del contratto, o dalla data di
+   * fine in poi).
+   */
+  @Test
+  public void workingTimeTypeWithoutBeginDateIsNotSaved() {
+    Map<String, String> params = loggedAdminParams("cwtt");
+    Contract contract = Contract.findById(Long.valueOf(params.get("cwtt.contract.id")));
+    ContractWorkingTimeType current = contract.getContractWorkingTimeType().iterator().next();
+    params.remove("cwtt.timeSlot.id");
+    params.put("cwtt.workingTimeType.id", current.getWorkingTimeType().id.toString());
+    params.put("confirmed", "true");
+    Response response = POST(Router.reverse("Contracts.saveContractWorkingTimeType").url, params);
+    assertStatus(400, response);
+    assertContentMatch("Obbligatorio", response);
+    JPA.em().clear();
+    contract = Contract.findById(contract.id);
+    assertEquals(1, contract.getContractWorkingTimeType().size());
+    assertEquals(current.getBeginDate(),
+        contract.getContractWorkingTimeType().iterator().next().getBeginDate());
   }
 
   /**

@@ -584,6 +584,9 @@ public class Contracts extends Controller {
     IWrapperContract wrappedContract = wrapperFactory.create(cwtt.getContract());
     Contract contract = cwtt.getContract();
 
+    // Senza data di inizio isDateIntoInterval la tratta come illimitata e il periodo verrebbe
+    // salvato su un intervallo sbagliato (#834).
+    Validation.required("cwtt.beginDate", cwtt.getBeginDate());
     if (!Validation.hasErrors()) {
       if (!DateUtility.isDateIntoInterval(cwtt.getBeginDate(),
           wrappedContract.getContractDateInterval())) {
