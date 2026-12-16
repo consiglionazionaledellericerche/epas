@@ -259,8 +259,13 @@ public class AbsenceRequests extends Controller {
         absenceRequestDao.findByPersonAndDate(person, fromDate, Optional.absent(), type, false);
     val onlyOwn = true;
     boolean persist = false;
+    // Senza codice di proroga valido non si propone la nuova richiesta di ferie prorogate (#749).
+    boolean vacationDelayClosed = type == AbsenceRequestType.VACATION_DELAY_REQUEST
+        && absenceRequestManager.vacationDelayRequestClosed();
+    int vacationDelayYear = AbsenceRequestManager.VACATION_DELAY_YEAR;
 
-    render(config, myResults, type, onlyOwn, persist, closed);
+    render(config, myResults, type, onlyOwn, persist, closed, vacationDelayClosed,
+        vacationDelayYear);
   }
 
   /**
@@ -330,6 +335,12 @@ public class AbsenceRequests extends Controller {
    */
   public static void blank(Optional<Long> personId, LocalDate from, AbsenceRequestType type) {
     Verify.verifyNotNull(type);
+    if (type == AbsenceRequestType.VACATION_DELAY_REQUEST
+        && absenceRequestManager.vacationDelayRequestClosed()) {
+      flash.error("Il periodo per richiedere le ferie %s prorogate è terminato.",
+          AbsenceRequestManager.VACATION_DELAY_YEAR);
+      list(type);
+    }
 
     Person person;
     if (personId.isPresent()) {

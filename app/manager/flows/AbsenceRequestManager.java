@@ -581,6 +581,18 @@ public class AbsenceRequestManager {
   }
 
   /**
+   * Se il periodo per richiedere le ferie prorogate è terminato: il codice della proroga
+   * (VACATION_DELAY_CODE) non esiste o è scaduto (#749).
+   *
+   * @return esito
+   */
+  public boolean vacationDelayRequestClosed() {
+    Optional<AbsenceType> code = absenceDao.absenceTypeByCode(VACATION_DELAY_CODE);
+    return !code.isPresent()
+        || code.get().getValidTo() != null && LocalDate.now().isAfter(code.get().getValidTo());
+  }
+
+  /**
    * Costruisce il form di inserimento delle assenze corrispondente alla richiesta.
    *
    * @param absenceRequest la richiesta di assenza
