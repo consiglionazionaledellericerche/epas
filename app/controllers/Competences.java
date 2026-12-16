@@ -565,7 +565,10 @@ public class Competences extends Controller {
   public static void insertCompetence(Long personId, Long competenceId, int month, int year) {
     notFoundIfNull(personId);
     notFoundIfNull(competenceId);
-    showEditCompetence(personId, competenceId, year, month);
+    Person person = personDao.getPersonById(personId);
+    notFoundIfNull(person);
+    rules.checkIfPermitted(person.getOffice());
+    showEditCompetence(person, competenceId, year, month);
   }
 
   /**
@@ -577,17 +580,19 @@ public class Competences extends Controller {
    * @param month il mese
    */
   public static void editCompetence(long personId, long competenceCodeId, int year, int month) {
-    showEditCompetence(personId, competenceCodeId, year, month);
-  }
-
-  /**
-   * Form di inserimento della competenza, comune a editCompetence e insertCompetence.
-   */
-  @Util
-  static void showEditCompetence(long personId, long competenceCodeId, int year, int month) {
     Person person = personDao.getPersonById(personId);
     notFoundIfNull(person);
     rules.checkIfPermitted(person.getOffice());
+    showEditCompetence(person, competenceCodeId, year, month);
+  }
+
+  /**
+   * Form di inserimento della competenza, comune a editCompetence e insertCompetence. Il
+   * controllo dei permessi sulla sede della persona è fatto dalle azioni: così lo verifica
+   * OfficeScopedActionsCoverageTest.
+   */
+  @Util
+  static void showEditCompetence(Person person, long competenceCodeId, int year, int month) {
     checkYearMonth(year, month);
     CompetenceCode code = competenceCodeDao.getCompetenceCodeById(competenceCodeId);
     notFoundIfNull(code);
