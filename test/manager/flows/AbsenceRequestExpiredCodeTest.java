@@ -80,11 +80,26 @@ public class AbsenceRequestExpiredCodeTest extends UnitTest {
     assertFalse(absenceRequestManager.expiredCodeProblem(absenceRequest).isPresent());
   }
 
+  /**
+   * Se il codice scade dopo l'inizio la richiesta resta approvabile e, come prima, si inseriscono
+   * i giorni in cui il codice è valido.
+   */
   @Test
-  public void codeExpiringInsideTheRequestIsAProblem() {
+  public void codeExpiringInsideTheRequestIsNotAProblem() {
     AbsenceRequest absenceRequest = expiredVacationDelayRequest();
     absenceRequest.setStartAt(new LocalDateTime(2026, 6, 30, 0, 0));
     absenceRequest.setEndTo(new LocalDateTime(2026, 7, 3, 0, 0));
+    assertFalse(absenceRequestManager.expiredCodeProblem(absenceRequest).isPresent());
+  }
+
+  /**
+   * Una richiesta che inizia prima della validità del codice non si approva.
+   */
+  @Test
+  public void codeNotYetValidAtStartIsAProblem() {
+    AbsenceRequest absenceRequest = expiredVacationDelayRequest();
+    absenceRequest.setStartAt(new LocalDateTime(2025, 11, 28, 0, 0));
+    absenceRequest.setEndTo(new LocalDateTime(2025, 12, 2, 0, 0));
     assertTrue(absenceRequestManager.expiredCodeProblem(absenceRequest).isPresent());
   }
 

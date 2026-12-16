@@ -598,9 +598,10 @@ public class AbsenceRequestManager {
 
   /**
    * Problema che impedisce di approvare la richiesta: il codice di assenza della richiesta non è
-   * valido in tutti i giorni richiesti. Senza questo controllo il flusso si chiuderebbe come
-   * approvato senza inserire assenze, perché il report di inserimento segnala il codice come
-   * scaduto ma non come errore critico (#749).
+   * valido il giorno di inizio. Senza questo controllo il flusso si chiuderebbe come approvato
+   * senza inserire assenze, perché il report di inserimento segnala il codice come scaduto ma non
+   * come errore critico (#749). È il caso in cui prima la form delle assenze andava in errore;
+   * se il codice scade dopo l'inizio si inseriscono, come prima, i giorni in cui è valido.
    *
    * @param absenceRequest la richiesta
    * @return il problema, se presente
@@ -615,13 +616,12 @@ public class AbsenceRequestManager {
       return Optional.absent();
     }
     LocalDate begin = absenceRequest.startAtAsDate();
-    LocalDate end = absenceRequest.getEndTo() != null ? absenceRequest.endToAsDate() : begin;
-    if (!code.get().isExpired(begin) && !code.get().isExpired(end)) {
+    if (!code.get().isExpired(begin)) {
       return Optional.absent();
     }
     return Optional.of(String.format("Impossibile approvare la richiesta: il codice %s non è "
-        + "valido in tutti i giorni richiesti (dal %s al %s).", code.get().getCode(),
-        begin.toString("dd/MM/yyyy"), end.toString("dd/MM/yyyy")));
+        + "valido il %s, giorno di inizio della richiesta.", code.get().getCode(),
+        begin.toString("dd/MM/yyyy")));
   }
 
   /**

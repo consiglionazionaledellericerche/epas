@@ -864,6 +864,23 @@ public class AbsenceRequests extends Controller {
       validateVacationDelayRequest(absenceRequest, allDay);
     }
 
+    // Una richiesta con un codice non valido il giorno di inizio non sarebbe approvabile (#749).
+    if (absenceRequestManager.expiredCodeProblem(absenceRequest).isPresent()) {
+      Validation.addError("absenceRequest.startAt", String.format(
+          "Il codice %s non è valido il giorno di inizio della richiesta.",
+          absenceRequest.getAbsenceCode()));
+      response.status = 400;
+      boolean insertable = false;
+      flash.error(Web.msgHasErrors());
+      AbsenceForm absenceForm = absenceRequestManager.buildAbsenceForm(absenceRequest);
+      InsertReport insertReport =
+          absenceRequestManager.simulateInsert(absenceRequest, absenceForm);
+      PeriodChain periodChain = absenceService
+          .residual(absenceRequest.getPerson(), absenceForm.groupSelected, LocalDate.now());
+      render("@edit", absenceRequest, insertable, insertReport, absenceForm, periodChain,
+          allDay);
+    }
+
     // Le richieste di permesso personale devono essere inseribili per intero: i giorni oltre
     // il limite annuale non verrebbero inseriti all'approvazione della richiesta.
     if (absenceRequest.getType().equals(AbsenceRequestType.PERSONAL_PERMISSION)) {
