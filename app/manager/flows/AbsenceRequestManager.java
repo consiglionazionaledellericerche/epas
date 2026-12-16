@@ -358,6 +358,16 @@ public class AbsenceRequestManager {
   public Optional<String> checkAbsenceRequestEvent(AbsenceRequest absenceRequest, Person approver,
       AbsenceRequestEventType eventType) {
 
+    if (eventType == AbsenceRequestEventType.MANAGER_APPROVAL
+        || eventType == AbsenceRequestEventType.ADMINISTRATIVE_APPROVAL
+        || eventType == AbsenceRequestEventType.OFFICE_HEAD_APPROVAL
+        || eventType == AbsenceRequestEventType.COMPLETE) {
+      Optional<String> expiredCode = expiredCodeProblem(absenceRequest);
+      if (expiredCode.isPresent()) {
+        return expiredCode;
+      }
+    }
+
     if (eventType == AbsenceRequestEventType.STARTING_APPROVAL_FLOW) {
       if (!absenceRequest.getPerson().equals(approver)) {
         return Optional.of("Il flusso può essere avviato solamente dal diretto interessato.");
@@ -524,6 +534,12 @@ public class AbsenceRequestManager {
    */
   public Optional<InsertReport> checkAndCompleteFlow(AbsenceRequest absenceRequest) {
     if (absenceRequest.isFullyApproved() && !absenceRequest.isFlowEnded()) {
+      Optional<String> expiredCode = expiredCodeProblem(absenceRequest);
+      if (expiredCode.isPresent()) {
+        log.warn("Flusso della richiesta {} non completato: {}", absenceRequest,
+            expiredCode.get());
+        return Optional.absent();
+      }
       return Optional.of(completeFlow(absenceRequest));
     }
     return Optional.absent();
@@ -578,6 +594,34 @@ public class AbsenceRequestManager {
       consistencyManager.updatePersonSituation(absenceRequest.getPerson().id, absenceForm.from);    
     }
     return insertReport;
+  }
+
+  /**
+   * Problema che impedisce di approvare la richiesta: il codice di assenza della richiesta non è
+   * valido in tutti i giorni richiesti. Senza questo controllo il flusso si chiuderebbe come
+   * approvato senza inserire assenze, perché il report di inserimento segnala il codice come
+   * scaduto ma non come errore critico (#749).
+   *
+   * @param absenceRequest la richiesta
+   * @return il problema, se presente
+   */
+  public Optional<String> expiredCodeProblem(AbsenceRequest absenceRequest) {
+    if (absenceRequest.getAbsenceCode() == null || absenceRequest.getAbsenceCode().isBlank()
+        || absenceRequest.getStartAt() == null) {
+      return Optional.absent();
+    }
+    Optional<AbsenceType> code = absenceDao.absenceTypeByCode(absenceRequest.getAbsenceCode());
+    if (!code.isPresent()) {
+      return Optional.absent();
+    }
+    LocalDate begin = absenceRequest.startAtAsDate();
+    LocalDate end = absenceRequest.getEndTo() != null ? absenceRequest.endToAsDate() : begin;
+    if (!code.get().isExpired(begin) && !code.get().isExpired(end)) {
+      return Optional.absent();
+    }
+    return Optional.of(String.format("Impossibile approvare la richiesta: il codice %s non è "
+        + "valido in tutti i giorni richiesti (dal %s al %s).", code.get().getCode(),
+        begin.toString("dd/MM/yyyy"), end.toString("dd/MM/yyyy")));
   }
 
   /**

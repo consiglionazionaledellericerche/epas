@@ -1022,6 +1022,11 @@ public class AbsenceRequests extends Controller {
       flash.error(vacationDelayProblem.get());
       AbsenceRequests.listToApprove(absenceRequest.getType());
     }
+    Optional<String> expiredCodeProblem = absenceRequestManager.expiredCodeProblem(absenceRequest);
+    if (expiredCodeProblem.isPresent()) {
+      flash.error(expiredCodeProblem.get());
+      AbsenceRequests.listToApprove(absenceRequest.getType());
+    }
 
     boolean approved = absenceRequestManager.approval(absenceRequest, user);
 
