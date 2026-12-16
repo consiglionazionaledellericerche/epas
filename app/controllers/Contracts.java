@@ -41,6 +41,7 @@ import dao.wrapper.function.WrapperModelFunctionFactory;
 import helpers.Web;
 import it.cnr.iit.epas.DateInterval;
 import it.cnr.iit.epas.DateUtility;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import javax.inject.Inject;
@@ -295,7 +296,11 @@ public class Contracts extends Controller {
     notFoundIfNull(contract);
     notFoundIfNull(previousContract);
     rules.checkIfPermitted(contract.getPerson().getOffice());
-    Optional<LocalDate> to = contract.getEndDate() != null 
+    // il contratto precedente arriva dal form: deve essere quello della stessa persona
+    if (!previousContract.equals(personDao.getPreviousPersonContract(contract))) {
+      badRequest("Il contratto indicato non è il precedente del contratto da fondere");
+    }
+    Optional<LocalDate> to = contract.getEndDate() != null
         ? Optional.fromNullable(contract.getEndDate()) : Optional.absent();
 
     //1) si eliminano le assenze a partire da contract.beginDate
@@ -309,6 +314,18 @@ public class Contracts extends Controller {
 
     //1-bis) si salvano i tipi orario di lavoro
     Set<ContractWorkingTimeType> cwtts = Sets.newHashSet(contract. getContractWorkingTimeType());
+
+    //1-ter) se tra i due contratti c'è un intervallo, l'ultimo orario di lavoro del contratto
+    // che rimarrà lo copre fino all'inizio del contratto fuso: altrimenti quei giorni, che
+    // entrano nel contratto prorogato, resterebbero senza orario di lavoro.
+    previousContract.getContractWorkingTimeType().stream()
+        .max(Comparator.comparing(ContractWorkingTimeType::getBeginDate))
+        .filter(last -> last.getEndDate() != null
+            && last.getEndDate().isBefore(contract.getBeginDate().minusDays(1)))
+        .ifPresent(last -> {
+          last.setEndDate(contract.getBeginDate().minusDays(1));
+          last.save();
+        });
 
     //2-bis) assegno i precedenti orari di lavoro al contratto che rimarrà
     cwtts.stream().forEach(cwtt -> {

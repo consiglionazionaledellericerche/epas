@@ -142,6 +142,46 @@ public class ContractsMergeTest extends FunctionalTest {
     assertNull(Contract.<Contract>findById(second.id).getEndDate());
   }
 
+  /**
+   * Contratti non contigui: i giorni tra i due contratti, che entrano nel contratto prorogato,
+   * restano coperti dall'ultimo orario di lavoro del contratto precedente.
+   */
+  @Test
+  public void mergeWithGapLeavesNoDayWithoutWorkingTimeType() {
+    LocalDate begin = LocalDate.now().minusYears(2).withDayOfMonth(1);
+    Person person = h2Examples.normalEmployee(begin, Optional.of(begin.plusMonths(6).minusDays(1)));
+    Contract before = person.getContracts().get(0);
+    before.setContractType(CONTRACT_TYPE);
+    before.save();
+    Contract after = contract(person, begin.plusMonths(8), null, null);
+    commit();
+
+    assertStatus(302, merge(after, before));
+
+    JPA.em().clear();
+    List<ContractWorkingTimeType> cwtts =
+        ContractWorkingTimeType.find("contract.id = ?1 order by beginDate", before.id).fetch();
+    assertEquals(begin, cwtts.get(0).getBeginDate());
+    for (int i = 1; i < cwtts.size(); i++) {
+      assertEquals("giorni senza orario di lavoro tra due periodi",
+          cwtts.get(i).getBeginDate().minusDays(1), cwtts.get(i - 1).getEndDate());
+    }
+    assertNull(cwtts.get(cwtts.size() - 1).getEndDate());
+  }
+
+  /**
+   * Il contratto precedente arriva dal form: se non è il precedente del contratto da fondere la
+   * fusione viene rifiutata.
+   */
+  @Test
+  public void mergeWithWrongPreviousContractIsRejected() {
+    assertStatus(400, merge(third, first));
+
+    JPA.em().clear();
+    assertNotNull(Contract.findById(third.id));
+    assertEquals(second.getEndDate(), Contract.<Contract>findById(second.id).getEndDate());
+  }
+
   private Response merge(Contract contract, Contract previous) {
     return POST(Router.reverse("Contracts.mergeContract").url,
         ImmutableMap.of("contract.id", contract.id.toString(),
