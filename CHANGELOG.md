@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     restano escluse, perché la timbratura web non le ha mai riconosciute.
 
 ### Fixed
+  - Inserimento assenze: la pagina non va più in errore 500 se il dipendente non ha una
+    configurazione valida per i parametri ENABLE_632_CODE o ENABLE_633_CODE; un parametro mancante
+    vale come disabilitato (#842).
   - Periodi del contratto: nella fascia oraria obbligatoria, nell'orario di lavoro personalizzato e
     nel tipo orario la data di inizio è obbligatoria. Prima, senza data di inizio, i primi due
     salvataggi davano errore 500 e il terzo riusciva applicando il tipo orario a un intervallo
