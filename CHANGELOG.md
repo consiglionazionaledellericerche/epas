@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Fixed
+  - Fusione di un contratto con il precedente: non dà più errore se il contratto fuso non è l'ultimo
+    della persona e conserva i buoni pasto e gli orari di lavoro del contratto fuso, che prima
+    venivano cancellati. L'ultimo orario di lavoro del contratto precedente termina il giorno prima
+    dell'inizio del contratto fuso (#862).
+
 ## [2.47.0] 2026-12-15
 ### Changed
   - Timbratura web: ogni sede può abilitare al massimo 3 indirizzi IP. Al salvataggio sono
