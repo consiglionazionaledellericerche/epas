@@ -95,7 +95,7 @@ public class MandatoryTimeSlotShortPermissionTest extends UnitTest {
       personDayManager.checkAndManageMandatoryTimeSlot(personDay);
     }
     commit();
-    waitForJobs(completed + CONCURRENT_CHECKS);
+    waitForJobs(completed + CONCURRENT_CHECKS, personDay.id);
 
     assertOneShortPermission(personDay.id);
   }
@@ -118,7 +118,7 @@ public class MandatoryTimeSlotShortPermissionTest extends UnitTest {
     long completed = JobsPlugin.executor.getCompletedTaskCount();
     personDayManager.checkAndManageMandatoryTimeSlot(personDay);
     commit();
-    waitForJobs(completed + 1);
+    waitForJobs(completed + 1, personDay.id);
 
     assertOneShortPermission(personDay.id);
   }
@@ -158,10 +158,16 @@ public class MandatoryTimeSlotShortPermissionTest extends UnitTest {
     stamping.save();
   }
 
-  private void assertOneShortPermission(Long personDayId) {
+  private static void assertOneShortPermission(Long personDayId) {
     List<Absence> shortPermissions = shortPermissions(personDayId);
     assertEquals("un solo permesso breve", 1, shortPermissions.size());
     assertEquals(Integer.valueOf(MISSING_MINUTES), shortPermissions.get(0).getJustifiedMinutes());
+  }
+
+  private static boolean hasOneShortPermission(Long personDayId) {
+    List<Absence> shortPermissions = shortPermissions(personDayId);
+    return shortPermissions.size() == 1
+        && Integer.valueOf(MISSING_MINUTES).equals(shortPermissions.get(0).getJustifiedMinutes());
   }
 
   private static List<Absence> shortPermissions(Long personDayId) {
@@ -171,13 +177,20 @@ public class MandatoryTimeSlotShortPermissionTest extends UnitTest {
   }
 
   /**
-   * Aspetta che il pool dei job abbia completato almeno il numero di task indicato.
+   * Aspetta, al massimo {@link #WAIT_MILLIS}, che il giorno abbia il permesso breve atteso e
+   * che il pool dei job abbia completato almeno il numero di task indicato.
+   *
+   * <p>Il contatore del pool conta anche job estranei al test: da solo potrebbe far uscire
+   * dall'attesa prima del commit dei controlli. La condizione sul permesso breve da sola non
+   * aspetterebbe i controlli successivi al primo, che sono quelli che inseriscono i doppioni.
+   * Se la scadenza passa senza le due condizioni, l'asserzione successiva dice cosa manca.</p>
    */
-  private static void waitForJobs(long completedTasks) throws InterruptedException {
+  private static void waitForJobs(long completedTasks, Long personDayId)
+      throws InterruptedException {
     long deadline = System.currentTimeMillis() + WAIT_MILLIS;
-    while (JobsPlugin.executor.getCompletedTaskCount() < completedTasks) {
-      assertTrue("job del controllo della fascia non terminati in tempo",
-          System.currentTimeMillis() < deadline);
+    while (System.currentTimeMillis() < deadline
+        && (JobsPlugin.executor.getCompletedTaskCount() < completedTasks
+            || !hasOneShortPermission(personDayId))) {
       Thread.sleep(50);
     }
   }
