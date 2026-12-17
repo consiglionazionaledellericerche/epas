@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
+  - Fascia oraria obbligatoria: nello stesso giorno non vengono più inseriti più permessi brevi (PB)
+    quando il controllo della fascia parte più volte insieme; i PB doppi già presenti vengono
+    rimossi al successivo controllo del giorno (#647).
   - Ferie e permessi legge: quando il piano ferie cambia durante l'anno, le assenze che riducono
     la maturazione (ad esempio malattia del figlio senza retribuzione o aspettativa) si imputano
     al piano ferie in cui sono state prese, invece di sommarle tutte a partire dalla fine
