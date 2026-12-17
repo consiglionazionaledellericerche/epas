@@ -1608,7 +1608,8 @@ then
 end
 
 /*Con queste due regole si permette all'amministratore tecnico di accedere alla schermata delle configurazioni
-  e di poter modificare solo due parametri: l'abilitazione alla timbratura web e la specifica degli indirizzi ip.*/
+  e di vedere due parametri: l'abilitazione alla timbratura web, che può modificare, e gli indirizzi ip,
+  che può modificare solo un amministratore di sistema (onlySystemUsersCanEditRestrictedConfiguration).*/
 rule TechnicalAdmin_CanModifyConf
 when 
  $uro: UsersRolesOffices()

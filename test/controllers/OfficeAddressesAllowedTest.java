@@ -84,8 +84,8 @@ public class OfficeAddressesAllowedTest extends FunctionalTest {
   }
 
   /**
-   * Chi non è amministratore di sistema non può modificare gli indirizzi, nemmeno con un
-   * solo indirizzo valido: il valore non cambia.
+   * Chi non è amministratore di sistema, compreso l'amministratore tecnico della sede, non può
+   * modificare gli indirizzi, nemmeno con un solo indirizzo valido: il valore non cambia.
    */
   @Test
   public void officeUserCannotEdit() {
