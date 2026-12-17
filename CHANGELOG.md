@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
+  - Ricalcolo della situazione di una persona, per esempio al salvataggio di un contratto con inizio
+    molto nel passato: è molto più veloce sui periodi lunghi, con gli stessi risultati. Su una copia
+    del database di produzione il ricalcolo di un contratto di 8 anni passa da circa 6 minuti a
+    circa 20 secondi (#794).
   - Ferie e permessi legge: quando il piano ferie cambia durante l'anno, le assenze che riducono
     la maturazione (ad esempio malattia del figlio senza retribuzione o aspettativa) si imputano
     al piano ferie in cui sono state prese, invece di sommarle tutte a partire dalla fine
