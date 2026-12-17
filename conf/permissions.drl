@@ -1654,8 +1654,9 @@ end
 
 /*******************************************************************************
  * I parametri annuali sulla fruizione delle ferie e dei riposi compensativi
- * dell'anno precedente possono essere modificati solo dagli amministratori di
- * sistema (#742): gli altri utenti ne vedono il valore senza poterlo cambiare.
+ * dell'anno precedente (#742) e gli indirizzi IP abilitati alla timbratura web
+ * possono essere modificati solo dagli amministratori di sistema: gli altri
+ * utenti ne vedono il valore senza poterlo cambiare.
  ******************************************************************************/
 rule onlySystemUsersCanEditRestrictedConfiguration
 salience -10

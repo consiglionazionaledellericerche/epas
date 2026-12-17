@@ -21,6 +21,8 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import common.injection.StaticInject;
 import db.h2support.H2Examples;
+import java.util.HashMap;
+import java.util.Map;
 import javax.inject.Inject;
 import manager.configurations.EpasParam;
 import manager.configurations.EpasParam.EpasParamValueType;
@@ -30,6 +32,7 @@ import models.Configuration;
 import models.Office;
 import models.Role;
 import models.User;
+import models.UsersRolesOffices;
 import models.enumerate.AccountRole;
 import org.joda.time.LocalDate;
 import org.junit.Test;
@@ -39,8 +42,8 @@ import play.mvc.Router;
 import play.test.FunctionalTest;
 
 /**
- * Indirizzi IP abilitati alla timbratura web (#839): solo indirizzi IP singoli validi e, per chi
- * non è amministratore di sistema, al massimo {@link IpList#MAX_ADDRESSES}.
+ * Indirizzi IP abilitati alla timbratura web (#839): solo indirizzi IP singoli validi,
+ * modificabili solo dagli amministratori di sistema.
  *
  * <p>Le richieste HTTP sono eseguite in un'altra transazione: i dati preparati dal test sono
  * resi visibili con il commit della transazione corrente.</p>
@@ -81,21 +84,44 @@ public class OfficeAddressesAllowedTest extends FunctionalTest {
   }
 
   /**
-   * Tre indirizzi sono ammessi, anche separati da a capo e con duplicati.
+   * Chi non è amministratore di sistema non può modificare gli indirizzi, nemmeno con un
+   * solo indirizzo valido: il valore non cambia.
    */
   @Test
-  public void threeAddressesSaved() {
+  public void officeUserCannotEdit() {
     Office office = office();
     Configuration addresses = addressesAllowed(office);
     String username = officeUser(office);
     commit();
 
     login(username);
-    Response response = POST(updateUrl(),
-        params(addresses, "192.168.1.1\n192.168.1.2, 192.168.1.3, 192.168.1.1"));
+    // Router.reverse modifica la mappa dei parametri
+    Map<String, Object> editArgs = new HashMap<>();
+    editArgs.put("configurationId", addresses.id);
+    assertStatus(403, GET(Router.reverse("Configurations.edit", editArgs).url));
+    assertStatus(403, POST(updateUrl(), params(addresses, "192.168.1.1")));
+
+    assertEquals(ORIGINAL, fieldValue(office));
+  }
+
+  /**
+   * L'amministratore di sistema salva un numero qualunque di indirizzi, separati da virgole,
+   * spazi o a capo; i duplicati sono ignorati.
+   */
+  @Test
+  public void systemAdminSavesAnyNumberOfAddresses() {
+    Office office = office();
+    Configuration addresses = addressesAllowed(office);
+    String username = systemAdmin(office);
+    commit();
+
+    login(username);
+    Response response = POST(updateUrl(), params(addresses,
+        "192.168.1.1\n192.168.1.2, 192.168.1.3, 192.168.1.4 192.168.1.1"));
     assertStatus(302, response);
 
-    assertEquals("192.168.1.1,\n192.168.1.2,\n192.168.1.3", fieldValue(office));
+    assertEquals("192.168.1.1,\n192.168.1.2,\n192.168.1.3,\n192.168.1.4",
+        fieldValue(office));
   }
 
   /**
@@ -105,7 +131,7 @@ public class OfficeAddressesAllowedTest extends FunctionalTest {
   public void emptyListSaved() {
     Office office = office();
     Configuration addresses = addressesAllowed(office);
-    String username = officeUser(office);
+    String username = systemAdmin(office);
     commit();
 
     login(username);
@@ -114,63 +140,23 @@ public class OfficeAddressesAllowedTest extends FunctionalTest {
   }
 
   /**
-   * Con quattro indirizzi il form è ripresentato con l'errore e il valore non cambia.
-   */
-  @Test
-  public void fourAddressesRejected() {
-    Office office = office();
-    Configuration addresses = addressesAllowed(office);
-    String username = officeUser(office);
-    commit();
-
-    login(username);
-    Response response = POST(updateUrl(),
-        params(addresses, "192.168.1.1, 192.168.1.2, 192.168.1.3, 192.168.1.4"));
-    assertStatus(400, response);
-    assertTrue(getContent(response).contains("sono ammessi al massimo 3 indirizzi IP."));
-
-    assertEquals(ORIGINAL, fieldValue(office));
-  }
-
-  /**
-   * Un indirizzo non valido è rifiutato e indicato nel messaggio.
+   * Anche per l'amministratore di sistema un indirizzo non valido è rifiutato e indicato nel
+   * messaggio.
    */
   @Test
   public void invalidAddressRejected() {
-    Office office = office();
-    Configuration addresses = addressesAllowed(office);
-    String username = officeUser(office);
-    commit();
-
-    login(username);
-    Response response = POST(updateUrl(), params(addresses, "192.168.1.1, 150.217.*.*"));
-    assertStatus(400, response);
-    assertTrue(getContent(response).contains("indirizzi IP non validi: 150.217.*.*."));
-
-    assertEquals(ORIGINAL, fieldValue(office));
-  }
-
-  /**
-   * L'amministratore di sistema non ha il limite sul numero di indirizzi, ma gli indirizzi
-   * devono comunque essere validi.
-   */
-  @Test
-  public void systemAdminNotLimited() {
     Office office = office();
     Configuration addresses = addressesAllowed(office);
     String username = systemAdmin(office);
     commit();
 
     login(username);
-    Response response = POST(updateUrl(), params(addresses, "192.168.1.256, 192.168.1.1"));
+    Response response = POST(updateUrl(), params(addresses, "192.168.1.256, 150.217.*.*"));
     assertStatus(400, response);
-    assertTrue(getContent(response).contains("indirizzi IP non validi: 192.168.1.256."));
+    assertTrue(getContent(response).contains(
+        "indirizzi IP non validi: 192.168.1.256, 150.217.*.*."));
 
-    response = POST(updateUrl(),
-        params(addresses, "192.168.1.1, 192.168.1.2, 192.168.1.3, 192.168.1.4"));
-    assertStatus(302, response);
-    assertEquals("192.168.1.1,\n192.168.1.2,\n192.168.1.3,\n192.168.1.4",
-        fieldValue(office));
+    assertEquals(ORIGINAL, fieldValue(office));
   }
 
   /**
@@ -194,6 +180,33 @@ public class OfficeAddressesAllowedTest extends FunctionalTest {
     assertStatus(302, response);
     String flash = response.cookies.get("PLAY_FLASH").value;
     assertTrue(flash, flash.contains("ADDRESSES_ALLOWED"));
+  }
+
+  /**
+   * La copia delle configurazioni tra sedi non permette di aggirare il blocco: chi non è
+   * amministratore di sistema non può usarla, anche se amministra entrambe le sedi.
+   */
+  @Test
+  public void copyConfigurationNotAllowedToOfficeUser() {
+    Office source = office();
+    Configuration addresses = addressesAllowed(source);
+    addresses.setFieldValue("192.168.1.1, 192.168.1.2, 192.168.1.3, 192.168.1.4");
+    addresses.save();
+    Office destination = office();
+    User user = h2Examples.userWithOfficeRole(destination, Role.TECHNICAL_ADMIN);
+    UsersRolesOffices uro = new UsersRolesOffices();
+    uro.setUser(user);
+    uro.setOffice(source);
+    uro.setRole(Role.find("byName", Role.TECHNICAL_ADMIN).first());
+    uro.save();
+    commit();
+
+    login(user.getUsername());
+    assertStatus(403, POST(Router.reverse("Configurations.copyConfiguration").url,
+        ImmutableMap.of("sourceOffice.id", source.id.toString(),
+            "destinationOffice.id", destination.id.toString())));
+
+    assertEquals(ORIGINAL, fieldValue(destination));
   }
 
   private Office office() {
