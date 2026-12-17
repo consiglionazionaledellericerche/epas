@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     restano escluse, perché la timbratura web non le ha mai riconosciute.
 
 ### Fixed
+  - Fusione di un contratto con il precedente: non dà più errore se il contratto fuso non è l'ultimo
+    della persona e conserva i buoni pasto e gli orari di lavoro del contratto fuso, che prima
+    venivano cancellati. L'ultimo orario di lavoro del contratto precedente termina il giorno prima
+    dell'inizio del contratto fuso (#862).
   - Dopo il login gli utenti con ruoli amministrativi solo su sedi chiuse ricevevano un errore 500
     su ogni pagina: ora il menu usa la sede della persona collegata all'utente e le pagine con la
     scelta della persona aperte su sé stessi non vanno in errore quando non ci sono persone da
