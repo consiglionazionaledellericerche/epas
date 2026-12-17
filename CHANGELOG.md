@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Fixed
+  - Periodi del contratto: nella fascia oraria obbligatoria, nell'orario di lavoro personalizzato e
+    nel tipo orario la data di inizio è obbligatoria. Prima, senza data di inizio, i primi due
+    salvataggi davano errore 500 e il terzo riusciva applicando il tipo orario a un intervallo
+    sbagliato (#834).
+
 ## [2.47.0] 2026-12-15
 ### Changed
   - Timbratura web: ogni sede può abilitare al massimo 3 indirizzi IP. Al salvataggio sono
