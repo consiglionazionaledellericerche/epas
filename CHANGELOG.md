@@ -5,6 +5,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+  - Timbratura web: gli indirizzi IP abilitati della sede possono essere modificati solo dagli
+    amministratori di sistema, al posto del limite di 3 indirizzi per sede introdotto con #839;
+    l'amministratore tecnico della sede continua a vederli e a poter abilitare o disabilitare la
+    timbratura web. L'evoluzione 236 ripristina dallo storico della configurazione gli indirizzi
+    tolti dall'evoluzione 232, solo per le sedi in cui il parametro non è stato modificato dopo; le
+    voci che non sono indirizzi IP singoli (sottoreti, caratteri jolly, indirizzi incompleti)
+    restano escluse, perché la timbratura web non le ha mai riconosciute.
+
 ### Fixed
   - Ferie e permessi legge: quando il piano ferie cambia durante l'anno, le assenze che riducono
     la maturazione (ad esempio malattia del figlio senza retribuzione o aspettativa) si imputano
