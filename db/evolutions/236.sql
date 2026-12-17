@@ -10,10 +10,13 @@
 -- - il valore attuale è esattamente quello che la 232 ricava dalla voce precedente dello
 --   storico (i primi 3 indirizzi validi);
 -- - la voce precedente ha più indirizzi validi.
--- La revisione della 232 si riconosce perché è l'ultima, fino al giorno dopo l'applicazione
--- della 232, senza utente e con solo righe di ADDRESSES_ALLOWED: nessun'altra evoluzione
--- scrive questo parametro e i salvataggi dall'applicazione registrano l'utente. Così una lista
--- ridotta a mano ai primi 3 indirizzi prima della 232 non viene ripristinata.
+-- Le revisioni della 232 si riconoscono perché sono intorno al giorno della sua applicazione,
+-- senza utente e con solo righe di ADDRESSES_ALLOWED: nessun'altra evoluzione scrive questo
+-- parametro e i salvataggi dall'applicazione registrano l'utente. Così una lista ridotta a mano
+-- ai primi 3 indirizzi prima della 232 non viene ripristinata. Si accettano tutte le revisioni
+-- con queste caratteristiche, non solo l'ultima: un job che nello stesso periodo crea il
+-- parametro mancante di una sede scrive una revisione simile, che però non ha una voce
+-- precedente da ripristinare.
 -- Le configurazioni modificate dopo la 232 non si toccano. Le voci che non sono indirizzi IP
 -- singoli (sottoreti, caratteri jolly, indirizzi incompleti) restano fuori, come nella 232: la
 -- timbratura web confronta l'indirizzo del client per uguaglianza e non le ha mai usate.
@@ -53,7 +56,7 @@ $$ LANGUAGE sql;
 
 CREATE TEMPORARY TABLE addresses_allowed_restored AS
 WITH evolution_232 AS (
-  SELECT MAX(r.rev) AS rev
+  SELECT r.rev
   FROM revinfo r
     JOIN play_evolutions e ON e.id = 232
   WHERE r.owner_id IS NULL
@@ -81,7 +84,7 @@ WITH evolution_232 AS (
     JOIN last_history l ON l.id = c.id
     JOIN previous_history p ON p.id = c.id
   WHERE c.epas_param = 'ADDRESSES_ALLOWED'
-    AND l._revision = (SELECT rev FROM evolution_232)
+    AND l._revision IN (SELECT rev FROM evolution_232)
     AND l.field_value IS NOT DISTINCT FROM c.field_value
 )
 SELECT id, restored_value AS field_value FROM candidates
