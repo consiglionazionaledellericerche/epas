@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Fixed
+  - Inserimento assenze: la pagina non va più in errore 500 se il dipendente non ha una
+    configurazione valida per i parametri ENABLE_632_CODE o ENABLE_633_CODE; un parametro mancante
+    vale come disabilitato (#842).
+
 ## [2.47.0] 2026-12-15
 ### Changed
   - Timbratura web: ogni sede può abilitare al massimo 3 indirizzi IP. Al salvataggio sono
