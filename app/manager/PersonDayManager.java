@@ -43,6 +43,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 import javax.inject.Inject;
+import javax.persistence.LockModeType;
 import lombok.val;
 import lombok.extern.slf4j.Slf4j;
 import manager.configurations.ConfigurationManager;
@@ -72,6 +73,7 @@ import org.joda.time.LocalDate;
 import org.joda.time.LocalDateTime;
 import org.joda.time.LocalTime;
 import org.joda.time.MonthDay;
+import play.db.jpa.JPA;
 import play.jobs.Job;
 
 /**
@@ -1891,7 +1893,11 @@ public class PersonDayManager {
     AfterCommitJobs.schedule(new Job<Void>() {
       @Override
       public void doJob() {
-        final PersonDay personDay = PersonDay.findById(personDayId);
+        // Lock sul person day fino alla fine della transazione del job: i controlli dello
+        // stesso giorno, anche avviati da transazioni diverse, girano uno alla volta e ognuno
+        // legge le assenze salvate dal precedente, senza inserire un secondo permesso breve.
+        final PersonDay personDay = JPA.em()
+            .find(PersonDay.class, personDayId, LockModeType.PESSIMISTIC_WRITE);
         if (personDay == null) {
           log.debug("Controllo della fascia obbligatoria ignorato: person day id={} non trovato",
               personDayId);
@@ -1923,9 +1929,18 @@ public class PersonDayManager {
         //rispettata anche in presenta di timbrature
         boolean isAllDayAbsencePresent = isAllDayAbsences(personDay); 
 
-        val previousShortPermission = 
-            personDay.getAbsences().stream().filter(a -> a.getAbsenceType().getCode()
-                .equals("PB")).findFirst();
+        val shortPermissions = personDay.getAbsences().stream()
+            .filter(a -> a.getAbsenceType().getCode().equals("PB"))
+            .collect(Collectors.toList());
+        // Permessi brevi doppi inseriti da controlli concorrenti prima del lock: ne resta uno
+        for (int i = 1; i < shortPermissions.size(); i++) {
+          Absence duplicate = shortPermissions.get(i);
+          removeShortPermission(personDay, duplicate);
+          log.warn("Rimosso permesso breve doppio di {} minuti nel giorno {} per {}",
+              duplicate.getJustifiedMinutes(), personDay.getDate(),
+              personDay.getPerson().getFullname());
+        }
+        val previousShortPermission = shortPermissions.stream().findFirst();
 
         if (inShift || isAllDayAbsencePresent || personDay.isHoliday()) {
           if (previousShortPermission.isPresent()) {
