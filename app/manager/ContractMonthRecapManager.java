@@ -584,8 +584,11 @@ public class ContractMonthRecapManager {
                   .get(date.getDayOfWeek() - 1);
 
               Preconditions.checkState(wttd.getDayOfWeek() == date.getDayOfWeek());
-              cmr.setRiposiCompensativiMinuti(cmr.getRiposiCompensativiMinuti() 
-                  + wttd.getWorkingTime());
+              // Con l'orario di allattamento il 91 toglie l'orario normale (#846)
+              cmr.setRiposiCompensativiMinuti(cmr.getRiposiCompensativiMinuti()
+                  + cwtt.getWorkingTimeType().fullDayAbsenceTime(
+                      riposo.getAbsenceType() == null ? null : riposo.getAbsenceType().getCode(),
+                      date, wttd.getWorkingTime()));
               cmr.setRecoveryDayUsed(cmr.getRecoveryDayUsed() + 1);
             }
           }
@@ -598,9 +601,12 @@ public class ContractMonthRecapManager {
           absenceDao.absenceInPeriod(cmr.person, begin, end, "91");
 
       for (Absence abs : riposi) {
-        cmr.setRiposiCompensativiMinuti(cmr.getRiposiCompensativiMinuti() 
-            + wrapperFactory.create(abs.getPersonDay())
-            .getWorkingTimeTypeDay().get().getWorkingTime());
+        WorkingTimeTypeDay wttd = wrapperFactory.create(abs.getPersonDay())
+            .getWorkingTimeTypeDay().get();
+        // Con l'orario di allattamento il 91 toglie l'orario normale (#846)
+        cmr.setRiposiCompensativiMinuti(cmr.getRiposiCompensativiMinuti()
+            + wttd.getWorkingTimeType().fullDayAbsenceTime(abs.getAbsenceType().getCode(),
+                abs.getAbsenceDate(), wttd.getWorkingTime()));
         cmr.setRecoveryDayUsed(cmr.getRecoveryDayUsed() + 1);
       }
 

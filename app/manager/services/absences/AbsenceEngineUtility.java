@@ -265,8 +265,11 @@ public class AbsenceEngineUtility {
               return 0;
             }
           }
-          return cwtt.getWorkingTimeType().getWorkingTimeTypeDays().get(date.getDayOfWeek() - 1)
-              .getWorkingTime();
+          // Con l'orario di allattamento il 631G toglie l'orario normale (#846)
+          return cwtt.getWorkingTimeType().fullDayAbsenceTime(
+              absence.getAbsenceType() == null ? null : absence.getAbsenceType().getCode(), date,
+              cwtt.getWorkingTimeType().getWorkingTimeTypeDays().get(date.getDayOfWeek() - 1)
+                  .getWorkingTime());
         }
       }
     }
