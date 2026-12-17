@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Competenze: l'inserimento e la modifica di una competenza con anno o mese non validi rispondono
     con un errore 400 invece di un errore 500, e la pagina di inserimento di una nuova competenza
     non va più in errore (#760).
+  - Ferie e permessi legge: quando il piano ferie cambia durante l'anno, le assenze che riducono
+    la maturazione (ad esempio malattia del figlio senza retribuzione o aspettativa) si imputano
+    al piano ferie in cui sono state prese, invece di sommarle tutte a partire dalla fine
+    dell'anno. Ogni piano ferie viene ridotto solo dalle sue assenze e i giorni che non bastano
+    ad azzerare un periodo di maturazione non passano all'altro piano. Con un solo piano ferie
+    nell'anno il calcolo non cambia. L'integrazione al minimo annuale prevista quando il cambio
+    di piano fa maturare meno giorni del piano più basso non viene tolta dalle riduzioni, salvo
+    che le assenze coprano tutto l'anno. La colonna "Giorni riduzione" del riepilogo ferie
+    mostra i giorni imputati a ogni periodo.
 
 ## [2.47.0] 2026-12-15
 ### Changed
