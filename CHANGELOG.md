@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Fixed
+  - Dopo il login gli utenti con ruoli amministrativi solo su sedi chiuse ricevevano un errore 500
+    su ogni pagina: ora il menu usa la sede della persona collegata all'utente e le pagine con la
+    scelta della persona aperte su sé stessi non vanno in errore quando non ci sono persone da
+    proporre (#833).
+
 ## [2.47.0] 2026-12-15
 ### Changed
   - Timbratura web: ogni sede può abilitare al massimo 3 indirizzi IP. Al salvataggio sono
