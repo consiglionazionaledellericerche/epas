@@ -623,6 +623,9 @@ public class Contracts extends Controller {
     IWrapperContract wrappedContract = wrapperFactory.create(cwtt.getContract());
     Contract contract = cwtt.getContract();
 
+    // Senza data di inizio isDateIntoInterval la tratta come illimitata e il periodo verrebbe
+    // salvato su un intervallo sbagliato (#834).
+    Validation.required("cwtt.beginDate", cwtt.getBeginDate());
     if (!Validation.hasErrors()) {
       if (!DateUtility.isDateIntoInterval(cwtt.getBeginDate(),
           wrappedContract.getContractDateInterval())) {
@@ -713,6 +716,9 @@ public class Contracts extends Controller {
     IWrapperContract wrappedContract = wrapperFactory.create(pwt.getContract());
     Contract contract = pwt.getContract();
         
+    // Senza data di inizio isDateIntoInterval la tratta come illimitata e il controllo delle
+    // sovrapposizioni va in NullPointerException (#834).
+    Validation.required("pwt.beginDate", pwt.getBeginDate());
     if (!Validation.hasErrors()) {
       if (!DateUtility.isDateIntoInterval(pwt.getBeginDate(),
           wrappedContract.getContractDateInterval())) {
@@ -855,6 +861,9 @@ public class Contracts extends Controller {
     IWrapperContract wrappedContract = wrapperFactory.create(cmts.getContract());
     Contract contract = cmts.getContract();
 
+    // Senza data di inizio isDateIntoInterval la tratta come illimitata e il controllo delle
+    // sovrapposizioni va in NullPointerException (#834).
+    Validation.required("cmts.beginDate", cmts.getBeginDate());
     if (!Validation.hasErrors()) {
       if (!DateUtility.isDateIntoInterval(cmts.getBeginDate(),
           wrappedContract.getContractDateInterval())) {

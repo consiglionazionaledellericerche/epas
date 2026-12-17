@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     restano escluse, perché la timbratura web non le ha mai riconosciute.
 
 ### Fixed
+  - Periodi del contratto: nella fascia oraria obbligatoria, nell'orario di lavoro personalizzato e
+    nel tipo orario la data di inizio è obbligatoria. Prima, senza data di inizio, i primi due
+    salvataggi davano errore 500 e il terzo riusciva applicando il tipo orario a un intervallo
+    sbagliato (#834).
   - Fusione di un contratto con il precedente: non dà più errore se il contratto fuso non è l'ultimo
     della persona e conserva i buoni pasto e gli orari di lavoro del contratto fuso, che prima
     venivano cancellati. L'ultimo orario di lavoro del contratto precedente termina il giorno prima
