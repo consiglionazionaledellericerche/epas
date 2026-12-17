@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Fixed
+  - Inserimento assenze: un gruppo con tutti i codici scaduti alla data (per esempio la proroga
+    delle ferie di un anno passato) non dà più errore 500. L'elenco dei gruppi non propone quelli
+    senza codici utilizzabili alla data e, se il gruppo è comunque selezionato, il riepilogo
+    dell'inserimento ne segnala la scadenza (#745).
+  - Richieste di ferie prorogate: scaduto il codice di proroga non si può più avviare una nuova
+    richiesta, e una richiesta con un codice non valido il giorno di inizio non si salva né si
+    approva, invece di dare errore (#749).
+
 ## [2.47.0] 2026-12-15
 ### Changed
   - Timbratura web: ogni sede può abilitare al massimo 3 indirizzi IP. Al salvataggio sono
