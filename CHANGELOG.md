@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     restano escluse, perché la timbratura web non le ha mai riconosciute.
 
 ### Fixed
+  - Dopo il login gli utenti con ruoli amministrativi solo su sedi chiuse ricevevano un errore 500
+    su ogni pagina: ora il menu usa la sede della persona collegata all'utente e le pagine con la
+    scelta della persona aperte su sé stessi non vanno in errore quando non ci sono persone da
+    proporre (#833).
   - Ferie e permessi legge: quando il piano ferie cambia durante l'anno, le assenze che riducono
     la maturazione (ad esempio malattia del figlio senza retribuzione o aspettativa) si imputano
     al piano ferie in cui sono state prese, invece di sommarle tutte a partire dalla fine
