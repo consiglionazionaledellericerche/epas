@@ -27,6 +27,7 @@ import models.Person;
 import models.PersonDay;
 import models.Stamping;
 import models.Stamping.WayType;
+import org.hibernate.proxy.HibernateProxy;
 import org.joda.time.Days;
 import org.joda.time.LocalDate;
 import org.joda.time.LocalTime;
@@ -120,6 +121,33 @@ public class MonthlyRecomputationTest extends UnitTest {
         personDayDao.getPersonDayById(callerDay.id).getNote());
     assertEquals("nota dopo il ricalcolo",
         ((Stamping) Stamping.findById(callerStamping.id)).getNote());
+  }
+
+  /**
+   * Il person day che il chiamante raggiunge da una sua timbratura è un proxy (relazione LAZY):
+   * anche così resta gestito e le modifiche fatte dopo il ricalcolo vengono salvate.
+   */
+  @Test
+  public void callerProxyStaysManaged() {
+    Person person = employeeWithStampings();
+    Long stampingId = personDayDao.getPersonDay(person, WORKED_DAYS[2]).get()
+        .getStampings().get(0).id;
+    JPA.em().clear();
+    Stamping callerStamping = Stamping.findById(stampingId);
+    PersonDay callerDay = callerStamping.getPersonDay();
+    assertTrue("il chiamante ha un proxy", callerDay instanceof HibernateProxy);
+
+    consistencyManager.updatePersonSituation(person.id, FROM);
+
+    assertTrue("person day del chiamante gestito", JPA.em().contains(callerDay));
+    callerDay.setNote("nota dopo il ricalcolo");
+    callerDay.save();
+    JPA.em().flush();
+    JPA.em().clear();
+
+    // su un proxy il campo id non è valorizzato: serve il getter
+    assertEquals("nota dopo il ricalcolo",
+        personDayDao.getPersonDayById(callerDay.getId()).getNote());
   }
 
   /**

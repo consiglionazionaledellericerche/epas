@@ -69,7 +69,10 @@ import models.base.IPropertiesInPeriodOwner;
 import models.enumerate.MealTicketBehaviour;
 import org.hibernate.FlushMode;
 import org.hibernate.Session;
+import org.hibernate.engine.spi.EntityEntry;
+import org.hibernate.engine.spi.PersistenceContext;
 import org.hibernate.engine.spi.SessionImplementor;
+import org.hibernate.proxy.HibernateProxy;
 import org.joda.time.LocalDate;
 import org.joda.time.LocalDateTime;
 import org.joda.time.LocalTime;
@@ -443,8 +446,8 @@ public class ConsistencyManager {
   /**
    * Salva i person day già ricalcolati e li toglie dal contesto di persistenza, insieme a
    * timbrature, assenze e problemi, che non hanno il cascade DETACH. Restano gestiti il giorno
-   * precedente, che serve al calcolo del giorno successivo, e le entità che il chiamante aveva
-   * già nel contesto, che potrebbe ancora usare e modificare.
+   * precedente, che serve al calcolo del giorno successivo, e le entità che il chiamante può
+   * avere in mano (vedi {@link #isCallers}), che potrebbe ancora usare e modificare.
    *
    * @param computed i person day ricalcolati, svuotato e poi riempito con il solo previous
    * @param previous l'ultimo person day ricalcolato
@@ -457,13 +460,15 @@ public class ConsistencyManager {
     }
     final EntityManager em = JPA.em();
     em.flush();
+    final PersistenceContext context =
+        em.unwrap(SessionImplementor.class).getPersistenceContext();
     for (PersonDay personDay : computed) {
-      if (personDay == previous || callerEntities.contains(personDay)) {
+      if (personDay == previous || isCallers(personDay, callerEntities, context)) {
         continue;
       }
-      detachUnlessCallers(em, personDay.getStampings(), callerEntities);
-      detachUnlessCallers(em, personDay.getAbsences(), callerEntities);
-      detachUnlessCallers(em, personDay.getTroubles(), callerEntities);
+      detachUnlessCallers(em, personDay.getStampings(), callerEntities, context);
+      detachUnlessCallers(em, personDay.getAbsences(), callerEntities, context);
+      detachUnlessCallers(em, personDay.getTroubles(), callerEntities, context);
       em.detach(personDay);
     }
     computed.clear();
@@ -473,12 +478,30 @@ public class ConsistencyManager {
   }
 
   private static void detachUnlessCallers(EntityManager em, List<?> entities,
-      Set<Object> callerEntities) {
+      Set<Object> callerEntities, PersistenceContext context) {
     for (Object entity : entities) {
-      if (!callerEntities.contains(entity)) {
+      if (!isCallers(entity, callerEntities, context)) {
         em.detach(entity);
       }
     }
+  }
+
+  /**
+   * Se l'entità può essere in mano al chiamante: era nel contesto prima del ricalcolo, oppure
+   * nel contesto c'è un suo proxy. Un'entità raggiunta da una relazione LAZY (per esempio il
+   * person day di una timbratura) è un proxy, che non compare tra le entità del contesto, e la
+   * query del ricalcolo restituisce quel proxy invece dell'istanza.
+   */
+  private static boolean isCallers(Object entity, Set<Object> callerEntities,
+      PersistenceContext context) {
+    final Object instance = entity instanceof HibernateProxy
+        ? ((HibernateProxy) entity).getHibernateLazyInitializer().getImplementation()
+        : entity;
+    if (callerEntities.contains(instance)) {
+      return true;
+    }
+    final EntityEntry entry = context.getEntry(instance);
+    return entry != null && context.getProxy(entry.getEntityKey()) != null;
   }
 
   /**
