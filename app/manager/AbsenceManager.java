@@ -301,9 +301,12 @@ public class AbsenceManager {
       int residualMinutes = recap.get().getRemainingMinutesCurrentYear()
           + recap.get().getRemainingMinutesLastYear();
 
-      return residualMinutes >= workingTimeTypeDao
-          .getWorkingTimeType(date, contract.getPerson()).get().getWorkingTimeTypeDays()
-          .get(date.getDayOfWeek() - 1).getWorkingTime();
+      WorkingTimeType wtt = workingTimeTypeDao
+          .getWorkingTimeType(date, contract.getPerson()).get();
+      // Con l'orario di allattamento il 91 toglie l'orario normale (#846)
+      return residualMinutes >= wtt.fullDayAbsenceTime(
+          AbsenceTypeMapping.RIPOSO_COMPENSATIVO.getCode(), date,
+          wtt.getWorkingTimeTypeDays().get(date.getDayOfWeek() - 1).getWorkingTime());
     }
     return false;
   }
