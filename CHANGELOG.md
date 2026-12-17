@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
+  - Menu dei flussi di lavoro: il numero sul menu conta solo le richieste da approvare delle voci
+    che l'utente vede; per esempio non conta più le richieste di telelavoro quando i flussi
+    informativi della sede sono disattivati (#725).
   - Ferie e permessi legge: quando il piano ferie cambia durante l'anno, le assenze che riducono
     la maturazione (ad esempio malattia del figlio senza retribuzione o aspettativa) si imputano
     al piano ferie in cui sono state prese, invece di sommarle tutte a partire dalla fine
