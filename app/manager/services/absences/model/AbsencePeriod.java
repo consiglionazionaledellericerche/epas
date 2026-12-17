@@ -33,6 +33,7 @@ import manager.services.absences.AbsenceEngineUtility;
 import manager.services.absences.errors.ErrorsBox;
 import models.Person;
 import models.PersonDay;
+import models.VacationPeriod;
 import models.absences.Absence;
 import models.absences.AbsenceTrouble.AbsenceProblem;
 import models.absences.AbsenceType;
@@ -103,6 +104,12 @@ public class AbsencePeriod {
   public int vacationAmountBeforeInitializationPatch = 0;
   //VacationPeriod che ha generato il period
   public VacationCode vacationCode;
+  //Piano ferie che ha generato il period: le riduzioni si imputano per singolo piano ferie
+  public VacationPeriod vacationPeriod;
+  //Giorni di assenza che riducono la maturazione imputati al period
+  public int reducingDays = 0;
+  //Integrazione al minimo annuale (fix caso sfortunato): non viene tolta dalle riduzioni
+  public int unluckyIntegration = 0;
   // Se il period è stato splittato perchè a cavallo del primo anno contratto
   public AbsencePeriod splittedWith;
   
