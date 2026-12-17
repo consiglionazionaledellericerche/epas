@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Fixed
+  - Competenze: l'inserimento e la modifica di una competenza con anno o mese non validi rispondono
+    con un errore 400 invece di un errore 500, e la pagina di inserimento di una nuova competenza
+    non va più in errore (#760).
+
 ## [2.47.0] 2026-12-15
 ### Changed
   - Timbratura web: ogni sede può abilitare al massimo 3 indirizzi IP. Al salvataggio sono
