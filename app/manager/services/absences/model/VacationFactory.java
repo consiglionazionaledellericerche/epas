@@ -36,6 +36,7 @@ import models.Contract;
 import models.Office;
 import models.Person;
 import models.VacationPeriod;
+import models.absences.Absence;
 import models.absences.AbsenceType;
 import models.absences.AmountType;
 import models.absences.GroupAbsenceType;
@@ -325,6 +326,8 @@ public class VacationFactory {
       int previousFixed = periods.get(0)
           .computePeriodTakableAmount(TakeCountBehaviour.period, null) / 100; //ex: 300 / 100
       int newAmount = previousFixed + lowerLimitSelected - totalTakable;
+      //l'integrazione è una garanzia annuale: le riduzioni del primo piano ferie non la toccano
+      periods.get(0).unluckyIntegration = lowerLimitSelected - totalTakable;
       periods.get(0).setFixedPeriodTakableAmount(newAmount);
       periods.get(0).vacationAmountBeforeFixPostPartum = newAmount;
       periods.get(0).vacationAmountBeforeInitializationPatch = newAmount;
@@ -377,41 +380,81 @@ public class VacationFactory {
       return periods;
     }
     
-    //Un algoritmo elegante...
-    //Contare i giorni di postPartum appartenenti ai periods, e svuotare (partendo dal fondo)
-    //i periods di dimensione completamente contenuta nel numero di giorni calcolati.
-
     LocalDate beginPostPartum = periods.get(0).from;
     LocalDate endPostPartum = periods.get(periods.size() - 1).to;
     // FIXME a volte il ritorno del dao è absent e schianta la get()
     GroupAbsenceType reducingGroup = absenceComponentDao
         .groupAbsenceTypeByName(DefaultGroup.RIDUCE_FERIE_CNR.name()).get();
-    periods.get(0).reducingAbsences = absenceComponentDao.orderedAbsences(person, 
-        beginPostPartum, endPostPartum, 
+    periods.get(0).reducingAbsences = absenceComponentDao.orderedAbsences(person,
+        beginPostPartum, endPostPartum,
         reducingGroup.getTakableAbsenceBehaviour().getTakableCodes());
-    int postPartum = periods.get(0).reducingAbsences.size();
-    if (postPartum == 0) {
+    if (periods.get(0).reducingAbsences.isEmpty()) {
       return periods;
     }
-    int index = periods.size() - 1; //a way to navigate the periods desc... 
-    while (postPartum > 0 && index >= 0) {
-      AbsencePeriod lastPeriod = periods.get(index);
-      index--;
-      int days = DateUtility.daysInInterval(lastPeriod.periodInterval());
-      if (postPartum >= days) {
-        postPartum = postPartum - days;
-        int previousAmount = lastPeriod
-            .computePeriodTakableAmount(TakeCountBehaviour.period, null) / 100;
-        lastPeriod.vacationAmountBeforeFixPostPartum = previousAmount;
-        lastPeriod.vacationAmountBeforeInitializationPatch = 0;
-        lastPeriod.setFixedPeriodTakableAmount(0);
-      } else {
-        break;
-      }
-    }
+    applyReducingDays(periods, periods.get(0).reducingAbsences.stream()
+        .map(Absence::getAbsenceDate).collect(Collectors.toList()));
 
     return periods;
 
+  }
+
+  /**
+   * Imputa le assenze che riducono la maturazione ai periods del piano ferie in cui sono state
+   * prese: ogni piano ferie dell'anno matura la sua quota di ferie (o permessi) e viene ridotto
+   * soltanto dalle assenze che ricadono nel suo intervallo.
+   * All'interno di un piano ferie si svuotano, partendo dal fondo, i periods di dimensione
+   * completamente contenuta nel numero di giorni di riduzione del piano. I giorni che non
+   * bastano a coprire un period non passano agli altri piani ferie.
+   * Un period svuotato conserva l'eventuale integrazione al minimo annuale (fix del caso
+   * sfortunato), che è una garanzia per l'intero anno, salvo che le riduzioni svuotino tutti i
+   * periods dell'anno.
+   *
+   * @param periods i periods di maturazione dell'anno, in ordine cronologico
+   * @param reducingDates le date delle assenze che riducono la maturazione
+   */
+  static void applyReducingDays(List<AbsencePeriod> periods, List<LocalDate> reducingDates) {
+    int groupEnd = periods.size() - 1;
+    while (groupEnd >= 0) {
+      VacationPeriod vacationPeriod = periods.get(groupEnd).vacationPeriod;
+      int groupBegin = groupEnd;
+      while (groupBegin > 0 && periods.get(groupBegin - 1).vacationPeriod == vacationPeriod) {
+        groupBegin--;
+      }
+      DateInterval groupInterval = new DateInterval(periods.get(groupBegin).from,
+          periods.get(groupEnd).to);
+      int reducingDays = (int) reducingDates.stream()
+          .filter(date -> DateUtility.isDateIntoInterval(date, groupInterval)).count();
+
+      for (int index = groupEnd; index >= groupBegin && reducingDays > 0; index--) {
+        AbsencePeriod period = periods.get(index);
+        int days = DateUtility.daysInInterval(period.periodInterval());
+        if (reducingDays < days) {
+          //giorni non sufficienti a svuotare il period: restano imputati per la visualizzazione
+          period.reducingDays = reducingDays;
+          break;
+        }
+        period.reducingDays = days;
+        reducingDays = reducingDays - days;
+        int previousAmount = period.getFixedPeriodTakableAmount() / 100;
+        period.vacationAmountBeforeFixPostPartum = previousAmount;
+        period.vacationAmountBeforeInitializationPatch = period.unluckyIntegration;
+        period.setFixedPeriodTakableAmount(period.unluckyIntegration);
+      }
+      groupEnd = groupBegin - 1;
+    }
+
+    //se le riduzioni hanno svuotato tutti i periods dell'anno non è maturato nulla: non c'è un
+    //minimo annuale da garantire e l'integrazione si perde con il resto.
+    boolean allEmptied = periods.stream().allMatch(period ->
+        period.reducingDays >= DateUtility.daysInInterval(period.periodInterval()));
+    if (allEmptied) {
+      for (AbsencePeriod period : periods) {
+        if (period.unluckyIntegration > 0) {
+          period.vacationAmountBeforeInitializationPatch = 0;
+          period.setFixedPeriodTakableAmount(0);
+        }
+      }
+    }
   }
   
   /**
@@ -547,6 +590,7 @@ public class VacationFactory {
       AbsencePeriod absencePeriod = period(person, contract, group, date, endYear, 
           takableCodes, takenCodes, yearPortion.days, yearPortion.amount);
       absencePeriod.vacationCode = vacationPeriod.getVacationCode();
+      absencePeriod.vacationPeriod = vacationPeriod;
       periods.add(absencePeriod);
       date = absencePeriod.to.plusDays(1);
       if (date.isAfter(endYear)) {
