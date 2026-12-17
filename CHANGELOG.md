@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Fixed
+  - Richieste di assenza: aprire una richiesta incompleta non dà più errore 500. Se mancano la
+    persona, il tipo o il gruppo di assenza la risposta è 400; se mancano le date, anche per le
+    ferie prorogate, il form viene ripresentato (#843).
+
 ## [2.47.0] 2026-12-15
 ### Changed
   - Timbratura web: ogni sede può abilitare al massimo 3 indirizzi IP. Al salvataggio sono
