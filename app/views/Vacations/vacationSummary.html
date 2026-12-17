@@ -133,8 +133,9 @@
 	     <p>Sono stati calcolati <strong>${vacationSummary.total()}</strong> giorni totali.<br>
 	     I giorni totali di maturazione per l'anno ${vacationSummary.year} sono <strong>${vacationSummary.accruedDayTotal()}</strong>.<br>
 	     #{if !vacationSummary.postPartum().empty }
-	     Dai giorni dell'anno sono sottratti <strong>${vacationSummary.postPartum().size()}</strong> giorni di assenza usufruiti 
-	        che non contribuiranno alla maturazione.
+	     Ci sono <strong>${vacationSummary.postPartum().size()}</strong> giorni di assenza che riducono la maturazione:
+	        sono imputati al piano ferie in cui sono stati presi e annullano, partendo dalla fine del piano,
+	        le ferie maturate nei periodi che coprono interamente.
 	     #{/if}   
 	     </p>
 	   
@@ -175,7 +176,7 @@
 	             (${vacationSummary.subDayPostPartumProgression(period)})
 	             #{if vacationSummary.subDayToFixPostPartum(period) > 0}
 	             <span class="text-warning"><i class="fa fa-exclamation-triangle" 
-                                 popover-hover data-content="Utilizzando ulteriori ${vacationSummary.subDayToFixPostPartum(period)} giorni di riduzione si perderà il diritto ad utilizzare i ${vacationSummary.subAmountBeforeFixedPostPartum(period)} giorni maturati in questo periodo."></i>
+                                 popover-hover data-content="Utilizzando ulteriori ${vacationSummary.subDayToFixPostPartum(period)} giorni di riduzione si perderà il diritto ad utilizzare i ${vacationSummary.subAmountLostByPostPartum(period)} giorni maturati in questo periodo."></i>
 	             </span>
 	             #{/if}
 	           #{/if}
@@ -195,8 +196,9 @@
          <p>Sono stati calcolati <strong>${vacationSummary.accrued()}</strong> giorni maturati alla data di oggi.<br>
 	     I giorni di maturazione trascorsi per l'anno ${vacationSummary.year} sono <strong>${vacationSummary.accruedDay()}</strong>.<br>
 	     #{if !vacationSummary.postPartum().empty }
-            Dai giorni dell'anno sono sottratti <strong>${vacationSummary.postPartum().size()}</strong> giorni di assenza usufruiti 
-	        che non contribuiranno alla maturazione.
+            Ci sono <strong>${vacationSummary.postPartum().size()}</strong> giorni di assenza che riducono la maturazione:
+	        sono imputati al piano ferie in cui sono stati presi e annullano, partendo dalla fine del piano,
+	        le ferie maturate nei periodi che coprono interamente.
 	     #{/if}   
 	     </p>
 	   
@@ -240,7 +242,7 @@
 	             (${vacationSummary.subDayPostPartumProgression(period)})
 	             #{if vacationSummary.subDayToFixPostPartum(period) > 0}
 	             <span class="text-warning"><i class="fa fa-exclamation-triangle" 
-                 popover-hover data-content="Utilizzando ulteriori ${vacationSummary.subDayToFixPostPartum(period)} giorni di riduzione si perderà il diritto ad utilizzare i ${vacationSummary.subAmountBeforeFixedPostPartum(period)} giorni maturati in questo periodo."></i>
+                 popover-hover data-content="Utilizzando ulteriori ${vacationSummary.subDayToFixPostPartum(period)} giorni di riduzione si perderà il diritto ad utilizzare i ${vacationSummary.subAmountLostByPostPartum(period)} giorni maturati in questo periodo."></i>
 	             </span>
 	             #{/if}
 	           #{/if}
