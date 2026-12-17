@@ -157,9 +157,6 @@ public class Configurations extends Controller {
         if (!invalidAddresses.isEmpty()) {
           Validation.addError("configurationDto.stringNewValue",
               "indirizzi IP non validi: " + String.join(", ", invalidAddresses) + ".");
-        } else if (ipList.ipList.size() > IpList.MAX_ADDRESSES && !isSystemAdmin()) {
-          Validation.addError("configurationDto.stringNewValue",
-              "sono ammessi al massimo " + IpList.MAX_ADDRESSES + " indirizzi IP.");
         } else {
           newConfiguration = configurationManager.updateIpList(epasParam,
               configuration.getOwner(), ipList.ipList,

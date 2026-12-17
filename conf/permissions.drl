@@ -1608,7 +1608,8 @@ then
 end
 
 /*Con queste due regole si permette all'amministratore tecnico di accedere alla schermata delle configurazioni
-  e di poter modificare solo due parametri: l'abilitazione alla timbratura web e la specifica degli indirizzi ip.*/
+  e di vedere due parametri: l'abilitazione alla timbratura web, che può modificare, e gli indirizzi ip,
+  che può modificare solo un amministratore di sistema (onlySystemUsersCanEditRestrictedConfiguration).*/
 rule TechnicalAdmin_CanModifyConf
 when 
  $uro: UsersRolesOffices()
@@ -1654,8 +1655,9 @@ end
 
 /*******************************************************************************
  * I parametri annuali sulla fruizione delle ferie e dei riposi compensativi
- * dell'anno precedente possono essere modificati solo dagli amministratori di
- * sistema (#742): gli altri utenti ne vedono il valore senza poterlo cambiare.
+ * dell'anno precedente (#742) e gli indirizzi IP abilitati alla timbratura web
+ * possono essere modificati solo dagli amministratori di sistema: gli altri
+ * utenti ne vedono il valore senza poterlo cambiare.
  ******************************************************************************/
 rule onlySystemUsersCanEditRestrictedConfiguration
 salience -10
