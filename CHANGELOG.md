@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Fixed
+  - Importazione delle assenze da Attestati: vengono importati anche il lavoro agile (L-AGILE e
+    39LA, con il codice con buono pasto se valido alla data) e i codici che in Attestati hanno un
+    codice diverso da quello di ePAS (per esempio 245 e VAC-19). I codici che coprono l'intera
+    giornata si importano solo nei giorni senza assenze o timbrature in ePAS, e le assenze scartate
+    vengono scritte nel log (#864).
+
 ## [2.47.0] 2026-12-15
 ### Changed
   - Timbratura web: ogni sede può abilitare al massimo 3 indirizzi IP. Al salvataggio sono
