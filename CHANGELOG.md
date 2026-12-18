@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Richieste di ferie prorogate: scaduto il codice di proroga non si può più avviare una nuova
     richiesta, e una richiesta con un codice non valido il giorno di inizio non si salva né si
     approva, invece di dare errore (#749).
+  - Richieste di assenza: aprire una richiesta incompleta non dà più errore 500. Se mancano la
+    persona, il tipo o il gruppo di assenza la risposta è 400; se mancano le date, anche per le
+    ferie prorogate, il form viene ripresentato (#843).
 
 ## [2.48.0] 2026-12-17
 ### Changed
