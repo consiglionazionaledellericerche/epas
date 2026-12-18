@@ -48,6 +48,15 @@ public class WorkingTimeTypeDefinitions {
     PartTime50_6(6, 0, true, 0, 0, null, null),
     PartTime50_7(7, 0, true, 0, 0, null, null),
 
+    // Part time orizzontale al 90%: 6 ore e 29 dal lunedì al venerdì
+    PartTime90_1(1, 389, false, 360, 30, null, null),
+    PartTime90_2(2, 389, false, 360, 30, null, null),
+    PartTime90_3(3, 389, false, 360, 30, null, null),
+    PartTime90_4(4, 389, false, 360, 30, null, null),
+    PartTime90_5(5, 389, false, 360, 30, null, null),
+    PartTime90_6(6, 0, true, 0, 0, null, null),
+    PartTime90_7(7, 0, true, 0, 0, null, null),
+
     // Part time verticale: lavorativi solo lunedì, martedì e mercoledì
     VerticalPartTime60_1(1, 432, false, 360, 30, null, null),
     VerticalPartTime60_2(2, 432, false, 360, 30, null, null),
@@ -101,6 +110,12 @@ public class WorkingTimeTypeDefinitions {
             WorkingDayDefinition.PartTime50_3, WorkingDayDefinition.PartTime50_4,
             WorkingDayDefinition.PartTime50_5, WorkingDayDefinition.PartTime50_6, 
             WorkingDayDefinition.PartTime50_7)),
+
+    PartTime90(true,
+        ImmutableList.of(WorkingDayDefinition.PartTime90_1, WorkingDayDefinition.PartTime90_2,
+            WorkingDayDefinition.PartTime90_3, WorkingDayDefinition.PartTime90_4,
+            WorkingDayDefinition.PartTime90_5, WorkingDayDefinition.PartTime90_6,
+            WorkingDayDefinition.PartTime90_7)),
 
     VerticalPartTime60(false,
         ImmutableList.of(WorkingDayDefinition.VerticalPartTime60_1,

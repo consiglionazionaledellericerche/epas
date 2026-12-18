@@ -205,6 +205,20 @@ public class Absences104FullDayTest extends UnitTest {
   }
 
   /**
+   * Il 661G con una media oltre le 6 ore (part time al 90%, 6:29) scala 6 ore, non la media
+   * meno un'ora.
+   */
+  @Test
+  public void partTime90661TakesSixHours() {
+    absenceService.enumInitializator();
+    Person person = h2Examples.activePartTime90Employee(BEGIN_2016);
+
+    AbsencePeriod period = period(person, DefaultAbsenceType.A_661G, DefaultGroup.G_661);
+
+    assertEquals(360, period.getPeriodTakenAmount());
+  }
+
+  /**
    * Il 661G nel part time verticale resta "media giornaliera - 1 ora": 1296 / 5 - 60.
    */
   @Test

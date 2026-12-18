@@ -249,15 +249,17 @@ public class AbsenceEngineUtility {
     }
 
     //661G: in caso di part time non deve togliere l'intera giornata ma la media giornaliera
-    //dell'orario meno un'ora (al massimo 6 ore)
+    //dell'orario meno un'ora (6 ore se la media supera le 6 ore)
     if (adjustment == null || !adjustment.workTime) {
       return amount;
     }
     Optional<WorkingTimeType> wtt = 
         workingTimeTypeAtDate(fetchedContracts, absence.getAbsenceDate());
     if (wtt.isPresent() && wtt.get().isEnableAdjustmentForQuantity()) {
-      //Adeguamento sull'incidenza del tipo orario
-      return Math.min(MAX_MINUTES_TO_CUT_BACK, wtt.get().averageMinutesInWeek() - 60);
+      //Adeguamento sull'incidenza del tipo orario: oltre le 6 ore di media si scalano 6 ore,
+      //altrimenti la media meno un'ora
+      int average = wtt.get().averageMinutesInWeek();
+      return average > MAX_MINUTES_TO_CUT_BACK ? MAX_MINUTES_TO_CUT_BACK : average - 60;
     }
     return amount;
   }
