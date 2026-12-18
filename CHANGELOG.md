@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
+  - Inserimento assenze: un gruppo con tutti i codici scaduti alla data (per esempio la proroga
+    delle ferie di un anno passato) non dà più errore 500. L'elenco dei gruppi non propone quelli
+    senza codici utilizzabili alla data e, se il gruppo è comunque selezionato, il riepilogo
+    dell'inserimento ne segnala la scadenza (#745).
+  - Richieste di ferie prorogate: scaduto il codice di proroga non si può più avviare una nuova
+    richiesta, e una richiesta con un codice non valido il giorno di inizio non si salva né si
+    approva, invece di dare errore (#749).
   - Richieste di assenza: aprire una richiesta incompleta non dà più errore 500. Se mancano la
     persona, il tipo o il gruppo di assenza la risposta è 400; se mancano le date, anche per le
     ferie prorogate, il form viene ripresentato (#843).

@@ -28,6 +28,7 @@ import dao.absences.AbsenceComponentDao;
 import it.cnr.iit.epas.DateUtility;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Collectors;
 import javax.inject.Inject;
 import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
@@ -193,13 +194,15 @@ public class AbsenceService {
       categoryTab = groupAbsenceType.getCategory().getTab();
     } else {
       if (categoryTab != null) {
-        // il primo gruppo della tab, per priorità, fra quelli permessi
+        // il primo gruppo della tab, per priorità, fra quelli permessi, preferendo quelli con
+        // codici prendibili alla data (#745)
         final List<GroupAbsenceType> permitted = groupsPermitted;
-        groupAbsenceType = categoryTab.getCategoryGroupAbsenceTypes().stream()
+        List<GroupAbsenceType> groupsInTab = categoryTab.getCategoryGroupAbsenceTypes().stream()
             .sorted(Comparator.comparing(CategoryGroupAbsenceType::getPriority))
             .flatMap(category -> category.orderedGroupsInCategory(true).stream())
             .filter(permitted::contains)
-            .findFirst().orElse(null);
+            .collect(Collectors.toList());
+        groupAbsenceType = firstTakable(groupsInTab, from);
         Verify.verifyNotNull(groupAbsenceType);
       } else {
         // selezionare missione?
@@ -210,7 +213,7 @@ public class AbsenceService {
           }
         }
         if (groupAbsenceType == null) {
-          groupAbsenceType = groupsPermitted.get(0);
+          groupAbsenceType = firstTakable(groupsPermitted, from);
         }
         categoryTab = groupAbsenceType.getCategory().getTab();
       }
@@ -230,6 +233,14 @@ public class AbsenceService {
 
     return new AbsenceForm(person, from, to, recoveryDate, groupAbsenceType, absenceType,
         justifiedType, hours, minutes, groupsPermitted, absenceComponentDao, absenceEngineUtility);
+  }
+
+  /**
+   * Il primo gruppo con codici prendibili alla data o, se nessuno ne ha, il primo gruppo.
+   */
+  private static GroupAbsenceType firstTakable(List<GroupAbsenceType> groups, LocalDate date) {
+    return groups.stream().filter(group -> AbsenceForm.hasTakableCodes(group, date))
+        .findFirst().orElse(groups.isEmpty() ? null : groups.get(0));
   }
 
   /**
