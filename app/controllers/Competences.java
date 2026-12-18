@@ -107,6 +107,7 @@ import play.data.validation.Required;
 import play.data.validation.Valid;
 import play.data.validation.Validation;
 import play.mvc.Controller;
+import play.mvc.Util;
 import play.mvc.With;
 
 /**
@@ -562,19 +563,12 @@ public class Competences extends Controller {
    *                     persona.
    */
   public static void insertCompetence(Long personId, Long competenceId, int month, int year) {
+    notFoundIfNull(personId);
+    notFoundIfNull(competenceId);
     Person person = personDao.getPersonById(personId);
     notFoundIfNull(person);
     rules.checkIfPermitted(person.getOffice());
-    CompetenceCode code = competenceCodeDao.getCompetenceCodeById(competenceId);
-    notFoundIfNull(code);
-    Office office = person.getOffice();
-    Competence competence = new Competence(person, code, year, month);
-    if (competence.getCompetenceCode().getCode().equals("S1")) {
-      PersonStampingRecap psDto = stampingsRecapFactory.create(competence.getPerson(),
-          competence.getYear(), competence.getMonth(), true);
-      render("@editCompetence", competence, psDto, office, year, month, person);
-    }
-    render("@editCompetence", competence, office, year, month, person);
+    showEditCompetence(person, competenceId, year, month);
   }
 
   /**
@@ -586,10 +580,20 @@ public class Competences extends Controller {
    * @param month il mese
    */
   public static void editCompetence(long personId, long competenceCodeId, int year, int month) {
-
     Person person = personDao.getPersonById(personId);
     notFoundIfNull(person);
     rules.checkIfPermitted(person.getOffice());
+    showEditCompetence(person, competenceCodeId, year, month);
+  }
+
+  /**
+   * Form di inserimento della competenza, comune a editCompetence e insertCompetence. Il
+   * controllo dei permessi sulla sede della persona è fatto dalle azioni: così lo verifica
+   * OfficeScopedActionsCoverageTest.
+   */
+  @Util
+  static void showEditCompetence(Person person, long competenceCodeId, int year, int month) {
+    checkYearMonth(year, month);
     CompetenceCode code = competenceCodeDao.getCompetenceCodeById(competenceCodeId);
     notFoundIfNull(code);
     Optional<Competence> comp = competenceDao.getCompetence(person, year, month, code);
@@ -600,7 +604,21 @@ public class Competences extends Controller {
 
     Office office = person.getOffice();
     prepareEditCompetenceData(person, code, year, month);
-    render(person, code, year, month, office, competence);
+    render("@editCompetence", person, code, year, month, office, competence);
+  }
+
+  /**
+   * Risponde 400 se anno o mese non sono validi: con valori fuori intervallo la
+   * preparazione dei dati della form lancerebbe IllegalFieldValueException (#760).
+   */
+  @Util
+  static void checkYearMonth(int year, int month) {
+    if (month < 1 || month > 12) {
+      badRequest("Mese non valido");
+    }
+    if (year < 1900 || year > 9999) {
+      badRequest("Anno non valido");
+    }
   }
 
   /**
@@ -638,12 +656,7 @@ public class Competences extends Controller {
     notFoundIfNull(office);
     rules.checkIfPermitted(office);
 
-    if (competence.getMonth() < 1 || competence.getMonth() > 12) {
-      badRequest("Mese non valido");
-    }
-    if (competence.getYear() < 1900 || competence.getYear() > 9999) {
-      badRequest("Anno non valido");
-    }
+    checkYearMonth(competence.getYear(), competence.getMonth());
 
     String result = "";
     int month = competence.getMonth();

@@ -259,8 +259,13 @@ public class AbsenceRequests extends Controller {
         absenceRequestDao.findByPersonAndDate(person, fromDate, Optional.absent(), type, false);
     val onlyOwn = true;
     boolean persist = false;
+    // Senza codice di proroga valido non si propone la nuova richiesta di ferie prorogate (#749).
+    boolean vacationDelayClosed = type == AbsenceRequestType.VACATION_DELAY_REQUEST
+        && absenceRequestManager.vacationDelayRequestClosed();
+    int vacationDelayYear = AbsenceRequestManager.VACATION_DELAY_YEAR;
 
-    render(config, myResults, type, onlyOwn, persist, closed);
+    render(config, myResults, type, onlyOwn, persist, closed, vacationDelayClosed,
+        vacationDelayYear);
   }
 
   /**
@@ -330,6 +335,12 @@ public class AbsenceRequests extends Controller {
    */
   public static void blank(Optional<Long> personId, LocalDate from, AbsenceRequestType type) {
     Verify.verifyNotNull(type);
+    if (type == AbsenceRequestType.VACATION_DELAY_REQUEST
+        && absenceRequestManager.vacationDelayRequestClosed()) {
+      flash.error("Il periodo per richiedere le ferie %s prorogate è terminato.",
+          AbsenceRequestManager.VACATION_DELAY_YEAR);
+      list(type);
+    }
 
     Person person;
     if (personId.isPresent()) {
@@ -623,6 +634,14 @@ public class AbsenceRequests extends Controller {
       GroupAbsenceType groupAbsenceType, AbsenceType absenceType, 
       JustifiedType justifiedType, Integer hours, Integer minutes) {
 
+    // Richiesta incompleta (es. parametri mancanti): 400 invece di un errore 500 nelle regole
+    // dei permessi, che valutano la persona, o più avanti sul gruppo e sul tipo (#843).
+    notFoundIfNull(absenceRequest);
+    if (absenceRequest.getPerson() == null || !absenceRequest.getPerson().isPersistent()
+        || absenceRequest.getType() == null
+        || groupAbsenceType == null || !groupAbsenceType.isPersistent()) {
+      badRequest("Richiesta di assenza incompleta");
+    }
     rules.checkIfPermitted(absenceRequest);
     boolean insertable = true;
     GroupAbsenceType permissionGroup = groupAbsenceType;
@@ -853,6 +872,23 @@ public class AbsenceRequests extends Controller {
       validateVacationDelayRequest(absenceRequest, allDay);
     }
 
+    // Una richiesta con un codice non valido il giorno di inizio non sarebbe approvabile (#749).
+    if (absenceRequestManager.expiredCodeProblem(absenceRequest).isPresent()) {
+      Validation.addError("absenceRequest.startAt", String.format(
+          "Il codice %s non è valido il giorno di inizio della richiesta.",
+          absenceRequest.getAbsenceCode()));
+      response.status = 400;
+      boolean insertable = false;
+      flash.error(Web.msgHasErrors());
+      AbsenceForm absenceForm = absenceRequestManager.buildAbsenceForm(absenceRequest);
+      InsertReport insertReport =
+          absenceRequestManager.simulateInsert(absenceRequest, absenceForm);
+      PeriodChain periodChain = absenceService
+          .residual(absenceRequest.getPerson(), absenceForm.groupSelected, LocalDate.now());
+      render("@edit", absenceRequest, insertable, insertReport, absenceForm, periodChain,
+          allDay);
+    }
+
     // Le richieste di permesso personale devono essere inseribili per intero: i giorni oltre
     // il limite annuale non verrebbero inseriti all'approvazione della richiesta.
     if (absenceRequest.getType().equals(AbsenceRequestType.PERSONAL_PERMISSION)) {
@@ -1009,6 +1045,11 @@ public class AbsenceRequests extends Controller {
     Optional<String> vacationDelayProblem = vacationDelayApprovalProblem(absenceRequest);
     if (vacationDelayProblem.isPresent()) {
       flash.error(vacationDelayProblem.get());
+      AbsenceRequests.listToApprove(absenceRequest.getType());
+    }
+    Optional<String> expiredCodeProblem = absenceRequestManager.expiredCodeProblem(absenceRequest);
+    if (expiredCodeProblem.isPresent()) {
+      flash.error(expiredCodeProblem.get());
       AbsenceRequests.listToApprove(absenceRequest.getType());
     }
 
