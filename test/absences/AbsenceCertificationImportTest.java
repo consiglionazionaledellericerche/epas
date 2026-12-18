@@ -164,17 +164,32 @@ public class AbsenceCertificationImportTest extends UnitTest {
         .absenceTypeForCertificationCode("ZZ-TEST", LocalDate.now()).isPresent());
   }
 
+  /**
+   * Un codice scaduto alla data senza un sostituto valido si importa come prima con il tipo con
+   * lo stesso codice.
+   */
+  @Test
+  public void expiredCodeWithoutSubstituteIsStillImported() {
+    AbsenceType expired = absenceType("ZZOLD", "ZZOLD");
+    expired.setValidTo(new LocalDate(2020, 12, 31));
+    expired.save();
+
+    assertEquals("ZZOLD", absenceCertificationService
+        .absenceTypeForCertificationCode("ZZOLD", new LocalDate(2021, 3, 1)).get().getCode());
+  }
+
   private Person person() {
     return h2Examples.activeNormalEmployee(new LocalDate(year - 1, 1, 1));
   }
 
-  private void absenceType(String code, String certificationCode) {
+  private AbsenceType absenceType(String code, String certificationCode) {
     AbsenceType absenceType = new AbsenceType();
     absenceType.setCode(code);
     absenceType.setCertificateCode(certificationCode);
     absenceType.setDescription(code);
     absenceType.setMealTicketBehaviour(MealTicketBehaviour.notAllowMealTicket);
     absenceType.save();
+    return absenceType;
   }
 
   /**

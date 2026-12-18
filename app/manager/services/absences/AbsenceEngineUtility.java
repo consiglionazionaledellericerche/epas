@@ -49,6 +49,7 @@ import models.absences.TakableAbsenceBehaviour;
 import models.absences.TakableAbsenceBehaviour.TakeAmountAdjustment;
 import models.absences.definitions.DefaultAbsenceType;
 import models.absences.definitions.DefaultGroup;
+import models.absences.definitions.DefaultTakable;
 import org.joda.time.LocalDate;
 import org.testng.collections.Lists;
 
@@ -69,6 +70,14 @@ public class AbsenceEngineUtility {
       DefaultAbsenceType.A_18G.getCode(), DefaultAbsenceType.A_182G.getCode(),
       DefaultAbsenceType.A_183G.getCode(), DefaultAbsenceType.A_184G.getCode(),
       DefaultAbsenceType.A_19G.getCode());
+
+  /**
+   * Comportamenti di prendibilità della Legge 104 in ore e minuti: il limite mensile è
+   * riproporzionato sul part time solo da quando valgono i codici a intera giornata (18G, ...).
+   */
+  private static final Set<String> HOURLY_104_TAKABLES = ImmutableSet.of(
+      DefaultTakable.T_18M.name(), DefaultTakable.T_182M.name(), DefaultTakable.T_183M.name(),
+      DefaultTakable.T_184M.name(), DefaultTakable.T_19M.name());
 
   /**
    * Codici Legge 104 in ore e minuti: dall'entrata in vigore dei codici a intera giornata
@@ -262,6 +271,25 @@ public class AbsenceEngineUtility {
       return average > MAX_MINUTES_TO_CUT_BACK ? MAX_MINUTES_TO_CUT_BACK : average - 60;
     }
     return amount;
+  }
+
+  /**
+   * Il riproporzionamento del limite in vigore nel periodo: per la Legge 104 in ore e minuti
+   * il limite è riproporzionato solo nei periodi che iniziano da quando valgono i codici a
+   * intera giornata (18G, ...); prima il limite resta fisso.
+   *
+   * @param takable il comportamento di prendibilità del gruppo
+   * @param periodInterval il periodo
+   * @return il riproporzionamento da applicare, null se il limite è fisso
+   */
+  public TakeAmountAdjustment takableAmountAdjustmentInForce(TakableAbsenceBehaviour takable,
+      DateInterval periodInterval) {
+    if (HOURLY_104_TAKABLES.contains(takable.getName()) && periodInterval != null
+        && periodInterval.getBegin() != null
+        && periodInterval.getBegin().isBefore(DefaultAbsenceType.A_18G.validFrom)) {
+      return null;
+    }
+    return takable.getTakableAmountAdjustment();
   }
 
   /**

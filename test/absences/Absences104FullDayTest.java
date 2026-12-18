@@ -205,6 +205,26 @@ public class Absences104FullDayTest extends UnitTest {
   }
 
   /**
+   * Prima del 2027 il limite della 104 in ore resta fisso a 18 ore anche nel part time.
+   */
+  @Test
+  public void limitIsNotAdjustedBefore2027() {
+    absenceService.enumInitializator();
+    Person person = h2Examples.partTime50Employee(BEGIN_2016);
+
+    h2AbsenceSupport.absence(DefaultAbsenceType.A_18M, MONDAY_2026,
+        Optional.of(JustifiedTypeName.specified_minutes), 120, person);
+    absenceService.scanner(person, new LocalDate(2026, 1, 1));
+    AbsencePeriod period = absenceService.residual(person,
+        absenceComponentDao.groupAbsenceTypeByName(
+            DefaultGroup.G_18_PARENTI_DIPENDENTIM.name()).get(), MONDAY_2026)
+        .periods.iterator().next();
+
+    assertEquals(120, period.getPeriodTakenAmount());
+    assertEquals(1080, period.getPeriodTakableAmount());
+  }
+
+  /**
    * Il 661G con una media oltre le 6 ore (part time al 90%, 6:29) scala 6 ore, non la media
    * meno un'ora.
    */

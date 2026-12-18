@@ -48,6 +48,7 @@ import models.absences.GroupAbsenceType.PeriodType;
 import models.absences.InitializationGroup;
 import models.absences.JustifiedType.JustifiedTypeName;
 import models.absences.TakableAbsenceBehaviour;
+import models.absences.TakableAbsenceBehaviour.TakeAmountAdjustment;
 import models.absences.TakableAbsenceBehaviour.TakeCountBehaviour;
 import models.absences.definitions.DefaultAbsenceType;
 import models.absences.definitions.DefaultGroup;
@@ -381,10 +382,12 @@ public class ServiceFactories {
       absencePeriod.takeAmountType = takableBehaviour.getAmountType();
 
       absencePeriod.setFixedPeriodTakableAmount(takableBehaviour.getFixedLimit());
-      if (takableBehaviour.getTakableAmountAdjustment() != null) {
+      TakeAmountAdjustment amountAdjustment = absenceEngineUtility
+          .takableAmountAdjustmentInForce(takableBehaviour, absencePeriod.periodInterval());
+      if (amountAdjustment != null) {
         
         Integer adjustment = absenceEngineUtility.takableAmountAdjustment(absencePeriod, date,
-            takableBehaviour.getFixedLimit(), takableBehaviour.getTakableAmountAdjustment(), 
+            takableBehaviour.getFixedLimit(), amountAdjustment, 
             absencePeriod.periodInterval(), person.getContracts());
         
         if (absencePeriod.containsCriticalErrors()) {
@@ -509,7 +512,8 @@ public class ServiceFactories {
       }
       
       takenAmount = absenceEngineUtility.takenBehaviouralFixes(absence, takenAmount, 
-          fetchedContracts, takableBehaviour.getTakableAmountAdjustment());
+          fetchedContracts, absenceEngineUtility.takableAmountAdjustmentInForce(
+              takableBehaviour, absencePeriod.periodInterval()));
       
       TakenAbsence takenAbsence = absencePeriod.buildTakenAbsence(absence, takenAmount);
       if (!takenAbsence.canAddTakenAbsence()) {
