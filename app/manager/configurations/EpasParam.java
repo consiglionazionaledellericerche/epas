@@ -1159,10 +1159,12 @@ public enum EpasParam {
   /**
    * Verifica se il parametro può essere modificato solo dagli amministratori di sistema
    * (ruoli DEVELOPER e ADMIN) (#742). Gli altri utenti ne vedono il valore senza poterlo
-   * cambiare.
+   * cambiare. Tra questi gli indirizzi IP abilitati alla timbratura web, al posto del limite
+   * di 3 indirizzi per sede introdotto con #839.
    */
   public boolean isSystemUsersEditOnly() {
     switch (this) {
+      case ADDRESSES_ALLOWED:
       case EXPIRY_VACATION_PAST_YEAR:
       case MONTH_EXPIRY_RECOVERY_DAYS_13:
       case MONTH_EXPIRY_RECOVERY_DAYS_49:
@@ -1239,12 +1241,6 @@ public enum EpasParam {
      * Rappresenta una lista di IP.
      */
     public static class IpList {
-
-      /**
-       * Numero massimo di indirizzi IP ammessi in una lista, salvo che per gli amministratori
-       * di sistema (#839).
-       */
-      public static final int MAX_ADDRESSES = 3;
 
       public List<String> ipList;
 
