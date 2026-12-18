@@ -18,6 +18,7 @@
 package manager.services.absences;
 
 import com.google.common.base.Optional;
+import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import it.cnr.iit.epas.DateInterval;
@@ -46,7 +47,9 @@ import models.absences.JustifiedType;
 import models.absences.JustifiedType.JustifiedTypeName;
 import models.absences.TakableAbsenceBehaviour;
 import models.absences.TakableAbsenceBehaviour.TakeAmountAdjustment;
+import models.absences.definitions.DefaultAbsenceType;
 import models.absences.definitions.DefaultGroup;
+import models.absences.definitions.DefaultTakable;
 import org.joda.time.LocalDate;
 import org.testng.collections.Lists;
 
@@ -54,6 +57,36 @@ import org.testng.collections.Lists;
  * Funzioni di utilità per i calcoli sulle assenze.
  */
 public class AbsenceEngineUtility {
+
+  /**
+   * Massimo dei minuti scalati da un codice a intera giornata con quantità fissa.
+   */
+  private static final int MAX_MINUTES_TO_CUT_BACK = 360;
+
+  /**
+   * Codici Legge 104 a intera giornata della fruizione oraria: scalano sempre 6 ore.
+   */
+  private static final Set<String> FIXED_AMOUNT_FULL_DAY_CODES = ImmutableSet.of(
+      DefaultAbsenceType.A_18G.getCode(), DefaultAbsenceType.A_182G.getCode(),
+      DefaultAbsenceType.A_183G.getCode(), DefaultAbsenceType.A_184G.getCode(),
+      DefaultAbsenceType.A_19G.getCode());
+
+  /**
+   * Comportamenti di prendibilità della Legge 104 in ore e minuti: il limite mensile è
+   * riproporzionato sul part time solo da quando valgono i codici a intera giornata (18G, ...).
+   */
+  private static final Set<String> HOURLY_104_TAKABLES = ImmutableSet.of(
+      DefaultTakable.T_18M.name(), DefaultTakable.T_182M.name(), DefaultTakable.T_183M.name(),
+      DefaultTakable.T_184M.name(), DefaultTakable.T_19M.name());
+
+  /**
+   * Codici Legge 104 in ore e minuti: dall'entrata in vigore dei codici a intera giornata
+   * (18G, ...) non possono più coprire l'intera giornata.
+   */
+  private static final Set<String> HOURLY_104_CODES = ImmutableSet.of(
+      DefaultAbsenceType.A_18M.getCode(), DefaultAbsenceType.A_182M.getCode(),
+      DefaultAbsenceType.A_183M.getCode(), DefaultAbsenceType.A_184M.getCode(),
+      DefaultAbsenceType.A_19M.getCode());
   
   private final Integer unitReplacingAmount = 1 * 100;
 
@@ -204,42 +237,100 @@ public class AbsenceEngineUtility {
    *
    * @param absence l'assenza
    * @param amount la quantità prendibile
+   * @param fetchedContracts i contratti della persona
+   * @param adjustment il riproporzionamento del limite del gruppo (può essere null)
    * @return la quantità corretta prendibile in percentuale.
    */
   public Integer takenBehaviouralFixes(Absence absence, Integer amount,
-      List<Contract> fetchedContracts, DateInterval periodInterval, 
-      TakeAmountAdjustment adjustment) {
-    //Qui occorre verificare la quantità corretta per i codici 661G che, in caso di part time 
-    //orizzontale, non devono togliere l'intera giornata ma l'intera giornata meno un'ora
+      List<Contract> fetchedContracts, TakeAmountAdjustment adjustment) {
+    //Qui occorre verificare la quantità corretta per i codici a intera giornata che scalano
+    //un tempo fisso (661G, 104 intera giornata in ore)
     Optional<AbsenceTypeJustifiedBehaviour> percentageTaken = 
         absence.getAbsenceType().getBehaviour(JustifiedBehaviourName.takenPercentageTime);
-    if (percentageTaken.isPresent() && percentageTaken.get().getData() != null) {
-      final int Max_Minutes_To_Cut_Back = 360;
-      boolean workTimeAdjustment = adjustment.workTime;
+    if (!percentageTaken.isPresent() || percentageTaken.get().getData() == null) {
+      return amount;
+    }
 
-      for (Contract contract : fetchedContracts) {
-        if (DateUtility.intervalIntersection(contract.periodInterval(), periodInterval) == null) {
-          continue;
-        }
-        for (ContractWorkingTimeType cwtt : contract.getContractWorkingTimeTypeOrderedList()) {
-          if (DateUtility.intervalIntersection(cwtt.periodInterval(), periodInterval) == null) {
-            continue;
-          }          
-          
-          if (workTimeAdjustment && cwtt.getWorkingTimeType().isEnableAdjustmentForQuantity()) {
-            //Adeguamento sull'incidenza del tipo orario
-            if (cwtt.getWorkingTimeType().averageMinutesInWeek() > Max_Minutes_To_Cut_Back) {
-              return Max_Minutes_To_Cut_Back;
-            }
-            return cwtt.getWorkingTimeType().averageMinutesInWeek() - 60;
-          }          
-          
+    //Legge 104 intera giornata: si scalano sempre 6 ore, qualunque sia l'orario del giorno
+    //(anche nel part time verticale)
+    if (FIXED_AMOUNT_FULL_DAY_CODES.contains(absence.getAbsenceType().getCode())) {
+      return MAX_MINUTES_TO_CUT_BACK;
+    }
+
+    //661G: in caso di part time non deve togliere l'intera giornata ma la media giornaliera
+    //dell'orario meno un'ora (6 ore se la media supera le 6 ore)
+    if (adjustment == null || !adjustment.workTime) {
+      return amount;
+    }
+    Optional<WorkingTimeType> wtt = 
+        workingTimeTypeAtDate(fetchedContracts, absence.getAbsenceDate());
+    if (wtt.isPresent() && wtt.get().isEnableAdjustmentForQuantity()) {
+      //Adeguamento sull'incidenza del tipo orario: oltre le 6 ore di media si scalano 6 ore,
+      //altrimenti la media meno un'ora
+      int average = wtt.get().averageMinutesInWeek();
+      return average > MAX_MINUTES_TO_CUT_BACK ? MAX_MINUTES_TO_CUT_BACK : average - 60;
+    }
+    return amount;
+  }
+
+  /**
+   * Il riproporzionamento del limite in vigore nel periodo: per la Legge 104 in ore e minuti
+   * il limite è riproporzionato solo nei periodi che iniziano da quando valgono i codici a
+   * intera giornata (18G, ...); prima il limite resta fisso.
+   *
+   * @param takable il comportamento di prendibilità del gruppo
+   * @param periodInterval il periodo
+   * @return il riproporzionamento da applicare, null se il limite è fisso
+   */
+  public TakeAmountAdjustment takableAmountAdjustmentInForce(TakableAbsenceBehaviour takable,
+      DateInterval periodInterval) {
+    if (HOURLY_104_TAKABLES.contains(takable.getName()) && periodInterval != null
+        && periodInterval.getBegin() != null
+        && periodInterval.getBegin().isBefore(DefaultAbsenceType.A_18G.validFrom)) {
+      return null;
+    }
+    return takable.getTakableAmountAdjustment();
+  }
+
+  /**
+   * Se l'assenza è un codice Legge 104 in ore e minuti che copre l'intera giornata in una data
+   * in cui per la giornata intera vanno usati i codici a intera giornata (18G, 182G, ...).
+   *
+   * @param person la persona
+   * @param absence l'assenza
+   * @return true se il codice orario copre tutto l'orario del giorno da quando valgono i codici
+   *     a intera giornata.
+   */
+  public boolean isHourly104FullDay(Person person, Absence absence) {
+    if (absence.getAbsenceType() == null || absence.getJustifiedMinutes() == null
+        || !HOURLY_104_CODES.contains(absence.getAbsenceType().getCode())
+        || absence.getAbsenceDate().isBefore(DefaultAbsenceType.A_18G.validFrom)) {
+      return false;
+    }
+    int workingTime = absenceWorkingTime(person, absence);
+    return workingTime > 0 && absence.getJustifiedMinutes() >= workingTime;
+  }
+
+  /**
+   * Il tipo orario in vigore alla data.
+   *
+   * @param contracts i contratti della persona
+   * @param date la data
+   * @return il tipo orario se la data è coperta da un contratto
+   */
+  private Optional<WorkingTimeType> workingTimeTypeAtDate(List<Contract> contracts,
+      LocalDate date) {
+    for (Contract contract : contracts) {
+      if (!DateUtility.isDateIntoInterval(date, contract.periodInterval())) {
+        continue;
+      }
+      for (ContractWorkingTimeType cwtt : contract.getContractWorkingTimeTypeOrderedList()) {
+        if (DateUtility.isDateIntoInterval(date, cwtt.periodInterval())) {
+          return Optional.of(cwtt.getWorkingTimeType());
         }
       }
-
     }
-    
-    return amount;
+    return Optional.absent();
   }
   
   /**
