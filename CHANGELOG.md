@@ -11,6 +11,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     codice diverso da quello di ePAS (per esempio 245 e VAC-19). I codici che coprono l'intera
     giornata si importano solo nei giorni senza assenze o timbrature in ePAS, e le assenze scartate
     vengono scritte nel log (#864).
+
+## [2.48.0] 2026-12-17
+### Changed
+  - Timbratura web: gli indirizzi IP abilitati della sede possono essere modificati solo dagli
+    amministratori di sistema, al posto del limite di 3 indirizzi per sede introdotto con #839;
+    l'amministratore tecnico della sede continua a vederli e a poter abilitare o disabilitare la
+    timbratura web. L'evoluzione 236 ripristina dallo storico della configurazione gli indirizzi
+    tolti dall'evoluzione 232, solo per le sedi in cui il parametro non è stato modificato dopo; le
+    voci che non sono indirizzi IP singoli (sottoreti, caratteri jolly, indirizzi incompleti)
+    restano escluse, perché la timbratura web non le ha mai riconosciute.
+
+### Fixed
+  - Inserimento assenze: la pagina non va più in errore 500 se il dipendente non ha una
+    configurazione valida per i parametri ENABLE_632_CODE o ENABLE_633_CODE; un parametro mancante
+    vale come disabilitato (#842).
+  - Periodi del contratto: nella fascia oraria obbligatoria, nell'orario di lavoro personalizzato e
+    nel tipo orario la data di inizio è obbligatoria. Prima, senza data di inizio, i primi due
+    salvataggi davano errore 500 e il terzo riusciva applicando il tipo orario a un intervallo
+    sbagliato (#834).
+  - Fusione di un contratto con il precedente: non dà più errore se il contratto fuso non è l'ultimo
+    della persona e conserva i buoni pasto e gli orari di lavoro del contratto fuso, che prima
+    venivano cancellati. L'ultimo orario di lavoro del contratto precedente termina il giorno prima
+    dell'inizio del contratto fuso (#862).
+  - Dopo il login gli utenti con ruoli amministrativi solo su sedi chiuse ricevevano un errore 500
+    su ogni pagina: ora il menu usa la sede della persona collegata all'utente e le pagine con la
+    scelta della persona aperte su sé stessi non vanno in errore quando non ci sono persone da
+    proporre (#833).
   - Ferie e permessi legge: quando il piano ferie cambia durante l'anno, le assenze che riducono
     la maturazione (ad esempio malattia del figlio senza retribuzione o aspettativa) si imputano
     al piano ferie in cui sono state prese, invece di sommarle tutte a partire dalla fine
