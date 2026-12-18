@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
+  - Menu dei flussi di lavoro: il numero sul menu conta solo le richieste da approvare delle voci
+    che l'utente vede; per esempio non conta più le richieste di telelavoro quando i flussi
+    informativi della sede sono disattivati (#725).
   - Importazione delle assenze da Attestati: vengono importati anche il lavoro agile (L-AGILE e
     39LA, con il codice con buono pasto se valido alla data) e i codici che in Attestati hanno un
     codice diverso da quello di ePAS (per esempio 245 e VAC-19). I codici che coprono l'intera
