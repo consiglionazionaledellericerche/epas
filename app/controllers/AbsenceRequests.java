@@ -623,6 +623,14 @@ public class AbsenceRequests extends Controller {
       GroupAbsenceType groupAbsenceType, AbsenceType absenceType, 
       JustifiedType justifiedType, Integer hours, Integer minutes) {
 
+    // Richiesta incompleta (es. parametri mancanti): 400 invece di un errore 500 nelle regole
+    // dei permessi, che valutano la persona, o più avanti sul gruppo e sul tipo (#843).
+    notFoundIfNull(absenceRequest);
+    if (absenceRequest.getPerson() == null || !absenceRequest.getPerson().isPersistent()
+        || absenceRequest.getType() == null
+        || groupAbsenceType == null || !groupAbsenceType.isPersistent()) {
+      badRequest("Richiesta di assenza incompleta");
+    }
     rules.checkIfPermitted(absenceRequest);
     boolean insertable = true;
     GroupAbsenceType permissionGroup = groupAbsenceType;
