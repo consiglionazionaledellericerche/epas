@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
+  - Fascia oraria obbligatoria: nello stesso giorno non vengono più inseriti più permessi brevi (PB)
+    quando il controllo della fascia parte più volte insieme; i PB doppi già presenti vengono
+    rimossi al successivo controllo del giorno (#647).
   - Menu dei flussi di lavoro: il numero sul menu conta solo le richieste da approvare delle voci
     che l'utente vede; per esempio non conta più le richieste di telelavoro quando i flussi
     informativi della sede sono disattivati (#725).
