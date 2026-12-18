@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Fascia oraria obbligatoria: nello stesso giorno non vengono più inseriti più permessi brevi (PB)
     quando il controllo della fascia parte più volte insieme; i PB doppi già presenti vengono
     rimossi al successivo controllo del giorno (#647).
+  - Menu dei flussi di lavoro: il numero sul menu conta solo le richieste da approvare delle voci
+    che l'utente vede; per esempio non conta più le richieste di telelavoro quando i flussi
+    informativi della sede sono disattivati (#725).
+  - Importazione delle assenze da Attestati: vengono importati anche il lavoro agile (L-AGILE e
+    39LA, con il codice con buono pasto se valido alla data) e i codici che in Attestati hanno un
+    codice diverso da quello di ePAS (per esempio 245 e VAC-19). I codici che coprono l'intera
+    giornata si importano solo nei giorni senza assenze o timbrature in ePAS, e le assenze scartate
+    vengono scritte nel log (#864).
+  - Competenze: l'inserimento e la modifica di una competenza con anno o mese non validi rispondono
+    con un errore 400 invece di un errore 500, e la pagina di inserimento di una nuova competenza
+    non va più in errore (#760).
+  - Inserimento assenze: un gruppo con tutti i codici scaduti alla data (per esempio la proroga
+    delle ferie di un anno passato) non dà più errore 500. L'elenco dei gruppi non propone quelli
+    senza codici utilizzabili alla data e, se il gruppo è comunque selezionato, il riepilogo
+    dell'inserimento ne segnala la scadenza (#745).
+  - Richieste di ferie prorogate: scaduto il codice di proroga non si può più avviare una nuova
+    richiesta, e una richiesta con un codice non valido il giorno di inizio non si salva né si
+    approva, invece di dare errore (#749).
+  - Richieste di assenza: aprire una richiesta incompleta non dà più errore 500. Se mancano la
+    persona, il tipo o il gruppo di assenza la risposta è 400; se mancano le date, anche per le
+    ferie prorogate, il form viene ripresentato (#843).
 
 ## [2.48.0] 2026-12-17
 ### Changed
