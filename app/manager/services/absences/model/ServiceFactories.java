@@ -714,6 +714,11 @@ public class ServiceFactories {
         genericErrors.addAbsenceError(absence, AbsenceProblem.MaximumTimeExceed, absence);
       }
     }
+
+    // Legge 104: la giornata intera si inserisce con i codici a intera giornata (18G, ...)
+    if (absenceEngineUtility.isHourly104FullDay(person, absence)) {
+      genericErrors.addAbsenceError(absence, AbsenceProblem.Hourly104FullDay, absence);
+    }
     
     if (absence.getAbsenceType().getCode().equals(DefaultAbsenceType.A_661MO.getCode())
         && DateUtility.isDateIntoInterval(absence.getAbsenceDate(), 

@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     giustificano l'intera giornata e scalano sempre 6 ore dal limite mensile, anche nel part time
     verticale. Il limite mensile di 18 ore è ora riproporzionato in base alla percentuale del
     part time. Ad Attestati si inviano con il codice giornaliero (18, 182, 183, 184, 19) (#591).
+  - Legge 104 dal 1° gennaio 2027: i codici a intera giornata in ore sono validi da quella data;
+    i codici giornalieri 18, 182, 183, 184 e 19 scadono il 31 dicembre 2026 e i codici in ore
+    (18M, 182M, 183M, 184M, 19M) non possono più coprire l'intera giornata. Da Attestati, dal 2027,
+    il 18 (e gli altri) si importa come 18G (#591).
 
 ### Fixed
   - 661G: le ore scalate si calcolano sul tipo orario in vigore alla data dell'assenza e non sul

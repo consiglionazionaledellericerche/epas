@@ -23,11 +23,17 @@ import common.injection.StaticInject;
 import dao.absences.AbsenceComponentDao;
 import db.h2support.H2Examples;
 import db.h2support.base.H2AbsenceSupport;
+import manager.services.absences.AbsenceCertificationService;
 import manager.services.absences.AbsenceService;
+import manager.services.absences.AbsenceService.InsertReport;
+import manager.services.absences.errors.AbsenceError;
 import manager.services.absences.model.AbsencePeriod;
 import manager.services.absences.model.PeriodChain;
 import models.Person;
+import models.absences.AbsenceTrouble.AbsenceProblem;
+import models.absences.AbsenceType;
 import models.absences.GroupAbsenceType;
+import models.absences.JustifiedType.JustifiedTypeName;
 import models.absences.definitions.DefaultAbsenceType;
 import models.absences.definitions.DefaultGroup;
 import org.joda.time.LocalDate;
@@ -42,8 +48,9 @@ import play.test.UnitTest;
 public class Absences104FullDayTest extends UnitTest {
 
   private static final LocalDate BEGIN_2016 = new LocalDate(2016, 1, 1);
-  private static final LocalDate BEGIN_2018 = new LocalDate(2018, 1, 1);
-  private static final LocalDate MONDAY = new LocalDate(2018, 8, 6);
+  private static final LocalDate BEGIN_2027 = new LocalDate(2027, 1, 1);
+  private static final LocalDate MONDAY = new LocalDate(2027, 2, 1);
+  private static final LocalDate MONDAY_2026 = new LocalDate(2026, 11, 2);
 
   @Inject
   private static H2Examples h2Examples;
@@ -53,14 +60,84 @@ public class Absences104FullDayTest extends UnitTest {
   private static AbsenceComponentDao absenceComponentDao;
   @Inject
   private static AbsenceService absenceService;
+  @Inject
+  private static AbsenceCertificationService absenceCertificationService;
 
   private AbsencePeriod period(Person person, DefaultAbsenceType code, DefaultGroup group) {
     h2AbsenceSupport.absence(code, MONDAY, Optional.absent(), 0, person);
-    absenceService.scanner(person, BEGIN_2018);
+    absenceService.scanner(person, BEGIN_2027);
     GroupAbsenceType groupAbsenceType =
         absenceComponentDao.groupAbsenceTypeByName(group.name()).get();
     PeriodChain residual = absenceService.residual(person, groupAbsenceType, MONDAY);
     return residual.periods.iterator().next();
+  }
+
+  /**
+   * Dal 2027 valgono i codici a intera giornata in ore e scadono i codici giornalieri.
+   */
+  @Test
+  public void fullDayCodesReplaceDailyCodesFrom2027() {
+    absenceService.enumInitializator();
+    LocalDate lastOld = new LocalDate(2026, 12, 31);
+    for (DefaultAbsenceType daily : new DefaultAbsenceType[] {DefaultAbsenceType.A_18,
+        DefaultAbsenceType.A_182, DefaultAbsenceType.A_183, DefaultAbsenceType.A_184,
+        DefaultAbsenceType.A_19}) {
+      assertFalse(daily.name(), type(daily).isExpired(lastOld));
+      assertTrue(daily.name(), type(daily).isExpired(BEGIN_2027));
+    }
+    for (DefaultAbsenceType fullDay : new DefaultAbsenceType[] {DefaultAbsenceType.A_18G,
+        DefaultAbsenceType.A_182G, DefaultAbsenceType.A_183G, DefaultAbsenceType.A_184G,
+        DefaultAbsenceType.A_19G}) {
+      assertTrue(fullDay.name(), type(fullDay).isExpired(lastOld));
+      assertFalse(fullDay.name(), type(fullDay).isExpired(BEGIN_2027));
+    }
+  }
+
+  /**
+   * Da Attestati il 18 si importa come 18 fino al 2026 e come 18G dal 2027.
+   */
+  @Test
+  public void certificationImportUsesFullDayCodeFrom2027() {
+    absenceService.enumInitializator();
+    assertEquals("18", absenceCertificationService
+        .absenceTypeForCertificationCode("18", MONDAY_2026).get().getCode());
+    assertEquals("18G", absenceCertificationService
+        .absenceTypeForCertificationCode("18", MONDAY).get().getCode());
+    assertEquals("19G", absenceCertificationService
+        .absenceTypeForCertificationCode("19", MONDAY).get().getCode());
+  }
+
+  /**
+   * Dal 2027 18M non può coprire l'intera giornata: va usato 18G.
+   */
+  @Test
+  public void hourlyCodeCannotCoverFullDayFrom2027() {
+    absenceService.enumInitializator();
+    Person person = h2Examples.activeNormalEmployee(BEGIN_2016);
+
+    assertTrue(hasHourly104FullDay(insert18M(person, MONDAY, 7, 12)));
+    assertFalse(hasHourly104FullDay(insert18M(person, MONDAY, 3, 0)));
+    assertFalse(hasHourly104FullDay(insert18M(person, MONDAY_2026, 7, 12)));
+  }
+
+  private InsertReport insert18M(Person person, LocalDate date, int hours, int minutes) {
+    return absenceService.insert(person,
+        absenceComponentDao.groupAbsenceTypeByName(
+            DefaultGroup.G_18_PARENTI_DIPENDENTIM.name()).get(), date, null,
+        type(DefaultAbsenceType.A_18M),
+        absenceComponentDao.getOrBuildJustifiedType(JustifiedTypeName.specified_minutes),
+        hours, minutes, false, null);
+  }
+
+  private boolean hasHourly104FullDay(InsertReport report) {
+    return report.insertTemplateRows.stream()
+        .flatMap(row -> row.absenceErrors.stream())
+        .map((AbsenceError error) -> error.absenceProblem)
+        .anyMatch(problem -> problem == AbsenceProblem.Hourly104FullDay);
+  }
+
+  private AbsenceType type(DefaultAbsenceType type) {
+    return absenceComponentDao.absenceTypeByCode(type.getCode()).get();
   }
 
   /**
@@ -77,7 +154,7 @@ public class Absences104FullDayTest extends UnitTest {
   }
 
   private String certificateCode(DefaultAbsenceType type) {
-    return absenceComponentDao.absenceTypeByCode(type.getCode()).get().getCertificateCode();
+    return type(type).getCertificateCode();
   }
 
   /**

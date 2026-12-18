@@ -69,6 +69,15 @@ public class AbsenceEngineUtility {
       DefaultAbsenceType.A_18G.getCode(), DefaultAbsenceType.A_182G.getCode(),
       DefaultAbsenceType.A_183G.getCode(), DefaultAbsenceType.A_184G.getCode(),
       DefaultAbsenceType.A_19G.getCode());
+
+  /**
+   * Codici Legge 104 in ore e minuti: dall'entrata in vigore dei codici a intera giornata
+   * (18G, ...) non possono più coprire l'intera giornata.
+   */
+  private static final Set<String> HOURLY_104_CODES = ImmutableSet.of(
+      DefaultAbsenceType.A_18M.getCode(), DefaultAbsenceType.A_182M.getCode(),
+      DefaultAbsenceType.A_183M.getCode(), DefaultAbsenceType.A_184M.getCode(),
+      DefaultAbsenceType.A_19M.getCode());
   
   private final Integer unitReplacingAmount = 1 * 100;
 
@@ -251,6 +260,25 @@ public class AbsenceEngineUtility {
       return Math.min(MAX_MINUTES_TO_CUT_BACK, wtt.get().averageMinutesInWeek() - 60);
     }
     return amount;
+  }
+
+  /**
+   * Se l'assenza è un codice Legge 104 in ore e minuti che copre l'intera giornata in una data
+   * in cui per la giornata intera vanno usati i codici a intera giornata (18G, 182G, ...).
+   *
+   * @param person la persona
+   * @param absence l'assenza
+   * @return true se il codice orario copre tutto l'orario del giorno da quando valgono i codici
+   *     a intera giornata.
+   */
+  public boolean isHourly104FullDay(Person person, Absence absence) {
+    if (absence.getAbsenceType() == null || absence.getJustifiedMinutes() == null
+        || !HOURLY_104_CODES.contains(absence.getAbsenceType().getCode())
+        || absence.getAbsenceDate().isBefore(DefaultAbsenceType.A_18G.validFrom)) {
+      return false;
+    }
+    int workingTime = absenceWorkingTime(person, absence);
+    return workingTime > 0 && absence.getJustifiedMinutes() >= workingTime;
   }
 
   /**
