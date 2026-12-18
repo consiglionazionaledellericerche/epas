@@ -79,7 +79,9 @@ public class Absences104FullDayTest extends UnitTest {
   }
 
   /**
-   * Part time verticale al 60%: 19G scala comunque 6 ore e il limite è il 60% di 18 ore.
+   * Part time verticale (3 giorni da 7:12): 19G scala comunque 6 ore. Il limite è riproporzionato
+   * con la percentuale intera dell'orario, come per il 661: media 1296 / 5 = 259 minuti, 59% di
+   * 432, quindi 1080 * 59% = 637.
    */
   @Test
   public void verticalPartTimeTakesSixHours() {
@@ -90,7 +92,7 @@ public class Absences104FullDayTest extends UnitTest {
         period(person, DefaultAbsenceType.A_19G, DefaultGroup.G_19_DIPENDENTIM);
 
     assertEquals(360, period.getPeriodTakenAmount());
-    assertEquals(648, period.getPeriodTakableAmount());
+    assertEquals(637, period.getPeriodTakableAmount());
   }
 
   /**
