@@ -49,8 +49,8 @@
     #{if configuration.epasParam.equals(manager.configurations.EpasParam.ADDRESSES_ALLOWED) }
       <p>Tramite questo parametro è possibile attuare una restrizione sui terminali abilitati alla timbratura
       via web dei dipendenti.</p> 
-      <p>Sono ammessi al massimo ${manager.configurations.EpasParam.EpasParamValueType.IpList.MAX_ADDRESSES}
-      indirizzi IP singoli (IPv4 o IPv6): non sono accettati sottoreti, caratteri jolly o indirizzi incompleti.</p>
+      <p>Sono ammessi solo indirizzi IP singoli (IPv4 o IPv6): non sono accettati sottoreti, caratteri jolly
+      o indirizzi incompleti. Il parametro può essere modificato solo dagli amministratori di sistema.</p>
     #{/if}
     
     #{if configuration.epasParam.equals(manager.configurations.EpasParam.PEOPLE_ALLOWED_INSERT_MEDICAL_EXAM) }
