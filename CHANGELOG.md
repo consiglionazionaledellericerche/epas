@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
+  - Ricalcolo della situazione di una persona, per esempio al salvataggio di un contratto con inizio
+    molto nel passato: è molto più veloce sui periodi lunghi, con gli stessi risultati. Su una copia
+    del database di produzione il ricalcolo di un contratto di 8 anni passa da circa 6 minuti a
+    circa 20 secondi (#794).
   - Fascia oraria obbligatoria: nello stesso giorno non vengono più inseriti più permessi brevi (PB)
     quando il controllo della fascia parte più volte insieme; i PB doppi già presenti vengono
     rimossi al successivo controllo del giorno (#647).

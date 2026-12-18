@@ -82,9 +82,6 @@ import org.testng.util.Strings;
 public final class PersonDao extends DaoBase {
 
   @Inject
-  public PersonDayDao personDayDao;
-
-  @Inject
   PersonDao(JPQLQueryFactory queryFactory, Provider<EntityManager> emp) {
     super(queryFactory, emp);
   }
@@ -1012,10 +1009,8 @@ public final class PersonDao extends DaoBase {
 
     fetchContracts(Sets.newHashSet(person), begin, end);
 
-    // Fetch dei buoni pasto (non necessaria, una query)
-    // Fetch dei personday
-
-    personDayDao.getPersonDayInPeriod(person, begin.get(), end);
+    // I person day non vengono caricati qui: il ricalcolo li carica un mese alla volta, per non
+    // tenere nel contesto di persistenza tutti i giorni del periodo (#794).
 
     return person;
 

@@ -37,10 +37,12 @@ import helpers.jpa.AfterCommitJobs;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import javax.inject.Inject;
+import javax.persistence.EntityManager;
 import manager.cache.StampTypeManager;
 import manager.configurations.ConfigurationManager;
 import manager.configurations.EpasParam;
@@ -65,6 +67,12 @@ import models.absences.GroupAbsenceType;
 import models.absences.definitions.DefaultGroup;
 import models.base.IPropertiesInPeriodOwner;
 import models.enumerate.MealTicketBehaviour;
+import org.hibernate.FlushMode;
+import org.hibernate.Session;
+import org.hibernate.engine.spi.EntityEntry;
+import org.hibernate.engine.spi.PersistenceContext;
+import org.hibernate.engine.spi.SessionImplementor;
+import org.hibernate.proxy.HibernateProxy;
 import org.joda.time.LocalDate;
 import org.joda.time.LocalDateTime;
 import org.joda.time.LocalTime;
@@ -335,14 +343,14 @@ public class ConsistencyManager {
     }
     LocalDate date = personFirstDateForEpasComputation(person, Optional.fromNullable(from));
 
-    List<PersonDay> personDays = personDayDao.getPersonDayInPeriod(person, date,
-        Optional.fromNullable(lastPersonDayToCompute));
-
-    // Costruire la tabella hash
+    // I person day sono caricati un mese alla volta e, a ogni cambio di mese, quelli già
+    // ricalcolati vengono tolti dal contesto di persistenza: ogni save() fa un flush, che
+    // controlla tutte le entità del contesto, e con tutti i giorni del periodo caricati il tempo
+    // del ricalcolo cresceva con il quadrato dei giorni (#794).
     HashMap<LocalDate, PersonDay> personDaysMap = Maps.newHashMap();
-    for (PersonDay personDay : personDays) {
-      personDaysMap.put(personDay.getDate(), personDay);
-    }
+    // Le entità che il chiamante aveva già nel contesto restano gestite.
+    final Set<Object> callerEntities = managedEntities();
+    final List<PersonDay> computedPersonDays = Lists.newArrayList();
 
     log.trace("... fetch dei dati conclusa, inizio dei ricalcoli.");
 
@@ -350,7 +358,14 @@ public class ConsistencyManager {
     
     if (!updateOnlyRecaps) {
 
+      boolean firstDay = true;
       while (!date.isAfter(lastPersonDayToCompute)) {
+
+        if (firstDay || date.getDayOfMonth() == 1) {
+          releaseComputedPersonDays(computedPersonDays, previous, callerEntities);
+          loadMonthPersonDays(person, date, lastPersonDayToCompute, personDaysMap);
+          firstDay = false;
+        }
 
         if (!wrPerson.isActiveInDay(date)) {
           date = date.plusDays(1);
@@ -376,6 +391,7 @@ public class ConsistencyManager {
         populatePersonDay(wrPersonDay);
 
         previous = personDay;
+        computedPersonDays.add(personDay);
         date = date.plusDays(1);
       }
 
@@ -386,7 +402,7 @@ public class ConsistencyManager {
     populateContractMonthRecapByPerson(person, new YearMonth(from));
 
     // (4) Scan degli errori sulle assenze
-    absenceService.scanner(person, from);
+    scanWithoutAutoFlush(person, from);
     
     // (5) Empty vacation cache and async recomputation
     
@@ -414,6 +430,117 @@ public class ConsistencyManager {
     checkPersonShifts(person, from, lastPersonDayToCompute);
 
     log.trace("... ricalcolo dei riepiloghi conclusa.");
+  }
+
+  /**
+   * Le entità presenti nel contesto di persistenza, confrontate per identità: nel contesto
+   * ogni riga corrisponde a una sola istanza.
+   */
+  private static Set<Object> managedEntities() {
+    final Set<Object> entities = Collections.newSetFromMap(new IdentityHashMap<>());
+    entities.addAll(JPA.em().unwrap(SessionImplementor.class).getPersistenceContext()
+        .getEntitiesByKey().values());
+    return entities;
+  }
+
+  /**
+   * Salva i person day già ricalcolati e li toglie dal contesto di persistenza, insieme a
+   * timbrature, assenze e problemi, che non hanno il cascade DETACH. Restano gestiti il giorno
+   * precedente, che serve al calcolo del giorno successivo, e le entità che il chiamante può
+   * avere in mano (vedi {@link #isCallers}), che potrebbe ancora usare e modificare.
+   *
+   * @param computed i person day ricalcolati, svuotato e poi riempito con il solo previous
+   * @param previous l'ultimo person day ricalcolato
+   * @param callerEntities le entità da lasciare nel contesto
+   */
+  private static void releaseComputedPersonDays(List<PersonDay> computed, PersonDay previous,
+      Set<Object> callerEntities) {
+    if (computed.isEmpty()) {
+      return;
+    }
+    final EntityManager em = JPA.em();
+    em.flush();
+    final PersistenceContext context =
+        em.unwrap(SessionImplementor.class).getPersistenceContext();
+    for (PersonDay personDay : computed) {
+      if (personDay == previous || isCallers(personDay, callerEntities, context)) {
+        continue;
+      }
+      detachUnlessCallers(em, personDay.getStampings(), callerEntities, context);
+      detachUnlessCallers(em, personDay.getAbsences(), callerEntities, context);
+      detachUnlessCallers(em, personDay.getTroubles(), callerEntities, context);
+      em.detach(personDay);
+    }
+    computed.clear();
+    if (previous != null) {
+      computed.add(previous);
+    }
+  }
+
+  private static void detachUnlessCallers(EntityManager em, List<?> entities,
+      Set<Object> callerEntities, PersistenceContext context) {
+    for (Object entity : entities) {
+      if (!isCallers(entity, callerEntities, context)) {
+        em.detach(entity);
+      }
+    }
+  }
+
+  /**
+   * Se l'entità può essere in mano al chiamante: era nel contesto prima del ricalcolo, oppure
+   * nel contesto c'è un suo proxy. Un'entità raggiunta da una relazione LAZY (per esempio il
+   * person day di una timbratura) è un proxy, che non compare tra le entità del contesto, e la
+   * query del ricalcolo restituisce quel proxy invece dell'istanza.
+   */
+  private static boolean isCallers(Object entity, Set<Object> callerEntities,
+      PersistenceContext context) {
+    final Object instance = entity instanceof HibernateProxy
+        ? ((HibernateProxy) entity).getHibernateLazyInitializer().getImplementation()
+        : entity;
+    if (callerEntities.contains(instance)) {
+      return true;
+    }
+    final EntityEntry entry = context.getEntry(instance);
+    return entry != null && context.getProxy(entry.getEntityKey()) != null;
+  }
+
+  /**
+   * Carica nella mappa (svuotata) i person day della persona dal giorno date alla fine del suo
+   * mese, al più fino a last.
+   */
+  private void loadMonthPersonDays(Person person, LocalDate date, LocalDate last,
+      HashMap<LocalDate, PersonDay> personDaysMap) {
+    personDaysMap.clear();
+    LocalDate monthEnd = date.dayOfMonth().withMaximumValue();
+    if (monthEnd.isAfter(last)) {
+      monthEnd = last;
+    }
+    for (PersonDay personDay : personDayDao.getPersonDayInPeriod(person, date,
+        Optional.of(monthEnd))) {
+      personDaysMap.put(personDay.getDate(), personDay);
+    }
+  }
+
+  /**
+   * Scan delle assenze senza flush automatico prima delle query.
+   *
+   * <p>Lo scanner esegue molte query e, con il flush automatico, prima di ognuna Hibernate
+   * controlla tutte le entità del contesto, che dopo il ricalcolo dei riepiloghi comprende
+   * tutti i giorni del periodo (#794). Le scritture dello scanner (completamenti e problemi
+   * delle assenze) passano da save() e delete() di Play, che fanno un flush esplicito: le
+   * query successive le vedono comunque.</p>
+   */
+  private void scanWithoutAutoFlush(Person person, LocalDate from) {
+    final Session session = JPA.em().unwrap(Session.class);
+    final FlushMode flushMode = session.getHibernateFlushMode();
+    session.flush();
+    session.setHibernateFlushMode(FlushMode.MANUAL);
+    try {
+      absenceService.scanner(person, from);
+    } finally {
+      session.setHibernateFlushMode(flushMode);
+    }
+    session.flush();
   }
 
   /**
