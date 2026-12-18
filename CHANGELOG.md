@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
+  - Competenze: l'inserimento e la modifica di una competenza con anno o mese non validi rispondono
+    con un errore 400 invece di un errore 500, e la pagina di inserimento di una nuova competenza
+    non va più in errore (#760).
   - Inserimento assenze: un gruppo con tutti i codici scaduti alla data (per esempio la proroga
     delle ferie di un anno passato) non dà più errore 500. L'elenco dei gruppi non propone quelli
     senza codici utilizzabili alla data e, se il gruppo è comunque selezionato, il riepilogo
