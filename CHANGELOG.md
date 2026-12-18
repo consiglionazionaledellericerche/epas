@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
+  - Importazione delle assenze da Attestati: vengono importati anche il lavoro agile (L-AGILE e
+    39LA, con il codice con buono pasto se valido alla data) e i codici che in Attestati hanno un
+    codice diverso da quello di ePAS (per esempio 245 e VAC-19). I codici che coprono l'intera
+    giornata si importano solo nei giorni senza assenze o timbrature in ePAS, e le assenze scartate
+    vengono scritte nel log (#864).
   - Competenze: l'inserimento e la modifica di una competenza con anno o mese non validi rispondono
     con un errore 400 invece di un errore 500, e la pagina di inserimento di una nuova competenza
     non va più in errore (#760).
