@@ -5,7 +5,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+  - Legge 104 in ore e minuti: nuovi codici a intera giornata 18G, 182G, 183G, 184G e 19G, che
+    giustificano l'intera giornata e scalano sempre 6 ore dal limite mensile, anche nel part time
+    verticale. Il limite mensile di 18 ore è ora riproporzionato in base alla percentuale del
+    part time (#591).
+
 ### Fixed
+  - 661G: le ore scalate si calcolano sul tipo orario in vigore alla data dell'assenza e non sul
+    primo tipo orario dell'anno (#591).
   - Ricalcolo della situazione di una persona, per esempio al salvataggio di un contratto con inizio
     molto nel passato: è molto più veloce sui periodi lunghi, con gli stessi risultati. Su una copia
     del database di produzione il ricalcolo di un contratto di 8 anni passa da circa 6 minuti a

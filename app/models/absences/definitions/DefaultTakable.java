@@ -41,10 +41,10 @@ public enum DefaultTakable {
       3, TakeAmountAdjustment.workingTimePercent),
   
   T_18M(AmountType.minutes,
-      ImmutableSet.of(DefaultAbsenceType.A_18M,
+      ImmutableSet.of(DefaultAbsenceType.A_18M, DefaultAbsenceType.A_18G,
           DefaultAbsenceType.A_18PM), 
-      ImmutableSet.of(DefaultAbsenceType.A_18M), 
-      1080, null),
+      ImmutableSet.of(DefaultAbsenceType.A_18M, DefaultAbsenceType.A_18G), 
+      1080, TakeAmountAdjustment.workingTimePercent),
   
   
   T_18P(AmountType.units, 
@@ -62,10 +62,10 @@ public enum DefaultTakable {
       3, TakeAmountAdjustment.workingTimePercent),
   
   T_182M(AmountType.minutes, 
-      ImmutableSet.of(DefaultAbsenceType.A_182M,
+      ImmutableSet.of(DefaultAbsenceType.A_182M, DefaultAbsenceType.A_182G,
           DefaultAbsenceType.A_182PM), 
-      ImmutableSet.of(DefaultAbsenceType.A_182M), 
-      1080, null),
+      ImmutableSet.of(DefaultAbsenceType.A_182M, DefaultAbsenceType.A_182G), 
+      1080, TakeAmountAdjustment.workingTimePercent),
   
   
   T_182P(AmountType.units, 
@@ -82,9 +82,9 @@ public enum DefaultTakable {
       3, TakeAmountAdjustment.workingTimePercent),
   
   T_183M(AmountType.minutes, 
-      ImmutableSet.of(DefaultAbsenceType.A_183M), 
-      ImmutableSet.of(DefaultAbsenceType.A_183M), 
-      1080, null),
+      ImmutableSet.of(DefaultAbsenceType.A_183M, DefaultAbsenceType.A_183G), 
+      ImmutableSet.of(DefaultAbsenceType.A_183M, DefaultAbsenceType.A_183G), 
+      1080, TakeAmountAdjustment.workingTimePercent),
 
   T_184(AmountType.units, 
       ImmutableSet.of(DefaultAbsenceType.A_184), 
@@ -92,9 +92,9 @@ public enum DefaultTakable {
       3, TakeAmountAdjustment.workingTimePercent),
   
   T_184M(AmountType.minutes, 
-      ImmutableSet.of(DefaultAbsenceType.A_184M), 
-      ImmutableSet.of(DefaultAbsenceType.A_184M), 
-      1080, null),
+      ImmutableSet.of(DefaultAbsenceType.A_184M, DefaultAbsenceType.A_184G), 
+      ImmutableSet.of(DefaultAbsenceType.A_184M, DefaultAbsenceType.A_184G), 
+      1080, TakeAmountAdjustment.workingTimePercent),
 
   T_19(AmountType.units, 
       ImmutableSet.of(DefaultAbsenceType.A_19, 
@@ -103,10 +103,10 @@ public enum DefaultTakable {
       3, TakeAmountAdjustment.workingTimePercent),
   
   T_19M(AmountType.minutes,
-      ImmutableSet.of(DefaultAbsenceType.A_19M, 
+      ImmutableSet.of(DefaultAbsenceType.A_19M, DefaultAbsenceType.A_19G,
           DefaultAbsenceType.A_19PM), 
-      ImmutableSet.of(DefaultAbsenceType.A_19M), 
-      1080, null),
+      ImmutableSet.of(DefaultAbsenceType.A_19M, DefaultAbsenceType.A_19G), 
+      1080, TakeAmountAdjustment.workingTimePercent),
   
   T_19P(AmountType.units, 
       ImmutableSet.of(DefaultAbsenceType.A_19, 

@@ -18,6 +18,7 @@
 package manager.services.absences;
 
 import com.google.common.base.Optional;
+import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import it.cnr.iit.epas.DateInterval;
@@ -46,6 +47,7 @@ import models.absences.JustifiedType;
 import models.absences.JustifiedType.JustifiedTypeName;
 import models.absences.TakableAbsenceBehaviour;
 import models.absences.TakableAbsenceBehaviour.TakeAmountAdjustment;
+import models.absences.definitions.DefaultAbsenceType;
 import models.absences.definitions.DefaultGroup;
 import org.joda.time.LocalDate;
 import org.testng.collections.Lists;
@@ -54,6 +56,19 @@ import org.testng.collections.Lists;
  * Funzioni di utilità per i calcoli sulle assenze.
  */
 public class AbsenceEngineUtility {
+
+  /**
+   * Massimo dei minuti scalati da un codice a intera giornata con quantità fissa.
+   */
+  private static final int MAX_MINUTES_TO_CUT_BACK = 360;
+
+  /**
+   * Codici Legge 104 a intera giornata della fruizione oraria: scalano sempre 6 ore.
+   */
+  private static final Set<String> FIXED_AMOUNT_FULL_DAY_CODES = ImmutableSet.of(
+      DefaultAbsenceType.A_18G.getCode(), DefaultAbsenceType.A_182G.getCode(),
+      DefaultAbsenceType.A_183G.getCode(), DefaultAbsenceType.A_184G.getCode(),
+      DefaultAbsenceType.A_19G.getCode());
   
   private final Integer unitReplacingAmount = 1 * 100;
 
@@ -204,42 +219,60 @@ public class AbsenceEngineUtility {
    *
    * @param absence l'assenza
    * @param amount la quantità prendibile
+   * @param fetchedContracts i contratti della persona
+   * @param adjustment il riproporzionamento del limite del gruppo (può essere null)
    * @return la quantità corretta prendibile in percentuale.
    */
   public Integer takenBehaviouralFixes(Absence absence, Integer amount,
-      List<Contract> fetchedContracts, DateInterval periodInterval, 
-      TakeAmountAdjustment adjustment) {
-    //Qui occorre verificare la quantità corretta per i codici 661G che, in caso di part time 
-    //orizzontale, non devono togliere l'intera giornata ma l'intera giornata meno un'ora
+      List<Contract> fetchedContracts, TakeAmountAdjustment adjustment) {
+    //Qui occorre verificare la quantità corretta per i codici a intera giornata che scalano
+    //un tempo fisso (661G, 104 intera giornata in ore)
     Optional<AbsenceTypeJustifiedBehaviour> percentageTaken = 
         absence.getAbsenceType().getBehaviour(JustifiedBehaviourName.takenPercentageTime);
-    if (percentageTaken.isPresent() && percentageTaken.get().getData() != null) {
-      final int Max_Minutes_To_Cut_Back = 360;
-      boolean workTimeAdjustment = adjustment.workTime;
+    if (!percentageTaken.isPresent() || percentageTaken.get().getData() == null) {
+      return amount;
+    }
 
-      for (Contract contract : fetchedContracts) {
-        if (DateUtility.intervalIntersection(contract.periodInterval(), periodInterval) == null) {
-          continue;
-        }
-        for (ContractWorkingTimeType cwtt : contract.getContractWorkingTimeTypeOrderedList()) {
-          if (DateUtility.intervalIntersection(cwtt.periodInterval(), periodInterval) == null) {
-            continue;
-          }          
-          
-          if (workTimeAdjustment && cwtt.getWorkingTimeType().isEnableAdjustmentForQuantity()) {
-            //Adeguamento sull'incidenza del tipo orario
-            if (cwtt.getWorkingTimeType().averageMinutesInWeek() > Max_Minutes_To_Cut_Back) {
-              return Max_Minutes_To_Cut_Back;
-            }
-            return cwtt.getWorkingTimeType().averageMinutesInWeek() - 60;
-          }          
-          
+    //Legge 104 intera giornata: si scalano sempre 6 ore, qualunque sia l'orario del giorno
+    //(anche nel part time verticale)
+    if (FIXED_AMOUNT_FULL_DAY_CODES.contains(absence.getAbsenceType().getCode())) {
+      return MAX_MINUTES_TO_CUT_BACK;
+    }
+
+    //661G: in caso di part time non deve togliere l'intera giornata ma la media giornaliera
+    //dell'orario meno un'ora (al massimo 6 ore)
+    if (adjustment == null || !adjustment.workTime) {
+      return amount;
+    }
+    Optional<WorkingTimeType> wtt = 
+        workingTimeTypeAtDate(fetchedContracts, absence.getAbsenceDate());
+    if (wtt.isPresent() && wtt.get().isEnableAdjustmentForQuantity()) {
+      //Adeguamento sull'incidenza del tipo orario
+      return Math.min(MAX_MINUTES_TO_CUT_BACK, wtt.get().averageMinutesInWeek() - 60);
+    }
+    return amount;
+  }
+
+  /**
+   * Il tipo orario in vigore alla data.
+   *
+   * @param contracts i contratti della persona
+   * @param date la data
+   * @return il tipo orario se la data è coperta da un contratto
+   */
+  private Optional<WorkingTimeType> workingTimeTypeAtDate(List<Contract> contracts,
+      LocalDate date) {
+    for (Contract contract : contracts) {
+      if (!DateUtility.isDateIntoInterval(date, contract.periodInterval())) {
+        continue;
+      }
+      for (ContractWorkingTimeType cwtt : contract.getContractWorkingTimeTypeOrderedList()) {
+        if (DateUtility.isDateIntoInterval(date, cwtt.periodInterval())) {
+          return Optional.of(cwtt.getWorkingTimeType());
         }
       }
-
     }
-    
-    return amount;
+    return Optional.absent();
   }
   
   /**

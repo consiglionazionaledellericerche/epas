@@ -509,8 +509,7 @@ public class ServiceFactories {
       }
       
       takenAmount = absenceEngineUtility.takenBehaviouralFixes(absence, takenAmount, 
-          fetchedContracts, absencePeriod.periodInterval(), 
-          takableBehaviour.getTakableAmountAdjustment());
+          fetchedContracts, takableBehaviour.getTakableAmountAdjustment());
       
       TakenAbsence takenAbsence = absencePeriod.buildTakenAbsence(absence, takenAmount);
       if (!takenAbsence.canAddTakenAbsence()) {
