@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Legge 104 in ore e minuti: nuovi codici a intera giornata 18G, 182G, 183G, 184G e 19G, che
     giustificano l'intera giornata e scalano sempre 6 ore dal limite mensile, anche nel part time
     verticale. Il limite mensile di 18 ore è ora riproporzionato in base alla percentuale del
-    part time (#591).
+    part time. Ad Attestati si inviano con il codice giornaliero (18, 182, 183, 184, 19) (#591).
 
 ### Fixed
   - 661G: le ore scalate si calcolano sul tipo orario in vigore alla data dell'assenza e non sul

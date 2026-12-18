@@ -64,6 +64,23 @@ public class Absences104FullDayTest extends UnitTest {
   }
 
   /**
+   * Ad Attestati la giornata intera in ore si invia con il codice giornaliero.
+   */
+  @Test
+  public void certificationCodesAreDailyCodes() {
+    absenceService.enumInitializator();
+    assertEquals("18", certificateCode(DefaultAbsenceType.A_18G));
+    assertEquals("182", certificateCode(DefaultAbsenceType.A_182G));
+    assertEquals("183", certificateCode(DefaultAbsenceType.A_183G));
+    assertEquals("184", certificateCode(DefaultAbsenceType.A_184G));
+    assertEquals("19", certificateCode(DefaultAbsenceType.A_19G));
+  }
+
+  private String certificateCode(DefaultAbsenceType type) {
+    return absenceComponentDao.absenceTypeByCode(type.getCode()).get().getCertificateCode();
+  }
+
+  /**
    * Tempo pieno (7:12): 18G scala 6 ore su un limite di 18.
    */
   @Test
