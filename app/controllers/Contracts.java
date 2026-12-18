@@ -41,6 +41,7 @@ import dao.wrapper.function.WrapperModelFunctionFactory;
 import helpers.Web;
 import it.cnr.iit.epas.DateInterval;
 import it.cnr.iit.epas.DateUtility;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import javax.inject.Inject;
@@ -56,6 +57,7 @@ import models.Contract;
 import models.ContractMandatoryTimeSlot;
 import models.ContractStampProfile;
 import models.ContractWorkingTimeType;
+import models.MealTicket;
 import models.Office;
 import models.Person;
 import models.PersonDay;
@@ -294,7 +296,11 @@ public class Contracts extends Controller {
     notFoundIfNull(contract);
     notFoundIfNull(previousContract);
     rules.checkIfPermitted(contract.getPerson().getOffice());
-    Optional<LocalDate> to = contract.getEndDate() != null 
+    // il contratto precedente arriva dal form: deve essere quello della stessa persona
+    if (!previousContract.equals(personDao.getPreviousPersonContract(contract))) {
+      badRequest("Il contratto indicato non è il precedente del contratto da fondere");
+    }
+    Optional<LocalDate> to = contract.getEndDate() != null
         ? Optional.fromNullable(contract.getEndDate()) : Optional.absent();
 
     //1) si eliminano le assenze a partire da contract.beginDate
@@ -309,6 +315,21 @@ public class Contracts extends Controller {
     //1-bis) si salvano i tipi orario di lavoro
     Set<ContractWorkingTimeType> cwtts = Sets.newHashSet(contract. getContractWorkingTimeType());
 
+    //1-ter) l'ultimo orario di lavoro del contratto che rimarrà finisce il giorno prima
+    // dell'inizio del contratto fuso: se tra i due contratti c'è un intervallo lo copre (quei
+    // giorni entrano nel contratto prorogato e resterebbero senza orario), se è senza fine o
+    // va oltre (dati anomali) non si sovrappone agli orari del contratto fuso. Un orario che
+    // inizia dal contratto fuso in poi (dati anomali) non si tocca: finirebbe prima di iniziare.
+    previousContract.getContractWorkingTimeType().stream()
+        .max(Comparator.comparing(ContractWorkingTimeType::getBeginDate))
+        .filter(last -> last.getBeginDate().isBefore(contract.getBeginDate()))
+        .filter(last -> last.getEndDate() == null
+            || !last.getEndDate().isEqual(contract.getBeginDate().minusDays(1)))
+        .ifPresent(last -> {
+          last.setEndDate(contract.getBeginDate().minusDays(1));
+          last.save();
+        });
+
     //2-bis) assegno i precedenti orari di lavoro al contratto che rimarrà
     cwtts.stream().forEach(cwtt -> {
       cwtt.setContract(previousContract);
@@ -317,6 +338,24 @@ public class Contracts extends Controller {
       previousContract.save();
       previousContract.refresh();
     });
+    // Tolti dalla collezione del contratto da cancellare, altrimenti la cancellazione
+    // a cascata li eliminerebbe anche se ora appartengono al contratto precedente.
+    contract.getContractWorkingTimeType().clear();
+
+    //2-ter) i buoni pasto del contratto da cancellare passano al contratto che rimarrà
+    for (MealTicket mealTicket : contract.getMealTickets()) {
+      mealTicket.setContract(previousContract);
+      mealTicket.save();
+    }
+    contract.getMealTickets().clear();
+
+    //2-quater) i contratti che avevano come precedente quello da cancellare (es. si fonde un
+    // contratto che non è l'ultimo) vengono collegati al contratto che rimarrà, altrimenti la
+    // cancellazione viola il vincolo contracts_previous_contract_id_fkey.
+    for (Contract nextContract : contractDao.getContractsWithPreviousContract(contract)) {
+      nextContract.setPreviousContract(previousContract);
+      nextContract.save();
+    }
 
     //2) cancello il contratto più recente
     contract.delete();
@@ -584,6 +623,9 @@ public class Contracts extends Controller {
     IWrapperContract wrappedContract = wrapperFactory.create(cwtt.getContract());
     Contract contract = cwtt.getContract();
 
+    // Senza data di inizio isDateIntoInterval la tratta come illimitata e il periodo verrebbe
+    // salvato su un intervallo sbagliato (#834).
+    Validation.required("cwtt.beginDate", cwtt.getBeginDate());
     if (!Validation.hasErrors()) {
       if (!DateUtility.isDateIntoInterval(cwtt.getBeginDate(),
           wrappedContract.getContractDateInterval())) {
@@ -674,6 +716,9 @@ public class Contracts extends Controller {
     IWrapperContract wrappedContract = wrapperFactory.create(pwt.getContract());
     Contract contract = pwt.getContract();
         
+    // Senza data di inizio isDateIntoInterval la tratta come illimitata e il controllo delle
+    // sovrapposizioni va in NullPointerException (#834).
+    Validation.required("pwt.beginDate", pwt.getBeginDate());
     if (!Validation.hasErrors()) {
       if (!DateUtility.isDateIntoInterval(pwt.getBeginDate(),
           wrappedContract.getContractDateInterval())) {
@@ -816,6 +861,9 @@ public class Contracts extends Controller {
     IWrapperContract wrappedContract = wrapperFactory.create(cmts.getContract());
     Contract contract = cmts.getContract();
 
+    // Senza data di inizio isDateIntoInterval la tratta come illimitata e il controllo delle
+    // sovrapposizioni va in NullPointerException (#834).
+    Validation.required("cmts.beginDate", cmts.getBeginDate());
     if (!Validation.hasErrors()) {
       if (!DateUtility.isDateIntoInterval(cmts.getBeginDate(),
           wrappedContract.getContractDateInterval())) {
