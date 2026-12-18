@@ -345,6 +345,18 @@ public class ContractDao extends DaoBase {
   }
 
   /**
+   * Lista dei contratti che hanno come previousContract il contratto passato.
+   *
+   * @param previousContract il contratto precedente
+   * @return la lista dei contratti collegati a previousContract come contratto precedente.
+   */
+  public List<Contract> getContractsWithPreviousContract(Contract previousContract) {
+    QContract contract = QContract.contract;
+    return getQueryFactory().selectFrom(contract)
+        .where(contract.previousContract.eq(previousContract)).fetch();
+  }
+
+  /**
    * Lista dei contratti che hanno impostato come previousContract se stesso.
    *
    * @return la lista dei contratti che hanno impostato come previousContract 

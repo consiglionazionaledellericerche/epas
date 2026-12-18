@@ -69,6 +69,7 @@ import models.absences.InitializationGroup;
 import models.absences.JustifiedType;
 import models.absences.JustifiedType.JustifiedTypeName;
 import models.absences.definitions.DefaultGroup;
+import models.base.IPropertiesInPeriodOwner;
 import org.joda.time.DateTime;
 import org.joda.time.LocalDate;
 import org.joda.time.MonthDay;
@@ -711,11 +712,11 @@ public class AbsenceService {
           groupsPermitted.remove(smart);
         }
       }
-      if (!(Boolean) confManager.configValue(person, 
+      if (!enabled(person, 
           EpasParam.ENABLE_632_CODE)) {
         groupsPermitted.remove(rareDiseasesPermit);
       }
-      if (!(Boolean) confManager.configValue(person, 
+      if (!enabled(person, 
           EpasParam.ENABLE_633_CODE)) {
         groupsPermitted.remove(childRareDiseasesPermit);
       }
@@ -729,78 +730,78 @@ public class AbsenceService {
       // vedere le configurazioni
       groupsPermitted = Lists.newArrayList();
       
-      if ((Boolean) confManager.configValue(person.getOffice(), 
+      if (enabled(person.getOffice(), 
           EpasParam.PEOPLE_ALLOWED_INSERT_MEDICAL_EXAM)) {
         groupsPermitted.add(medicalExams);
       }
 
-      if ((Boolean) confManager.configValue(person.getOffice(), EpasParam.WORKING_OFF_SITE)
-          && (Boolean) confManager.configValue(person,
+      if (enabled(person.getOffice(), EpasParam.WORKING_OFF_SITE)
+          && enabled(person,
               EpasParam.OFF_SITE_ABSENCE_WITH_CONVENTION)) {
         groupsPermitted.add(employeeOffseat);
       }
 
-      if ((Boolean) confManager.configValue(person, EpasParam.TELEWORK)) {
+      if (enabled(person, EpasParam.TELEWORK)) {
         groupsPermitted.add(telework);
       }
       
-      if ((Boolean) confManager.configValue(person, 
+      if (enabled(person, 
           EpasParam.ENABLE_TELEWORK_STAMPINGS_FOR_WORKTIME)) {
         groupsPermitted.add(teleworkResearcher);
       }
 
-      if ((Boolean) confManager.configValue(person, EpasParam.DISABLED_PERSON_PERMISSION)) {
+      if (enabled(person, EpasParam.DISABLED_PERSON_PERMISSION)) {
         groupsPermitted.add(disabledPersonAbsence);
         groupsPermitted.add(disabledPersonAbsenceHourly);
         groupsPermitted.add(disabledPersonAbsenceTwoHours);
       }
 
-      if ((Boolean) confManager.configValue(person, EpasParam.RIGHT_TO_STUDY)) {
+      if (enabled(person, EpasParam.RIGHT_TO_STUDY)) {
         groupsPermitted.add(rightToStudy);
       }
 
-      if ((Boolean) confManager.configValue(person, EpasParam.COVID_19)) {
+      if (enabled(person, EpasParam.COVID_19)) {
         groupsPermitted.add(covid19);
       }
       
-      if ((Boolean) confManager.configValue(person, EpasParam.AGILE_WORK)) {
+      if (enabled(person, EpasParam.AGILE_WORK)) {
         groupsPermitted.add(lagile);
       }
 
-      if ((Boolean) confManager.configValue(person, EpasParam.ADDITIONAL_HOURS)) {
+      if (enabled(person, EpasParam.ADDITIONAL_HOURS)) {
         groupsPermitted.add(additionalHours);
       }
 
-      if ((Boolean) confManager.configValue(person, EpasParam.DISABLED_RELATIVE_PERMISSION)) {
+      if (enabled(person, EpasParam.DISABLED_RELATIVE_PERMISSION)) {
         groupsPermitted.add(disabledRelativeAbsence);
         groupsPermitted.add(disabledRelativeAbsenceHourly);
-        if ((Boolean) confManager.configValue(person, 
+        if (enabled(person, 
             EpasParam.SECOND_DISABLED_RELATIVE_PERMISSION)) {
           groupsPermitted.add(secondDisabledRelativeAbsence);
           groupsPermitted.add(secondDisabledRelativeAbsenceHourly);
-          if ((Boolean) confManager.configValue(person, EpasParam.THIRD_DISABLED_RELATIVE_PERMISSION)) {
+          if (enabled(person, EpasParam.THIRD_DISABLED_RELATIVE_PERMISSION)) {
             groupsPermitted.add(thirdDisabledRelativeAbsence);
             groupsPermitted.add(thirdDisabledRelativeAbsenceHourly);
           }
         }
       }
       
-      if ((Boolean) confManager.configValue(person, EpasParam.PARENTAL_LEAVE_AND_CHILD_ILLNESS)) {
+      if (enabled(person, EpasParam.PARENTAL_LEAVE_AND_CHILD_ILLNESS)) {
         List<GroupAbsenceType> groups = 
             absenceComponentDao.groupsAbsenceTypeByName(namesOfChildGroups());
         groupsPermitted.addAll(groups);
       }
       
-      if ((Boolean) confManager.configValue(person, 
+      if (enabled(person, 
           EpasParam.AGILE_WORK_OR_DISABLED_PEOPLE_ASSISTANCE)) {
         groupsPermitted.add(cod39LA);
       }
       
-      if ((Boolean) confManager.configValue(person, EpasParam.SMARTWORKING)) {
+      if (enabled(person, EpasParam.SMARTWORKING)) {
         groupsPermitted.add(smart);
       }
       
-      if ((Boolean) confManager.configValue(person, EpasParam.PARENTAL_LEAVE_FOR_FATHERS)) {
+      if (enabled(person, EpasParam.PARENTAL_LEAVE_FOR_FATHERS)) {
         groupsPermitted.add(parentalLeaveForFathers);
         groupsPermitted.add(parentalLeaveTwinsForFathers);
         groupsPermitted.addAll(absenceComponentDao.groupsAbsenceTypeByName(
@@ -1253,5 +1254,14 @@ public class AbsenceService {
       return true;
     }
     return false;
+  }
+
+  /**
+   * Valore di un parametro booleano alla data odierna. Un valore assente (es. la persona non ha
+   * una configurazione valida oggi per il parametro) vale come disabilitato, invece di causare una
+   * NullPointerException (#842).
+   */
+  private boolean enabled(IPropertiesInPeriodOwner owner, EpasParam epasParam) {
+    return Boolean.TRUE.equals(confManager.configValue(owner, epasParam));
   }
 }
