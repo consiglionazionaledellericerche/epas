@@ -129,11 +129,11 @@ public class ContractRecomputationsQueueTest extends UnitTest {
   }
 
   /**
-   * Un ricalcolo fallito resta segnalato finché un ricalcolo successivo della persona non
-   * termina correttamente.
+   * Un ricalcolo fallito resta segnalato finché non termina correttamente un ricalcolo che lo
+   * comprende: stesso contratto, dalla stessa data o da prima, con almeno le stesse operazioni.
    */
   @Test
-  public void failedRecomputationIsReportedUntilTheNextSuccess() {
+  public void failedRecomputationIsReportedUntilACoveringSuccess() {
     final Person person = new Person();
     person.id = 1L;
     assertFalse(ContractRecomputations.hasFailed(person));
@@ -141,7 +141,30 @@ public class ContractRecomputationsQueueTest extends UnitTest {
     ContractRecomputations.outcome(request(1, 10, MARCH, false, false), false);
     assertTrue(ContractRecomputations.hasFailed(person));
 
-    ContractRecomputations.outcome(request(1, 11, MARCH, false, false), true);
+    // un altro contratto, una data successiva o meno operazioni non bastano
+    ContractRecomputations.outcome(request(1, 11, null, false, false), true);
+    ContractRecomputations.outcome(request(1, 10, MARCH.plusDays(1), false, false), true);
+    ContractRecomputations.outcome(request(1, 10, MARCH, true, false), true);
+    ContractRecomputations.outcome(request(1, 10, MARCH, false, true), true);
+    assertTrue(ContractRecomputations.hasFailed(person));
+
+    ContractRecomputations.outcome(request(1, 10, JANUARY, false, false), true);
+    assertFalse(ContractRecomputations.hasFailed(person));
+  }
+
+  /**
+   * Tutti i ricalcoli falliti della persona vanno coperti prima che la segnalazione sparisca.
+   */
+  @Test
+  public void everyFailureMustBeCovered() {
+    final Person person = new Person();
+    person.id = 1L;
+    ContractRecomputations.outcome(request(1, 10, MARCH, false, false), false);
+    ContractRecomputations.outcome(request(1, 11, MARCH, false, false), false);
+
+    ContractRecomputations.outcome(request(1, 10, null, false, false), true);
+    assertTrue(ContractRecomputations.hasFailed(person));
+    ContractRecomputations.outcome(request(1, 11, null, false, false), true);
     assertFalse(ContractRecomputations.hasFailed(person));
   }
 

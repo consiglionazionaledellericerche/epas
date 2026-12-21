@@ -20,12 +20,14 @@ package manager;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Optional;
 import com.google.common.base.Stopwatch;
+import com.google.common.collect.Lists;
 import helpers.jpa.AfterCommitJobs;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -97,10 +99,11 @@ public class ContractRecomputations {
   private static int runners = 0;
 
   /**
-   * L'ultima richiesta fallita per persona, finché un ricalcolo successivo della persona non
-   * termina correttamente: il cartellino lo segnala, perché i dati non sono stati ricalcolati.
+   * Le richieste fallite per persona, finché un ricalcolo successivo che le comprende non termina
+   * correttamente (vedi {@link Request#covers(Request)}): il cartellino lo segnala, perché i dati
+   * non sono stati ricalcolati.
    */
-  private static final Map<Long, Request> FAILED = new HashMap<>();
+  private static final Map<Long, List<Request>> FAILED = new HashMap<>();
 
   private final Provider<ContractManager> contractManager;
   private final Provider<ConsistencyManager> consistencyManager;
@@ -150,6 +153,21 @@ public class ContractRecomputations {
       return new Request(personId, contractId, mergedFrom, newContract && other.newContract,
           onlyRecaps && other.onlyRecaps);
     }
+
+    /**
+     * Se eseguire questa richiesta fa anche il lavoro di other: stesso contratto, data di
+     * partenza non successiva (nessuna data vuol dire dall'inizio del contratto), riepiloghi
+     * cancellati e giorni ricalcolati se other lo chiedeva.
+     */
+    boolean covers(Request other) {
+      if (contractId != other.contractId) {
+        return false;
+      }
+      final boolean fromCovers = from == null
+          || other.from != null && !from.isAfter(other.from);
+      return fromCovers && (!newContract || other.newContract)
+          && (!onlyRecaps || other.onlyRecaps);
+    }
   }
 
   /**
@@ -191,8 +209,8 @@ public class ContractRecomputations {
   }
 
   /**
-   * Se l'ultimo ricalcolo dei contratti della persona è fallito, e da allora nessun ricalcolo
-   * della persona è terminato correttamente.
+   * Se un ricalcolo dei contratti della persona è fallito, e da allora nessun ricalcolo che lo
+   * comprende è terminato correttamente.
    *
    * @param person la persona
    * @return true se i dati della persona potrebbero non essere ricalcolati
@@ -207,15 +225,39 @@ public class ContractRecomputations {
   }
 
   /**
-   * Registra l'esito della richiesta eseguita.
+   * Registra l'esito della richiesta eseguita: una richiesta riuscita toglie le richieste fallite
+   * della persona che comprende.
    */
   @VisibleForTesting
   static void outcome(Request request, boolean succeeded) {
     synchronized (QUEUES) {
+      final List<Request> failed = FAILED.get(request.getPersonId());
       if (succeeded) {
-        FAILED.remove(request.getPersonId());
+        if (failed != null) {
+          failed.removeIf(request::covers);
+          if (failed.isEmpty()) {
+            FAILED.remove(request.getPersonId());
+          }
+        }
+      } else if (failed == null) {
+        FAILED.put(request.getPersonId(), Lists.newArrayList(request));
       } else {
-        FAILED.put(request.getPersonId(), request);
+        failed.add(request);
+      }
+    }
+  }
+
+  /**
+   * Dimentica i ricalcoli falliti di un contratto che non esiste più.
+   */
+  private static void forgetContract(Request request) {
+    synchronized (QUEUES) {
+      final List<Request> failed = FAILED.get(request.getPersonId());
+      if (failed != null) {
+        failed.removeIf(other -> other.getContractId() == request.getContractId());
+        if (failed.isEmpty()) {
+          FAILED.remove(request.getPersonId());
+        }
       }
     }
   }
@@ -320,6 +362,7 @@ public class ContractRecomputations {
     final Contract contract = Contract.findById(request.getContractId());
     if (contract == null) {
       log.info("Ricalcolo non eseguito, il contratto {} non esiste più", request.getContractId());
+      forgetContract(request);
       return;
     }
     contractManager.get().recomputeContract(contract, Optional.fromNullable(request.getFrom()),
