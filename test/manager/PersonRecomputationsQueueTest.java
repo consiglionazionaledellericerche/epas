@@ -18,7 +18,12 @@
 package manager;
 
 import com.google.common.base.Optional;
+import com.google.common.collect.ImmutableList;
+import java.util.List;
 import manager.PersonRecomputations.Request;
+import manager.configurations.EpasParam.RecomputationType;
+import models.Office;
+import models.Person;
 import org.joda.time.LocalDate;
 import org.junit.After;
 import org.junit.Before;
@@ -193,6 +198,104 @@ public class PersonRecomputationsQueueTest extends UnitTest {
     PersonRecomputations.outcome(request(1, person, JANUARY, false, false), true);
     assertEquals(1, PersonRecomputations.failedRequests(1).size());
     assertEquals(10, PersonRecomputations.failedRequests(1).get(0).getContractId());
+  }
+
+  /**
+   * Le richieste di una sola persona passano prima di quelle del ricalcolo di una sede, anche se
+   * arrivate dopo: un contratto salvato non aspetta il ricalcolo di centinaia di persone.
+   */
+  @Test
+  public void singlePersonRequestsComeBeforeOfficeRecomputations() {
+    final long situation = PersonRecomputations.PERSON_SITUATION;
+    PersonRecomputations.enqueue(new Request(1, situation, MARCH, false, false, true), 1);
+    PersonRecomputations.enqueue(new Request(2, situation, MARCH, false, false, true), 1);
+    PersonRecomputations.enqueue(request(3, 30, MARCH, false, false), 1);
+    // la persona 2 ha anche una richiesta sul contratto, dopo quella della sede
+    PersonRecomputations.enqueue(request(2, 20, MARCH, false, false), 1);
+
+    final Request first = PersonRecomputations.next().get();
+    assertEquals(2, first.getPersonId());
+    assertTrue(first.isBulk());
+    PersonRecomputations.done(first);
+    final Request second = PersonRecomputations.next().get();
+    assertEquals(3, second.getPersonId());
+    PersonRecomputations.done(second);
+    final Request third = PersonRecomputations.next().get();
+    assertEquals(2, third.getPersonId());
+    assertEquals(20, third.getContractId());
+    PersonRecomputations.done(third);
+    assertEquals(1, PersonRecomputations.next().get().getPersonId());
+  }
+
+  /**
+   * Una richiesta di sede unita a una della sola persona non è più di sede.
+   */
+  @Test
+  public void mergedWithASinglePersonRequestIsNotBulk() {
+    final long situation = PersonRecomputations.PERSON_SITUATION;
+    PersonRecomputations.enqueue(new Request(1, situation, MARCH, false, false, true), 1);
+    PersonRecomputations.enqueue(new Request(1, situation, MARCH, false, false, false), 1);
+
+    assertFalse(PersonRecomputations.next().get().isBulk());
+  }
+
+  /**
+   * Le richieste per un parametro seguono le regole di performRecomputation: niente senza tipi o
+   * senza data, i soli riepiloghi senza DAYS, tutte le persone della sede come richieste di sede.
+   */
+  @Test
+  public void personRequestsFollowTheRecomputationTypes() {
+    final Person first = person(1);
+    final Person second = person(2);
+    final Office office = new Office();
+    office.getPersons().add(first);
+    office.getPersons().add(second);
+
+    assertTrue(PersonRecomputations.personRequests(office, ImmutableList.of(), MARCH).isEmpty());
+    assertTrue(PersonRecomputations.personRequests(office,
+        ImmutableList.of(RecomputationType.DAYS), null).isEmpty());
+
+    final List<Request> recaps = PersonRecomputations.personRequests(office,
+        ImmutableList.of(RecomputationType.RESIDUAL_MEALTICKETS), MARCH);
+    assertEquals(ImmutableList.of(
+        new Request(1, PersonRecomputations.PERSON_SITUATION, MARCH, false, true, true),
+        new Request(2, PersonRecomputations.PERSON_SITUATION, MARCH, false, true, true)),
+        recaps);
+
+    assertEquals(ImmutableList.of(
+        new Request(2, PersonRecomputations.PERSON_SITUATION, MARCH, false, false, false)),
+        PersonRecomputations.personRequests(second, ImmutableList.of(RecomputationType.DAYS,
+            RecomputationType.RESIDUAL_HOURS), MARCH));
+  }
+
+  /**
+   * Il ricalcolo di una sede occupa al più i posti liberi tra i job attivi.
+   */
+  @Test
+  public void officeRequestsTakeAtMostTheFreeSlots() {
+    final List<Request> requests = PersonRecomputations.personRequests(officeOf(3),
+        ImmutableList.of(RecomputationType.DAYS), MARCH);
+    assertEquals(2, PersonRecomputations.enqueueAll(requests, 2));
+    // le stesse persone di nuovo: nessun posto libero, richieste unite a quelle in coda
+    assertEquals(0, PersonRecomputations.enqueueAll(requests, 2));
+    for (int i = 0; i < 3; i++) {
+      PersonRecomputations.done(PersonRecomputations.next().get());
+    }
+    assertFalse(PersonRecomputations.next().isPresent());
+  }
+
+  private static Person person(long id) {
+    final Person person = new Person();
+    person.id = id;
+    return person;
+  }
+
+  private static Office officeOf(int persons) {
+    final Office office = new Office();
+    for (long id = 1; id <= persons; id++) {
+      office.getPersons().add(person(id));
+    }
+    return office;
   }
 
   private static boolean failed(long personId) {

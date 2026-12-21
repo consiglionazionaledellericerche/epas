@@ -148,9 +148,20 @@ public class PersonRecomputations {
     private final LocalDate from;
     private final boolean newContract;
     private final boolean onlyRecaps;
+    /**
+     * Se la richiesta fa parte del ricalcolo di tutte le persone di una sede: le altre richieste,
+     * che riguardano una sola persona, passano prima (vedi {@link PersonRecomputations#next()}).
+     */
+    private final boolean bulk;
 
     Request(long personId, long contractId, LocalDate from, boolean newContract,
         boolean onlyRecaps) {
+      this(personId, contractId, from, newContract, onlyRecaps, false);
+    }
+
+    Request(long personId, long contractId, LocalDate from, boolean newContract,
+        boolean onlyRecaps, boolean bulk) {
+      this.bulk = bulk;
       this.personId = personId;
       this.contractId = contractId;
       this.from = from;
@@ -171,7 +182,7 @@ public class PersonRecomputations {
         mergedFrom = from.isBefore(other.from) ? from : other.from;
       }
       return new Request(personId, contractId, mergedFrom, newContract && other.newContract,
-          onlyRecaps && other.onlyRecaps);
+          onlyRecaps && other.onlyRecaps, bulk && other.bulk);
     }
 
     /**
@@ -224,13 +235,27 @@ public class PersonRecomputations {
    */
   public int recomputePersons(IPropertiesInPeriodOwner target,
       List<RecomputationType> recomputationTypes, LocalDate recomputeFrom) {
+    final List<Request> requests = personRequests(target, recomputationTypes, recomputeFrom);
+    if (!requests.isEmpty()) {
+      AfterCommitJobs.schedule(new RecomputationJob(requests, false));
+    }
+    return requests.size();
+  }
+
+  /**
+   * Le richieste di ricalcolo della situazione delle persone, con le regole di
+   * {@link ConsistencyManager#performRecomputation}.
+   */
+  @VisibleForTesting
+  static List<Request> personRequests(IPropertiesInPeriodOwner target,
+      List<RecomputationType> recomputationTypes, LocalDate recomputeFrom) {
     if (recomputationTypes.isEmpty() || recomputeFrom == null) {
-      return 0;
+      return ImmutableList.of();
     }
     final boolean days = recomputationTypes.contains(RecomputationType.DAYS);
     if (!days && !recomputationTypes.contains(RecomputationType.RESIDUAL_HOURS)
         && !recomputationTypes.contains(RecomputationType.RESIDUAL_MEALTICKETS)) {
-      return 0;
+      return ImmutableList.of();
     }
     final List<Person> persons;
     if (target instanceof Office) {
@@ -238,15 +263,12 @@ public class PersonRecomputations {
     } else if (target instanceof Person) {
       persons = ImmutableList.of((Person) target);
     } else {
-      return 0;
+      return ImmutableList.of();
     }
-    final List<Request> requests = persons.stream()
-        .map(person -> new Request(person.id, PERSON_SITUATION, recomputeFrom, false, !days))
+    return persons.stream()
+        .map(person -> new Request(person.id, PERSON_SITUATION, recomputeFrom, false, !days,
+            target instanceof Office))
         .collect(Collectors.toList());
-    if (!requests.isEmpty()) {
-      AfterCommitJobs.schedule(new RecomputationJob(requests, false));
-    }
-    return requests.size();
   }
 
   /**
@@ -393,18 +415,44 @@ public class PersonRecomputations {
   }
 
   /**
+   * Accoda le richieste.
+   *
+   * @param maxRunners il numero massimo di job contemporanei
+   * @return il numero di nuovi posti tra i job attivi concessi alle richieste
+   */
+  @VisibleForTesting
+  static int enqueueAll(List<Request> requests, int maxRunners) {
+    int slots = 0;
+    for (Request request : requests) {
+      log.info("Ricalcolo accodato: {}", request);
+      if (enqueue(request, maxRunners)) {
+        slots++;
+      }
+    }
+    return slots;
+  }
+
+  /**
    * La prossima richiesta da eseguire: la prima della persona in attesa da più tempo che non ha
-   * già un ricalcolo in esecuzione. La richiesta resta in coda, così che la persona risulti in
+   * già un ricalcolo in esecuzione, dando la precedenza alle richieste che non fanno parte del
+   * ricalcolo di una sede. La richiesta resta in coda, così che la persona risulti in
    * ricalcolo, finché non viene chiamato {@link #done(Request)}. Se non ci sono richieste il job
    * termina.
    */
   @VisibleForTesting
   static Optional<Request> next() {
     synchronized (QUEUES) {
-      for (Map.Entry<Long, Deque<Request>> entry : QUEUES.entrySet()) {
-        if (!RUNNING.contains(entry.getKey())) {
-          RUNNING.add(entry.getKey());
-          return Optional.of(entry.getValue().peekFirst());
+      // prima le richieste di una sola persona (un contratto, un parametro della persona), poi
+      // quelle del ricalcolo di una sede, che possono essere centinaia
+      for (boolean bulk : new boolean[] {false, true}) {
+        for (Map.Entry<Long, Deque<Request>> entry : QUEUES.entrySet()) {
+          // una persona con anche una sola richiesta non di sede passa prima: le sue richieste
+          // vanno comunque eseguite in ordine
+          if (!RUNNING.contains(entry.getKey())
+              && entry.getValue().stream().allMatch(Request::isBulk) == bulk) {
+            RUNNING.add(entry.getKey());
+            return Optional.of(entry.getValue().peekFirst());
+          }
         }
       }
       runners--;
@@ -502,20 +550,14 @@ public class PersonRecomputations {
 
     @Override
     public void doJob() {
-      boolean running = runner;
-      for (Request request : requested) {
-        log.info("Ricalcolo accodato: {}", request);
-        if (enqueue(request, maxRunners())) {
-          if (running) {
-            new RecomputationJob(ImmutableList.of(), true).now();
-          } else {
-            running = true;
-          }
-        }
-      }
-      if (!running) {
+      final int slots = enqueueAll(requested, maxRunners()) + (runner ? 1 : 0);
+      if (slots == 0) {
         // le richieste verranno eseguite dai job già attivi
         return;
+      }
+      // un posto per questo job, gli altri per nuovi job
+      for (int i = 1; i < slots; i++) {
+        new RecomputationJob(ImmutableList.of(), true).now();
       }
       Optional<Request> request = next();
       while (request.isPresent()) {
