@@ -714,8 +714,7 @@ public class WorkingTimes extends Controller {
           periodManager.updatePeriods(cwtt, true);
           contract = contractDao.getContractById(contract.id);
           contract.getPerson().refresh();
-          contractManager.recomputeContractAfterCommit(contract, Optional.of(dateFrom), false,
-              false);
+          contractManager.recomputeOfficeContractAfterCommit(contract, Optional.of(dateFrom));
           recomputations++;
         } catch (Exception ex) {
           log.error("La situazione dei contract working time type per la persona {} è compromessa,"

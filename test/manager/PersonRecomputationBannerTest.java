@@ -19,8 +19,11 @@ package manager;
 
 import common.injection.StaticInject;
 import db.h2support.H2Examples;
+import java.util.HashMap;
+import java.util.Map;
 import javax.inject.Inject;
-import manager.ContractRecomputations.Request;
+import manager.PersonRecomputations.Request;
+import manager.configurations.EpasParam.EpasParamCategory;
 import models.Person;
 import models.Role;
 import models.UsersRolesOffices;
@@ -35,17 +38,18 @@ import play.test.FunctionalTest;
  * Il cartellino avvisa che il ricalcolo dopo una modifica del contratto è ancora in corso (#794).
  */
 @StaticInject
-public class ContractRecomputationBannerTest extends FunctionalTest {
+public class PersonRecomputationBannerTest extends FunctionalTest {
 
   private static final String BANNER = "in corso il ricalcolo delle giornate";
   private static final String FAILED_BANNER = "non è riuscito";
+  private static final String OFFICE_BANNER = "persone ancora da completare: 1";
 
   @Inject
   private static H2Examples h2Examples;
 
   @After
   public void emptyQueues() {
-    ContractRecomputations.clear();
+    PersonRecomputations.clear();
   }
 
   @Test
@@ -73,24 +77,48 @@ public class ContractRecomputationBannerTest extends FunctionalTest {
     assertFalse(getContent(GET(stampings)).contains(BANNER));
 
     // un ricalcolo in coda, senza job che lo esegua
-    ContractRecomputations.enqueue(new Request(employee.id,
+    PersonRecomputations.enqueue(new Request(employee.id,
         employee.getContracts().get(0).id, null, false, false), 0);
     assertTrue(getContent(GET(stampings)).contains(BANNER));
 
     // ricalcolo terminato con un errore
     final Request request = new Request(employee.id, employee.getContracts().get(0).id, null,
         false, false);
-    ContractRecomputations.done(request);
-    ContractRecomputations.outcome(request, false);
+    PersonRecomputations.done(request);
+    PersonRecomputations.outcome(request, false);
     final String content = getContent(GET(stampings));
     assertFalse(content.contains(BANNER));
     assertTrue(content.contains(FAILED_BANNER));
 
     // un ricalcolo fallito di un contratto che non esiste più non viene segnalato
-    ContractRecomputations.clear();
-    ContractRecomputations.outcome(new Request(employee.id, Long.MAX_VALUE, null, false, false),
+    PersonRecomputations.clear();
+    PersonRecomputations.outcome(new Request(employee.id, Long.MAX_VALUE, null, false, false),
         false);
     assertFalse(getContent(GET(stampings)).contains(FAILED_BANNER));
-    assertTrue(ContractRecomputations.failedRequests(employee.id).isEmpty());
+    assertTrue(PersonRecomputations.failedRequests(employee.id).isEmpty());
+  }
+
+  /**
+   * La pagina dei parametri della sede indica quante persone della sede hanno un ricalcolo in
+   * corso (#732).
+   */
+  @Test
+  public void officeConfigurationsShowTheRecomputationsInProgress() {
+    Person employee = h2Examples.activeNormalEmployee(new LocalDate(2026, 1, 1));
+    String username = h2Examples.userWithOfficeRole(employee.getOffice(), Role.PERSONNEL_ADMIN)
+        .getUsername();
+    JPA.em().getTransaction().commit();
+    JPA.em().getTransaction().begin();
+    POST("/login?username=" + username + "&password=" + H2Examples.DEFAULT_PASSWORD);
+    Map<String, Object> args = new HashMap<>();
+    args.put("officeId", employee.getOffice().id);
+    args.put("paramCategory", EpasParamCategory.GENERAL.name());
+    String show = Router.reverse("Configurations.show", args).url;
+
+    assertFalse(getContent(GET(show)).contains(OFFICE_BANNER));
+
+    PersonRecomputations.enqueue(new Request(employee.id,
+        PersonRecomputations.PERSON_SITUATION, new LocalDate(2026, 1, 1), false, false), 0);
+    assertTrue(getContent(GET(show)).contains(OFFICE_BANNER));
   }
 }

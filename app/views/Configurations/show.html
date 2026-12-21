@@ -31,6 +31,13 @@
   
   #{title title:('Parametri configurazione ' + office.name), administration:true /}
 
+  #{if recomputing > 0}
+  <div class="alert alert-warning" role="status">
+    <i class="fa fa-refresh" aria-hidden="true"></i>
+    &{'configurations.recomputationInProgress', recomputing}
+  </div>
+  #{/if}
+
   #{tabList}
   
   #{tabItem id:'GENERAL', title:'Generali', active:generalActive /}

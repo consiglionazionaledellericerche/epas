@@ -478,8 +478,9 @@ beginEndCompetenceCode= In questo mese inizia e termina la validità di utilizzo
 beginCompetenceCode= In questo mese inizia l'utilizzo del codice di competenza.
 endCompetenceCode= In questo mese termina l'utilizzo del codice di competenza. Dal prossimo mese non sarà più usabile e visibile in questa lista.
 firstDay= Giorno inizio contratto
-stampings.recomputationInProgress= È in corso il ricalcolo delle giornate e dei riepiloghi, dopo una modifica del contratto: i dati del cartellino potrebbero non essere ancora aggiornati.
-stampings.recomputationFailed= Il ricalcolo delle giornate e dei riepiloghi dopo una modifica del contratto non è riuscito: i dati del cartellino potrebbero non essere aggiornati. Salvare di nuovo la modifica del contratto o segnalarlo all'assistenza.
+stampings.recomputationInProgress= È in corso il ricalcolo delle giornate e dei riepiloghi, dopo una modifica del contratto o dei parametri: i dati del cartellino potrebbero non essere ancora aggiornati.
+stampings.recomputationFailed= Il ricalcolo delle giornate e dei riepiloghi dopo una modifica del contratto o dei parametri non è riuscito: i dati del cartellino potrebbero non essere aggiornati. Salvare di nuovo la modifica o segnalarlo all'assistenza.
+configurations.recomputationInProgress= È in corso il ricalcolo delle giornate e dei riepiloghi delle persone della sede, dopo la modifica di un parametro o di un contratto (persone ancora da completare: %s). Ricaricare la pagina per aggiornare lo stato.
 
 forceInsert= Forza Inserimento
 

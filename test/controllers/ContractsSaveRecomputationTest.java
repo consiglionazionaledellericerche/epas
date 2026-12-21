@@ -24,7 +24,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 import javax.inject.Inject;
-import manager.ContractRecomputations;
+import manager.PersonRecomputations;
 import models.Contract;
 import models.Person;
 import models.PersonDay;
@@ -76,9 +76,9 @@ public class ContractsSaveRecomputationTest extends FunctionalTest {
 
     final long personId = person.id;
     assertTrue("il ricalcolo non è terminato",
-        eventually(() -> !ContractRecomputations.isRecomputing(personId)));
+        eventually(() -> !PersonRecomputations.isRecomputing(personId)));
     assertFalse("il ricalcolo è fallito",
-        ContractRecomputations.hasFailed(Person.<Person>findById(personId)));
+        PersonRecomputations.hasFailed(Person.<Person>findById(personId)));
     assertEquals(2, Person.<Person>findById(personId).getContracts().size());
     assertTrue("le giornate del nuovo contratto non sono state calcolate",
         PersonDay.count("person.id = ?1 and date >= ?2", personId, newBegin) > 0);

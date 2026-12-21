@@ -20,10 +20,12 @@ package manager;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Optional;
 import com.google.common.base.Stopwatch;
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Lists;
 import dao.wrapper.IWrapperFactory;
 import helpers.jpa.AfterCommitJobs;
 import java.util.ArrayDeque;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -32,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import javax.inject.Inject;
 import javax.inject.Provider;
 import javax.inject.Singleton;
@@ -40,8 +43,11 @@ import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
+import manager.configurations.EpasParam.RecomputationType;
 import models.Contract;
+import models.Office;
 import models.Person;
+import models.base.IPropertiesInPeriodOwner;
 import org.hibernate.StaleStateException;
 import org.joda.time.LocalDate;
 import play.Play;
@@ -50,16 +56,19 @@ import play.db.jpa.NoTransaction;
 import play.jobs.Job;
 
 /**
- * Ricalcoli dei contratti eseguiti dopo il commit della richiesta, fuori dalla richiesta HTTP
- * (#794).
+ * Ricalcoli delle persone eseguiti dopo il commit della richiesta, fuori dalla richiesta HTTP:
+ * quelli di un contratto dopo le sue modifiche (#794) e quelli della situazione delle persone dopo
+ * la modifica di un parametro della sede o della persona (#732).
  *
- * <p>Il ricalcolo di un contratto con inizio molto nel passato può durare a lungo: eseguito nella
- * richiesta occupa il thread e la connessione e tiene bloccate le righe dei giorni della persona
- * fino al commit, e i salvataggi concorrenti sulla stessa persona falliscono. Qui il ricalcolo
- * parte dopo il commit della richiesta che lo chiede, in un job con una propria transazione.</p>
+ * <p>Un ricalcolo che parte da molto nel passato può durare a lungo, e quello di una sede ripete
+ * il ricalcolo per tutte le sue persone: eseguito nella richiesta occupa il thread e la
+ * connessione e tiene bloccate le righe dei giorni fino al commit, e i salvataggi concorrenti
+ * falliscono o aspettano. Qui ogni ricalcolo di una persona parte dopo il commit della richiesta
+ * che lo chiede, in un job con una propria transazione.</p>
  *
  * <p>Per ogni persona c'è al più un ricalcolo in esecuzione: le richieste successive aspettano in
- * coda e quelle consecutive sullo stesso contratto, non ancora partite, vengono unite. I job di
+ * coda e quelle consecutive sullo stesso contratto (o sulla situazione della persona), non ancora
+ * partite, vengono unite. I job di
  * ricalcolo contemporanei sono al più {@value #DEFAULT_RUNNERS}, o quanti indicati da
  * {@value #MAX_RUNNERS_PROPERTY}. Se il ricalcolo fallisce per un conflitto con un salvataggio
  * concorrente viene ripetuto una volta. Se fallisce, il cartellino della persona lo segnala finché
@@ -71,7 +80,7 @@ import play.jobs.Job;
  */
 @Slf4j
 @Singleton
-public class ContractRecomputations {
+public class PersonRecomputations {
 
   private static final int MAX_ATTEMPTS = 2;
 
@@ -79,7 +88,7 @@ public class ContractRecomputations {
    * Il numero massimo di job di ricalcolo contemporanei: gli altri ricalcoli aspettano, per non
    * occupare tutti i thread dei job di Play e le connessioni al database.
    */
-  static final String MAX_RUNNERS_PROPERTY = "contracts.recomputation.jobs";
+  static final String MAX_RUNNERS_PROPERTY = "recomputation.jobs";
   private static final int DEFAULT_RUNNERS = 2;
 
   /**
@@ -111,7 +120,7 @@ public class ContractRecomputations {
   private final Provider<IWrapperFactory> wrapperFactory;
 
   @Inject
-  ContractRecomputations(Provider<ContractManager> contractManager,
+  PersonRecomputations(Provider<ContractManager> contractManager,
       Provider<ConsistencyManager> consistencyManager, Provider<IWrapperFactory> wrapperFactory) {
     this.contractManager = contractManager;
     this.consistencyManager = consistencyManager;
@@ -119,8 +128,16 @@ public class ContractRecomputations {
   }
 
   /**
+   * Il contractId delle richieste di ricalcolo della situazione della persona, per tutti i suoi
+   * contratti (vedi {@link ConsistencyManager#updatePersonSituation}).
+   */
+  static final long PERSON_SITUATION = 0;
+
+  /**
    * Una richiesta di ricalcolo del contratto, con gli stessi parametri di
-   * {@link ContractManager#recomputeContract}.
+   * {@link ContractManager#recomputeContract}, oppure della situazione della persona
+   * (contractId {@link #PERSON_SITUATION}): dei giorni e dei riepiloghi, o dei soli riepiloghi se
+   * onlyRecaps.
    */
   @Getter
   @ToString
@@ -131,9 +148,20 @@ public class ContractRecomputations {
     private final LocalDate from;
     private final boolean newContract;
     private final boolean onlyRecaps;
+    /**
+     * Se la richiesta fa parte del ricalcolo di tutte le persone di una sede: le altre richieste,
+     * che riguardano una sola persona, passano prima (vedi {@link PersonRecomputations#next()}).
+     */
+    private final boolean bulk;
 
     Request(long personId, long contractId, LocalDate from, boolean newContract,
         boolean onlyRecaps) {
+      this(personId, contractId, from, newContract, onlyRecaps, false);
+    }
+
+    Request(long personId, long contractId, LocalDate from, boolean newContract,
+        boolean onlyRecaps, boolean bulk) {
+      this.bulk = bulk;
       this.personId = personId;
       this.contractId = contractId;
       this.from = from;
@@ -154,7 +182,7 @@ public class ContractRecomputations {
         mergedFrom = from.isBefore(other.from) ? from : other.from;
       }
       return new Request(personId, contractId, mergedFrom, newContract && other.newContract,
-          onlyRecaps && other.onlyRecaps);
+          onlyRecaps && other.onlyRecaps, bulk && other.bulk);
     }
 
     /**
@@ -183,19 +211,95 @@ public class ContractRecomputations {
    */
   public void recomputeContract(Contract contract, Optional<LocalDate> from, boolean newContract,
       boolean onlyRecaps) {
+    recomputeContract(contract, from, newContract, onlyRecaps, false);
+  }
+
+  /**
+   * Accoda il ricalcolo del contratto, che parte dopo il commit della transazione corrente.
+   *
+   * @param contract il contratto, già salvato
+   * @param from la data da cui ricalcolare, se assente dall'inizio del contratto
+   * @param newContract se il contratto è nuovo (non ci sono riepiloghi da cancellare)
+   * @param onlyRecaps se ricalcolare solo i riepiloghi mensili
+   * @param bulk se il ricalcolo fa parte di un'operazione su tutta una sede, che passa dopo le
+   *     richieste di una sola persona
+   */
+  public void recomputeContract(Contract contract, Optional<LocalDate> from, boolean newContract,
+      boolean onlyRecaps, boolean bulk) {
     // senza data il ricalcolo parte dall'inizio del contratto nel database, come in
     // ContractManager.recomputeContract: la data esplicita permette di confrontare la richiesta
     // con quelle successive, che hanno sempre una data (vedi Request#covers).
     final LocalDate effectiveFrom = from.or(wrapperFactory.get().create(contract)
         .getContractDatabaseInterval().getBegin());
     final Request request = new Request(contract.getPerson().id, contract.id, effectiveFrom,
-        newContract, onlyRecaps);
+        newContract, onlyRecaps, bulk);
     // accodata solo dopo il commit: se la transazione viene annullata non resta niente in coda
-    AfterCommitJobs.schedule(new RecomputationJob(request));
+    AfterCommitJobs.schedule(new RecomputationJob(ImmutableList.of(request), false));
   }
 
   /**
-   * Se la persona ha un ricalcolo dei contratti in coda o in esecuzione.
+   * Accoda il ricalcolo della situazione delle persone dopo la modifica di un parametro, con le
+   * stesse regole di {@link ConsistencyManager#performRecomputation}: le persone della sede o la
+   * persona, i giorni e i riepiloghi se il parametro cambia i giorni, altrimenti i soli riepiloghi.
+   * Il ricalcolo parte dopo il commit della transazione corrente, una persona alla volta.
+   *
+   * @param target la sede o la persona
+   * @param recomputationTypes cosa va ricalcolato
+   * @param recomputeFrom la data da cui ricalcolare, se null niente
+   * @return il numero di persone di cui è stato accodato il ricalcolo
+   */
+  public int recomputePersons(IPropertiesInPeriodOwner target,
+      List<RecomputationType> recomputationTypes, LocalDate recomputeFrom) {
+    final List<Request> requests = personRequests(target, recomputationTypes, recomputeFrom);
+    if (!requests.isEmpty()) {
+      AfterCommitJobs.schedule(new RecomputationJob(requests, false));
+    }
+    return requests.size();
+  }
+
+  /**
+   * Le richieste di ricalcolo della situazione delle persone, con le regole di
+   * {@link ConsistencyManager#performRecomputation}.
+   */
+  @VisibleForTesting
+  static List<Request> personRequests(IPropertiesInPeriodOwner target,
+      List<RecomputationType> recomputationTypes, LocalDate recomputeFrom) {
+    if (recomputationTypes.isEmpty() || recomputeFrom == null) {
+      return ImmutableList.of();
+    }
+    final boolean days = recomputationTypes.contains(RecomputationType.DAYS);
+    if (!days && !recomputationTypes.contains(RecomputationType.RESIDUAL_HOURS)
+        && !recomputationTypes.contains(RecomputationType.RESIDUAL_MEALTICKETS)) {
+      return ImmutableList.of();
+    }
+    final List<Person> persons;
+    if (target instanceof Office) {
+      persons = ((Office) target).getPersons();
+    } else if (target instanceof Person) {
+      persons = ImmutableList.of((Person) target);
+    } else {
+      return ImmutableList.of();
+    }
+    return persons.stream()
+        .map(person -> new Request(person.id, PERSON_SITUATION, recomputeFrom, false, !days,
+            target instanceof Office))
+        .collect(Collectors.toList());
+  }
+
+  /**
+   * Il numero di persone tra quelle indicate con un ricalcolo in coda o in esecuzione.
+   *
+   * @param persons le persone, per esempio quelle di una sede
+   * @return quante hanno un ricalcolo non ancora terminato
+   */
+  public static long recomputingCount(Collection<Person> persons) {
+    synchronized (QUEUES) {
+      return persons.stream().filter(person -> QUEUES.containsKey(person.id)).count();
+    }
+  }
+
+  /**
+   * Se la persona ha un ricalcolo in coda o in esecuzione.
    *
    * @param person la persona
    * @return true se il ricalcolo non è ancora terminato
@@ -205,7 +309,7 @@ public class ContractRecomputations {
   }
 
   /**
-   * Se la persona ha un ricalcolo dei contratti in coda o in esecuzione.
+   * Se la persona ha un ricalcolo in coda o in esecuzione.
    *
    * @param personId l'id della persona
    * @return true se il ricalcolo non è ancora terminato
@@ -217,7 +321,7 @@ public class ContractRecomputations {
   }
 
   /**
-   * Se un ricalcolo dei contratti della persona è fallito, e da allora nessun ricalcolo che lo
+   * Se un ricalcolo della persona è fallito, e da allora nessun ricalcolo che lo
    * comprende è terminato correttamente. I ricalcoli falliti di contratti che non esistono più,
    * per esempio cancellati o uniti al precedente, vengono dimenticati.
    *
@@ -229,7 +333,8 @@ public class ContractRecomputations {
       return false;
     }
     for (Request failed : failedRequests(person.id)) {
-      if (Contract.findById(failed.getContractId()) == null) {
+      if (failed.getContractId() != PERSON_SITUATION
+          && Contract.findById(failed.getContractId()) == null) {
         forgetContract(failed);
       } else {
         return true;
@@ -325,18 +430,54 @@ public class ContractRecomputations {
   }
 
   /**
+   * Restituisce i posti tra i job attivi di job che non eseguono più richieste.
+   */
+  @VisibleForTesting
+  static void releaseSlots(int slots) {
+    synchronized (QUEUES) {
+      runners = Math.max(0, runners - slots);
+    }
+  }
+
+  /**
+   * Accoda le richieste.
+   *
+   * @param maxRunners il numero massimo di job contemporanei
+   * @return il numero di nuovi posti tra i job attivi concessi alle richieste
+   */
+  @VisibleForTesting
+  static int enqueueAll(List<Request> requests, int maxRunners) {
+    int slots = 0;
+    for (Request request : requests) {
+      log.info("Ricalcolo accodato: {}", request);
+      if (enqueue(request, maxRunners)) {
+        slots++;
+      }
+    }
+    return slots;
+  }
+
+  /**
    * La prossima richiesta da eseguire: la prima della persona in attesa da più tempo che non ha
-   * già un ricalcolo in esecuzione. La richiesta resta in coda, così che la persona risulti in
+   * già un ricalcolo in esecuzione, dando la precedenza alle richieste che non fanno parte del
+   * ricalcolo di una sede. La richiesta resta in coda, così che la persona risulti in
    * ricalcolo, finché non viene chiamato {@link #done(Request)}. Se non ci sono richieste il job
    * termina.
    */
   @VisibleForTesting
   static Optional<Request> next() {
     synchronized (QUEUES) {
-      for (Map.Entry<Long, Deque<Request>> entry : QUEUES.entrySet()) {
-        if (!RUNNING.contains(entry.getKey())) {
-          RUNNING.add(entry.getKey());
-          return Optional.of(entry.getValue().peekFirst());
+      // prima le richieste di una sola persona (un contratto, un parametro della persona), poi
+      // quelle del ricalcolo di una sede, che possono essere centinaia
+      for (boolean bulk : new boolean[] {false, true}) {
+        for (Map.Entry<Long, Deque<Request>> entry : QUEUES.entrySet()) {
+          // una persona con anche una sola richiesta non di sede passa prima: le sue richieste
+          // vanno comunque eseguite in ordine
+          if (!RUNNING.contains(entry.getKey())
+              && entry.getValue().stream().allMatch(Request::isBulk) == bulk) {
+            RUNNING.add(entry.getKey());
+            return Optional.of(entry.getValue().peekFirst());
+          }
         }
       }
       runners--;
@@ -384,6 +525,18 @@ public class ContractRecomputations {
    */
   @VisibleForTesting
   void recompute(Request request) {
+    if (request.getContractId() == PERSON_SITUATION) {
+      if (Person.findById(request.getPersonId()) == null) {
+        log.info("Ricalcolo non eseguito, la persona {} non esiste più", request.getPersonId());
+        return;
+      }
+      if (request.isOnlyRecaps()) {
+        consistencyManager.get().updatePersonRecaps(request.getPersonId(), request.getFrom());
+      } else {
+        consistencyManager.get().updatePersonSituation(request.getPersonId(), request.getFrom());
+      }
+      return;
+    }
     final Contract contract = Contract.findById(request.getContractId());
     if (contract == null) {
       log.info("Ricalcolo non eseguito, il contratto {} non esiste più", request.getContractId());
@@ -399,35 +552,64 @@ public class ContractRecomputations {
   }
 
   /**
-   * Accoda la richiesta e, se non ci sono già abbastanza job attivi, esegue le richieste in coda
-   * una dopo l'altra, ciascuna nella propria transazione, finché ce ne sono.
+   * Accoda le richieste e, se non ci sono già abbastanza job attivi, esegue le richieste in coda
+   * una dopo l'altra, ciascuna nella propria transazione, finché ce ne sono. Se le richieste
+   * accodate liberano più posti, avvia un job per ciascuno.
    */
   @NoTransaction
   private class RecomputationJob extends Job<Void> {
 
-    private final Request requested;
+    private final List<Request> requested;
+    private final boolean runner;
 
-    RecomputationJob(Request requested) {
+    /**
+     * Il job.
+     *
+     * @param requested le richieste da accodare
+     * @param runner se il job ha già un posto tra i job attivi
+     */
+    RecomputationJob(List<Request> requested, boolean runner) {
       this.requested = requested;
+      this.runner = runner;
     }
 
     @Override
     public void doJob() {
-      log.info("Ricalcolo del contratto accodato: {}", requested);
-      if (!enqueue(requested, maxRunners())) {
-        // la richiesta verrà eseguita da uno dei job già attivi
+      final int slots = enqueueAll(requested, maxRunners()) + (runner ? 1 : 0);
+      if (slots == 0) {
+        // le richieste verranno eseguite dai job già attivi
         return;
       }
-      Optional<Request> request = next();
-      while (request.isPresent()) {
-        boolean succeeded = false;
-        try {
-          succeeded = run(request.get());
-        } finally {
-          outcome(request.get(), succeeded);
-          done(request.get());
+      // un posto per questo job, gli altri per nuovi job: i posti dei job che non partono
+      // vengono restituiti, altrimenti resterebbero occupati fino al riavvio
+      int started = 1;
+      try {
+        for (; started < slots; started++) {
+          new RecomputationJob(ImmutableList.of(), true).now();
         }
-        request = next();
+      } catch (RuntimeException ex) {
+        log.error("Job di ricalcolo non avviati: {}", slots - started, ex);
+        releaseSlots(slots - started);
+      }
+      boolean released = false;
+      try {
+        Optional<Request> request = next();
+        while (request.isPresent()) {
+          boolean succeeded = false;
+          try {
+            succeeded = run(request.get());
+          } finally {
+            outcome(request.get(), succeeded);
+            done(request.get());
+          }
+          request = next();
+        }
+        // next() senza richieste ha già restituito il posto
+        released = true;
+      } finally {
+        if (!released) {
+          releaseSlots(1);
+        }
       }
     }
 
@@ -444,16 +626,16 @@ public class ContractRecomputations {
             recompute(request);
             return null;
           });
-          log.info("Ricalcolo del contratto terminato in {} s: {}",
+          log.info("Ricalcolo terminato in {} s: {}",
               stopwatch.elapsed(TimeUnit.SECONDS), request);
           return true;
         } catch (Throwable ex) {
           if (attempt < MAX_ATTEMPTS && isConflict(ex)) {
-            log.warn("Ricalcolo del contratto in conflitto con un salvataggio concorrente, "
+            log.warn("Ricalcolo in conflitto con un salvataggio concorrente, "
                 + "si riprova: {}", request);
             continue;
           }
-          log.error("Ricalcolo del contratto fallito dopo {} s: {}",
+          log.error("Ricalcolo fallito dopo {} s: {}",
               stopwatch.elapsed(TimeUnit.SECONDS), request, ex);
           return false;
         }

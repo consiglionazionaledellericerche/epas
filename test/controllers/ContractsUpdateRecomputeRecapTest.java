@@ -24,7 +24,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 import javax.inject.Inject;
-import manager.ContractRecomputations;
+import manager.PersonRecomputations;
 import manager.PersonDayManager;
 import manager.services.absences.AbsenceService;
 import models.Contract;
@@ -144,7 +144,7 @@ public class ContractsUpdateRecomputeRecapTest extends FunctionalTest {
         eventually(() -> PersonDay.<PersonDay>findById(personDay.id).getTimeAtWork()
             != STALE_TIME_AT_WORK));
     assertTrue("il ricalcolo non è terminato",
-        eventually(() -> !ContractRecomputations.isRecomputing(contract.getPerson())));
+        eventually(() -> !PersonRecomputations.isRecomputing(contract.getPerson())));
   }
 
   /**
