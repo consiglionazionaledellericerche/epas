@@ -7,7 +7,7 @@ name: epas
 releaseDate: '2026-12-21'
 url: 'https://github.com/consiglionazionaledellericerche/epas'
 applicationSuite: epas
-softwareVersion: 2.49.0
+softwareVersion: 2.49.1
 developmentStatus: stable
 softwareType: standalone/web
 platforms:
