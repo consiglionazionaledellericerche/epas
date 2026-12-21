@@ -103,10 +103,13 @@ public class ContractRecomputations {
   private static final Map<Long, Request> FAILED = new HashMap<>();
 
   private final Provider<ContractManager> contractManager;
+  private final Provider<ConsistencyManager> consistencyManager;
 
   @Inject
-  ContractRecomputations(Provider<ContractManager> contractManager) {
+  ContractRecomputations(Provider<ContractManager> contractManager,
+      Provider<ConsistencyManager> consistencyManager) {
     this.contractManager = contractManager;
+    this.consistencyManager = consistencyManager;
   }
 
   /**
@@ -308,7 +311,9 @@ public class ContractRecomputations {
   }
 
   /**
-   * Esegue la richiesta nella transazione corrente.
+   * Esegue la richiesta nella transazione corrente. Dopo il ricalcolo azzera i giorni successivi
+   * alla fine del contratto, letta adesso: un ricalcolo partito prima che il contratto venisse
+   * accorciato può aver risalvato i giorni azzerati dalla richiesta che lo ha accorciato.
    */
   @VisibleForTesting
   void recompute(Request request) {
@@ -319,6 +324,10 @@ public class ContractRecomputations {
     }
     contractManager.get().recomputeContract(contract, Optional.fromNullable(request.getFrom()),
         request.isNewContract(), request.isOnlyRecaps());
+    if (contract.calculatedEnd() != null) {
+      consistencyManager.get().resetPersonDaysOutOfContract(contract.getPerson(),
+          contract.calculatedEnd().plusDays(1));
+    }
   }
 
   /**
