@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Changed
+  - Cartellino mensile: meno query, con gli stessi risultati (#714):
+    - le assenze da recuperare sono lette con una sola query insieme a giorno, codice e
+      variazioni orarie; prima servivano due query in più per ogni assenza (con 12 assenze da
+      recuperare il cartellino passa da 37 a 13 query);
+    - viene letto solo il riepilogo del contratto del mese, invece di tutti i riepiloghi del
+      contratto;
+    - il progressivo di oggi usa il giorno precedente già caricato invece di rileggere i giorni
+      del mese.
+
 ## [2.49.0] 2026-12-21
 ### Fixed
   - Ricalcolo della situazione di una persona, per esempio al salvataggio di un contratto con inizio

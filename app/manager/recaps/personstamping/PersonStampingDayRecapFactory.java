@@ -65,10 +65,23 @@ public class PersonStampingDayRecapFactory {
    */
   public PersonStampingDayRecap create(PersonDay personDay, int numberOfInOut,
       boolean considerExitingNow, Optional<List<Contract>> monthContracts) {
+    return create(personDay, numberOfInOut, considerExitingNow, monthContracts, null);
+  }
+
+  /**
+   * Come {@link #create(PersonDay, int, boolean, Optional)}, con il giorno persistito precedente
+   * del mese già noto al chiamante: per il giorno corrente il progressivo non rilegge i giorni
+   * del mese (#714).
+   *
+   * @param previousPersonDay il giorno persistito precedente nel mese, null se non c'è
+   */
+  public PersonStampingDayRecap create(PersonDay personDay, int numberOfInOut,
+      boolean considerExitingNow, Optional<List<Contract>> monthContracts,
+      PersonDay previousPersonDay) {
 
     return new PersonStampingDayRecap(personDayManager, stampingTemplateFactory, stampTypeManager,
         wrapperFactory, configurationManager,
-        personDay, numberOfInOut, considerExitingNow, monthContracts, true);
+        personDay, numberOfInOut, considerExitingNow, monthContracts, true, previousPersonDay);
   }
 
   /**
@@ -85,7 +98,7 @@ public class PersonStampingDayRecapFactory {
 
     return new PersonStampingDayRecap(personDayManager, stampingTemplateFactory, stampTypeManager,
         wrapperFactory, configurationManager,
-        personDay, numberOfInOut, true, Optional.absent(), false);
+        personDay, numberOfInOut, true, Optional.absent(), false, null);
   }
 
 }

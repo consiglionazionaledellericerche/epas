@@ -147,6 +147,31 @@ public class AbsenceDao extends DaoBase {
 
 
   /**
+   * Le assenze della persona con quel tipo di giustificazione nel periodo, con giorno, tipo e
+   * variazioni orarie già caricati: una sola query invece di una per assenza (#714).
+   *
+   * @param person la persona
+   * @param from la data iniziale (compresa)
+   * @param to la data finale (compresa)
+   * @param justifiedTypeName il tipo di giustificazione
+   * @return le assenze, ordinate per data
+   */
+  public List<Absence> absencesWithTimeVariations(Person person, LocalDate from, LocalDate to,
+      JustifiedTypeName justifiedTypeName) {
+    final QAbsence absence = QAbsence.absence;
+    final QPersonDay personDay = QPersonDay.personDay;
+    return getQueryFactory().selectFrom(absence).distinct()
+        .join(absence.personDay, personDay).fetchJoin()
+        .join(absence.absenceType).fetchJoin()
+        .leftJoin(absence.timeVariations).fetchJoin()
+        .where(personDay.person.eq(person),
+            absence.justifiedType.name.eq(justifiedTypeName),
+            personDay.date.between(from, to))
+        .orderBy(personDay.date.asc(), absence.id.asc())
+        .fetch();
+  }
+
+  /**
    * Ritorna la lista delle assenze nel periodo.
    *
    * @param person la persona di cui cercare le assenze.
