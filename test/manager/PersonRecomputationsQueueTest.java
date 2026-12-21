@@ -284,6 +284,17 @@ public class PersonRecomputationsQueueTest extends UnitTest {
     assertFalse(PersonRecomputations.next().isPresent());
   }
 
+  /**
+   * I posti restituiti da job che non partono o che si interrompono tornano disponibili.
+   */
+  @Test
+  public void releasedSlotsCanBeTakenAgain() {
+    assertTrue(PersonRecomputations.enqueue(request(1, 10, MARCH, false, false), 1));
+    assertFalse(PersonRecomputations.enqueue(request(2, 20, MARCH, false, false), 1));
+    PersonRecomputations.releaseSlots(1);
+    assertTrue(PersonRecomputations.enqueue(request(3, 30, MARCH, false, false), 1));
+  }
+
   private static Person person(long id) {
     final Person person = new Person();
     person.id = id;

@@ -415,6 +415,16 @@ public class PersonRecomputations {
   }
 
   /**
+   * Restituisce i posti tra i job attivi di job che non eseguono più richieste.
+   */
+  @VisibleForTesting
+  static void releaseSlots(int slots) {
+    synchronized (QUEUES) {
+      runners = Math.max(0, runners - slots);
+    }
+  }
+
+  /**
    * Accoda le richieste.
    *
    * @param maxRunners il numero massimo di job contemporanei
@@ -555,20 +565,36 @@ public class PersonRecomputations {
         // le richieste verranno eseguite dai job già attivi
         return;
       }
-      // un posto per questo job, gli altri per nuovi job
-      for (int i = 1; i < slots; i++) {
-        new RecomputationJob(ImmutableList.of(), true).now();
-      }
-      Optional<Request> request = next();
-      while (request.isPresent()) {
-        boolean succeeded = false;
-        try {
-          succeeded = run(request.get());
-        } finally {
-          outcome(request.get(), succeeded);
-          done(request.get());
+      // un posto per questo job, gli altri per nuovi job: i posti dei job che non partono
+      // vengono restituiti, altrimenti resterebbero occupati fino al riavvio
+      int started = 1;
+      try {
+        for (; started < slots; started++) {
+          new RecomputationJob(ImmutableList.of(), true).now();
         }
-        request = next();
+      } catch (RuntimeException ex) {
+        log.error("Job di ricalcolo non avviati: {}", slots - started, ex);
+        releaseSlots(slots - started);
+      }
+      boolean released = false;
+      try {
+        Optional<Request> request = next();
+        while (request.isPresent()) {
+          boolean succeeded = false;
+          try {
+            succeeded = run(request.get());
+          } finally {
+            outcome(request.get(), succeeded);
+            done(request.get());
+          }
+          request = next();
+        }
+        // next() senza richieste ha già restituito il posto
+        released = true;
+      } finally {
+        if (!released) {
+          releaseSlots(1);
+        }
       }
     }
 
