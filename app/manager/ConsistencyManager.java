@@ -268,7 +268,9 @@ public class ConsistencyManager {
    * timbrature. La situazione ferie in cache resta valida e non viene ricalcolata: dipende da
    * assenze, contratti, piani ferie, figli e inizializzazioni, che una timbratura non cambia.
    * Il ricalcolo dei giorni tocca solo i permessi brevi (PB) e i minuti delle assenze che
-   * riducono lo straordinario, che non contano per le ferie (#711).
+   * riducono lo straordinario, che non contano per le ferie (#711). La cache viene comunque
+   * svuotata se la scan delle assenze corregge dei completamenti, cancellando o creando
+   * assenze.
    *
    * @param personId id della persona
    * @param from data dalla quale effettuare i ricalcoli
@@ -418,13 +420,15 @@ public class ConsistencyManager {
     populateContractMonthRecapByPerson(person, new YearMonth(from));
 
     // (4) Scan degli errori sulle assenze
-    scanWithoutAutoFlush(person, from);
+    final boolean absencesFixed = scanWithoutAutoFlush(person, from);
     
     // (5) Svuotamento della cache ferie e ricalcolo in background, solo se la modifica può
-    // cambiare la situazione ferie (#711)
-    final Optional<Contract> contract = updateVacations
+    // cambiare la situazione ferie: anche dopo le sole timbrature, se la scan ha corretto
+    // delle assenze (#711)
+    final boolean vacationsChanged = updateVacations || absencesFixed;
+    final Optional<Contract> contract = vacationsChanged
         ? wrPerson.getCurrentContract() : Optional.<Contract>absent();
-    if (updateVacations) {
+    if (vacationsChanged) {
       absenceService.emptyVacationCache(person, from);
     }
 
@@ -548,18 +552,22 @@ public class ConsistencyManager {
    * tutti i giorni del periodo (#794). Le scritture dello scanner (completamenti e problemi
    * delle assenze) passano da save() e delete() di Play, che fanno un flush esplicito: le
    * query successive le vedono comunque.</p>
+   *
+   * @return true se lo scanner ha cancellato o creato delle assenze
    */
-  private void scanWithoutAutoFlush(Person person, LocalDate from) {
+  private boolean scanWithoutAutoFlush(Person person, LocalDate from) {
     final Session session = JPA.em().unwrap(Session.class);
     final FlushMode flushMode = session.getHibernateFlushMode();
     session.flush();
     session.setHibernateFlushMode(FlushMode.MANUAL);
+    final boolean absencesChanged;
     try {
-      absenceService.scanner(person, from);
+      absencesChanged = absenceService.scanner(person, from).isAbsencesChanged();
     } finally {
       session.setHibernateFlushMode(flushMode);
     }
     session.flush();
+    return absencesChanged;
   }
 
   /**

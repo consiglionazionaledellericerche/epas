@@ -21,6 +21,7 @@ import com.google.common.base.Optional;
 import com.google.inject.Inject;
 import common.injection.StaticInject;
 import db.h2support.H2Examples;
+import db.h2support.base.H2AbsenceSupport;
 import java.util.ArrayList;
 import java.util.List;
 import manager.services.absences.AbsenceService;
@@ -29,11 +30,15 @@ import models.Person;
 import models.PersonDay;
 import models.Stamping;
 import models.Stamping.WayType;
+import models.absences.Absence;
+import models.absences.JustifiedType.JustifiedTypeName;
+import models.absences.definitions.DefaultAbsenceType;
 import models.enumerate.Troubles;
 import org.joda.time.LocalDate;
 import org.junit.After;
 import org.junit.Test;
 import play.cache.Cache;
+import play.db.jpa.JPA;
 import play.test.UnitTest;
 
 /**
@@ -51,7 +56,9 @@ public class VacationCacheAfterStampingsTest extends UnitTest {
   @Inject
   private static ConsistencyManager consistencyManager;
   @Inject
-  private static StampingManager stampingManager;
+  private static H2AbsenceSupport h2AbsenceSupport;
+  @Inject
+  private static AbsenceService absenceService;
 
   private final List<String> written = new ArrayList<>();
 
@@ -118,5 +125,30 @@ public class VacationCacheAfterStampingsTest extends UnitTest {
     PersonDay pd = personDayManager.getOrCreateAndPersistPersonDay(person, DAY);
     assertTrue(pd.getTroubles().stream()
         .anyMatch(t -> t.getCause() == Troubles.UNCOUPLED_WORKING));
+  }
+
+  /**
+   * Se la scan delle assenze corregge dei completamenti, la cache viene svuotata anche dopo le
+   * sole timbrature: alcuni codici di completamento riducono la maturazione delle ferie.
+   */
+  @Test
+  public void scannerFixesEmptyVacationCache() {
+    absenceService.enumInitializator();
+    // i codici di assenza vanno ricaricati per vedere i gruppi appena creati
+    JPA.em().flush();
+    JPA.em().clear();
+    Person person = personWithStamping();
+    // un'ora di 661M senza il completamento 661H1, che la scan deve creare
+    h2AbsenceSupport.absence(DefaultAbsenceType.A_661M, DAY,
+        Optional.of(JustifiedTypeName.specified_minutes), 60, person);
+    Contract contract = person.getContracts().get(0);
+    final String current = cached(contract, DAY.getYear());
+
+    consistencyManager.updatePersonSituationAfterStampings(person.id, DAY);
+
+    final long replacings = Absence.count("personDay.person = ?1 and absenceType.code = ?2",
+        person, DefaultAbsenceType.A_661H1.getCode());
+    assertEquals("la scan deve creare il completamento", 1, replacings);
+    assertNull(Cache.get(current));
   }
 }
