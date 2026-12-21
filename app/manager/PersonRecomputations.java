@@ -211,13 +211,28 @@ public class PersonRecomputations {
    */
   public void recomputeContract(Contract contract, Optional<LocalDate> from, boolean newContract,
       boolean onlyRecaps) {
+    recomputeContract(contract, from, newContract, onlyRecaps, false);
+  }
+
+  /**
+   * Accoda il ricalcolo del contratto, che parte dopo il commit della transazione corrente.
+   *
+   * @param contract il contratto, già salvato
+   * @param from la data da cui ricalcolare, se assente dall'inizio del contratto
+   * @param newContract se il contratto è nuovo (non ci sono riepiloghi da cancellare)
+   * @param onlyRecaps se ricalcolare solo i riepiloghi mensili
+   * @param bulk se il ricalcolo fa parte di un'operazione su tutta una sede, che passa dopo le
+   *     richieste di una sola persona
+   */
+  public void recomputeContract(Contract contract, Optional<LocalDate> from, boolean newContract,
+      boolean onlyRecaps, boolean bulk) {
     // senza data il ricalcolo parte dall'inizio del contratto nel database, come in
     // ContractManager.recomputeContract: la data esplicita permette di confrontare la richiesta
     // con quelle successive, che hanno sempre una data (vedi Request#covers).
     final LocalDate effectiveFrom = from.or(wrapperFactory.get().create(contract)
         .getContractDatabaseInterval().getBegin());
     final Request request = new Request(contract.getPerson().id, contract.id, effectiveFrom,
-        newContract, onlyRecaps);
+        newContract, onlyRecaps, bulk);
     // accodata solo dopo il commit: se la transazione viene annullata non resta niente in coda
     AfterCommitJobs.schedule(new RecomputationJob(ImmutableList.of(request), false));
   }

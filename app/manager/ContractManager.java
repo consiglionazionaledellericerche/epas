@@ -290,6 +290,18 @@ public class ContractManager {
   }
 
   /**
+   * Ricalcolo del contratto dopo il commit per un'operazione su tutti i contratti di una sede:
+   * passa dopo i ricalcoli di una sola persona (vedi {@link PersonRecomputations}).
+   *
+   * @param contract    contract, già salvato
+   * @param dateFrom    dateFrom
+   */
+  public final void recomputeOfficeContractAfterCommit(final Contract contract,
+      final Optional<LocalDate> dateFrom) {
+    personRecomputations.recomputeContract(contract, dateFrom, false, false, true);
+  }
+
+  /**
    * Ricalcolo del contratto a partire dalla data from.
    *
    * @param contract    contract
