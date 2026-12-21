@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Changed
+  - Inserimento e richieste di assenza più veloci, con gli stessi risultati (#712):
+    - la simulazione di un inserimento su più giorni legge le assenze una sola volta per ogni
+      intervallo, invece che a ogni giorno;
+    - i gruppi di assenza abilitati per la persona sono letti con una sola query;
+    - nelle richieste di ferie la situazione ferie riusa la catena già calcolata, e nelle
+      richieste di riposo compensativo i riposi usati sono contati con una query invece di
+      costruire il riepilogo del mese.
+
 ## [2.49.0] 2026-12-21
 ### Fixed
   - Ricalcolo della situazione di una persona, per esempio al salvataggio di un contratto con inizio

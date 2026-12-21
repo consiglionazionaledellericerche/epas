@@ -20,6 +20,7 @@ package manager.services.absences;
 import com.google.common.base.Optional;
 import com.google.common.base.Verify;
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.google.gdata.util.common.base.Preconditions;
 import controllers.Security;
@@ -28,6 +29,8 @@ import dao.absences.AbsenceComponentDao;
 import it.cnr.iit.epas.DateUtility;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import javax.inject.Inject;
 import lombok.ToString;
@@ -45,6 +48,7 @@ import manager.services.absences.errors.CriticalError;
 import manager.services.absences.model.AbsencePeriod;
 import manager.services.absences.model.DayInPeriod;
 import manager.services.absences.model.DayInPeriod.TemplateRow;
+import manager.services.absences.model.FetchedAbsences;
 import manager.services.absences.model.PeriodChain;
 import manager.services.absences.model.Scanner;
 import manager.services.absences.model.ServiceFactories;
@@ -304,6 +308,8 @@ public class AbsenceService {
     List<Contract> fetchedContracts = person.getContracts(); // TODO: fetch
     List<InitializationGroup> initializationGroups =
         absenceComponentDao.personInitializationGroups(person);
+    // Le catene dei giorni dell'intervallo rileggerebbero le stesse assenze (#712)
+    final FetchedAbsences fetchedAbsences = new FetchedAbsences();
 
     while (true) {
 
@@ -319,7 +325,8 @@ public class AbsenceService {
 
       PeriodChain periodChain =
           serviceFactories.buildPeriodChain(person, groupAbsenceType, currentDate, previousInserts,
-              absenceToInsert, orderedChildren, fetchedContracts, initializationGroups);
+              absenceToInsert, orderedChildren, fetchedContracts, initializationGroups,
+              fetchedAbsences);
 
       criticalErrors.addAll(periodChain.criticalErrors());
 
@@ -607,6 +614,30 @@ public class AbsenceService {
   }
 
   /**
+   * I gruppi con quei nomi, letti con una sola query e indicizzati per nome.
+   */
+  private Map<String, GroupAbsenceType> groupsByName(DefaultGroup... defaultGroups) {
+    final List<String> names = Lists.newArrayList();
+    for (DefaultGroup defaultGroup : defaultGroups) {
+      names.add(defaultGroup.name());
+    }
+    final Map<String, GroupAbsenceType> groups = Maps.newHashMap();
+    for (GroupAbsenceType group : absenceComponentDao.groupsAbsenceTypeByName(names)) {
+      groups.put(group.getName(), group);
+    }
+    return groups;
+  }
+
+  /**
+   * Il gruppo letto con {@link #groupsByName(DefaultGroup...)}: come con la lettura del singolo
+   * gruppo, se manca è un errore.
+   */
+  private static GroupAbsenceType specialGroup(Map<String, GroupAbsenceType> groups,
+      DefaultGroup defaultGroup) {
+    return Optional.fromNullable(groups.get(defaultGroup.name())).get();
+  }
+
+  /**
    * I gruppi su cui l'utente collegato ha i diritti per la persona passata. A seconda che la
    * richista avvenga in lettura. o in scrittura.
    *
@@ -622,69 +653,71 @@ public class AbsenceService {
       return groupsPermitted;
     }
 
-    // Fetch special groups
+    // Fetch special groups, con una sola query (#712)
+    final Map<String, GroupAbsenceType> specialGroups = groupsByName(
+        DefaultGroup.FERIE_CNR_DIPENDENTI, DefaultGroup.RIPOSI_CNR_DIPENDENTI,
+        DefaultGroup.LAVORO_FUORI_SEDE, DefaultGroup.TELELAVORO,
+        DefaultGroup.TELELAVORO_RICERCATORI_TECNOLOGI, DefaultGroup.G_19_DIPENDENTI,
+        DefaultGroup.G_19_DIPENDENTIM, DefaultGroup.G_26_DIPENDENTI,
+        DefaultGroup.G_STUDIO_DIPENDENTI, DefaultGroup.G_COVID19, DefaultGroup.G_LAGILE,
+        DefaultGroup.G_OA_DIPENDENTI, DefaultGroup.G_18_PARENTI_DIPENDENTI,
+        DefaultGroup.G_18_PARENTI_DIPENDENTIM, DefaultGroup.G_182_PARENTI_DIPENDENTI,
+        DefaultGroup.G_182_PARENTI_DIPENDENTIM, DefaultGroup.G_183_PARENTI_DIPENDENTI,
+        DefaultGroup.G_183_PARENTI_DIPENDENTIM, DefaultGroup.G_631_DIPENDENTI, DefaultGroup.G_39LA,
+        DefaultGroup.G_SMART, DefaultGroup.G_21P, DefaultGroup.G_21P2, DefaultGroup.G_632,
+        DefaultGroup.G_633);
     final GroupAbsenceType employeeVacation =
-        absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.FERIE_CNR_DIPENDENTI.name()).get();
-    //final GroupAbsenceType employeeVacationExtension =
-    //    absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.PROROGA_FERIE_2020.name()).get();
+        specialGroup(specialGroups, DefaultGroup.FERIE_CNR_DIPENDENTI);
     final GroupAbsenceType employeeCompensatory =
-        absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.RIPOSI_CNR_DIPENDENTI.name()).get();
+        specialGroup(specialGroups, DefaultGroup.RIPOSI_CNR_DIPENDENTI);
     final GroupAbsenceType employeeOffseat =
-        absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.LAVORO_FUORI_SEDE.name()).get();
-    final GroupAbsenceType telework =
-        absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.TELELAVORO.name()).get();
+        specialGroup(specialGroups, DefaultGroup.LAVORO_FUORI_SEDE);
+    final GroupAbsenceType telework = specialGroup(specialGroups, DefaultGroup.TELELAVORO);
     final GroupAbsenceType teleworkResearcher =
-        absenceComponentDao.groupAbsenceTypeByName(
-            DefaultGroup.TELELAVORO_RICERCATORI_TECNOLOGI.name()).get();
+        specialGroup(specialGroups, DefaultGroup.TELELAVORO_RICERCATORI_TECNOLOGI);
     final GroupAbsenceType disabledPersonAbsence =
-        absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.G_19_DIPENDENTI.name()).get();
+        specialGroup(specialGroups, DefaultGroup.G_19_DIPENDENTI);
     final GroupAbsenceType disabledPersonAbsenceHourly =
-        absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.G_19_DIPENDENTIM.name()).get();
+        specialGroup(specialGroups, DefaultGroup.G_19_DIPENDENTIM);
     final GroupAbsenceType disabledPersonAbsenceTwoHours =
-        absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.G_26_DIPENDENTI.name()).get();
+        specialGroup(specialGroups, DefaultGroup.G_26_DIPENDENTI);
     final GroupAbsenceType rightToStudy =
-        absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.G_STUDIO_DIPENDENTI.name()).get();
-    final GroupAbsenceType covid19 =
-        absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.G_COVID19.name()).get();
-    final GroupAbsenceType lagile =
-        absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.G_LAGILE.name()).get();
+        specialGroup(specialGroups, DefaultGroup.G_STUDIO_DIPENDENTI);
+    final GroupAbsenceType covid19 = specialGroup(specialGroups, DefaultGroup.G_COVID19);
+    final GroupAbsenceType lagile = specialGroup(specialGroups, DefaultGroup.G_LAGILE);
     final GroupAbsenceType additionalHours =
-        absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.G_OA_DIPENDENTI.name()).get();
-    final GroupAbsenceType disabledRelativeAbsence = absenceComponentDao
-        .groupAbsenceTypeByName(DefaultGroup.G_18_PARENTI_DIPENDENTI.name()).get();
-    final GroupAbsenceType disabledRelativeAbsenceHourly = absenceComponentDao
-        .groupAbsenceTypeByName(DefaultGroup.G_18_PARENTI_DIPENDENTIM.name()).get();
-    final GroupAbsenceType secondDisabledRelativeAbsence = absenceComponentDao
-        .groupAbsenceTypeByName(DefaultGroup.G_182_PARENTI_DIPENDENTI.name()).get();
-    final GroupAbsenceType secondDisabledRelativeAbsenceHourly = absenceComponentDao
-        .groupAbsenceTypeByName(DefaultGroup.G_182_PARENTI_DIPENDENTIM.name()).get();
-    final GroupAbsenceType thirdDisabledRelativeAbsence = absenceComponentDao
-        .groupAbsenceTypeByName(DefaultGroup.G_183_PARENTI_DIPENDENTI.name()).get();
-    final GroupAbsenceType thirdDisabledRelativeAbsenceHourly = absenceComponentDao
-        .groupAbsenceTypeByName(DefaultGroup.G_183_PARENTI_DIPENDENTIM.name()).get();
-    final GroupAbsenceType medicalExams = absenceComponentDao
-        .groupAbsenceTypeByName(DefaultGroup.G_631_DIPENDENTI.name()).get();
-    final GroupAbsenceType cod39LA = absenceComponentDao
-        .groupAbsenceTypeByName(DefaultGroup.G_39LA.name()).get();
-    final GroupAbsenceType smart = absenceComponentDao
-        .groupAbsenceTypeByName(DefaultGroup.G_SMART.name()).get();
-    final GroupAbsenceType parentalLeaveForFathers = absenceComponentDao
-        .groupAbsenceTypeByName(DefaultGroup.G_21P.name()).get();
-    final GroupAbsenceType parentalLeaveTwinsForFathers = absenceComponentDao
-        .groupAbsenceTypeByName(DefaultGroup.G_21P2.name()).get();
-    final GroupAbsenceType rareDiseasesPermit = absenceComponentDao
-        .groupAbsenceTypeByName(DefaultGroup.G_632.name()).get();
-    final GroupAbsenceType childRareDiseasesPermit = absenceComponentDao
-        .groupAbsenceTypeByName(DefaultGroup.G_633.name()).get();
-    
+        specialGroup(specialGroups, DefaultGroup.G_OA_DIPENDENTI);
+    final GroupAbsenceType disabledRelativeAbsence =
+        specialGroup(specialGroups, DefaultGroup.G_18_PARENTI_DIPENDENTI);
+    final GroupAbsenceType disabledRelativeAbsenceHourly =
+        specialGroup(specialGroups, DefaultGroup.G_18_PARENTI_DIPENDENTIM);
+    final GroupAbsenceType secondDisabledRelativeAbsence =
+        specialGroup(specialGroups, DefaultGroup.G_182_PARENTI_DIPENDENTI);
+    final GroupAbsenceType secondDisabledRelativeAbsenceHourly =
+        specialGroup(specialGroups, DefaultGroup.G_182_PARENTI_DIPENDENTIM);
+    final GroupAbsenceType thirdDisabledRelativeAbsence =
+        specialGroup(specialGroups, DefaultGroup.G_183_PARENTI_DIPENDENTI);
+    final GroupAbsenceType thirdDisabledRelativeAbsenceHourly =
+        specialGroup(specialGroups, DefaultGroup.G_183_PARENTI_DIPENDENTIM);
+    final GroupAbsenceType medicalExams =
+        specialGroup(specialGroups, DefaultGroup.G_631_DIPENDENTI);
+    final GroupAbsenceType cod39LA = specialGroup(specialGroups, DefaultGroup.G_39LA);
+    final GroupAbsenceType smart = specialGroup(specialGroups, DefaultGroup.G_SMART);
+    final GroupAbsenceType parentalLeaveForFathers =
+        specialGroup(specialGroups, DefaultGroup.G_21P);
+    final GroupAbsenceType parentalLeaveTwinsForFathers =
+        specialGroup(specialGroups, DefaultGroup.G_21P2);
+    final GroupAbsenceType rareDiseasesPermit = specialGroup(specialGroups, DefaultGroup.G_632);
+    final GroupAbsenceType childRareDiseasesPermit =
+        specialGroup(specialGroups, DefaultGroup.G_633);
 
     final User currentUser = Security.getUser().get();
 
-    final boolean officeWriteAdmin =
-        secureManager.officesWriteAllowed(currentUser).contains(person.getOffice());
+    final Set<Office> officesWriteAllowed = secureManager.officesWriteAllowed(currentUser);
+    final boolean officeWriteAdmin = officesWriteAllowed.contains(person.getOffice());
 
     log.debug("officeWriteAdmin = {}, officeWriteAllowed = {}", officeWriteAdmin,
-        secureManager.officesWriteAllowed(currentUser));
+        officesWriteAllowed);
 
     // Utente di sistema o amministratore della persona
     if (currentUser.isSystemUser() || officeWriteAdmin) {
@@ -1088,6 +1121,31 @@ public class AbsenceService {
    */
   public VacationSituation buildVacationSituation(Contract contract, int year,
       GroupAbsenceType vacationGroup, Optional<LocalDate> residualDate, boolean cache) {
+    return buildVacationSituation(contract, year, vacationGroup, residualDate, cache, null);
+  }
+
+  /**
+   * Situazione riepilogativa della persona alla data odierna (vedi
+   * {@link #buildVacationSituation(Contract, int, GroupAbsenceType, Optional, boolean)}), senza
+   * cache, riusando la catena già calcolata con {@link #residual(Person, GroupAbsenceType,
+   * LocalDate)} se è della stessa persona, dello stesso gruppo e alla stessa data della
+   * situazione. Altrimenti la catena viene calcolata come di consueto (#712).
+   *
+   * @param contract contratto
+   * @param year anno situation
+   * @param vacationGroup il gruppo delle ferie
+   * @param residualChain catena residuale già calcolata, può essere null
+   * @return situazione
+   */
+  public VacationSituation buildVacationSituation(Contract contract, int year,
+      GroupAbsenceType vacationGroup, PeriodChain residualChain) {
+    return buildVacationSituation(contract, year, vacationGroup, Optional.absent(), false,
+        residualChain);
+  }
+
+  private VacationSituation buildVacationSituation(Contract contract, int year,
+      GroupAbsenceType vacationGroup, Optional<LocalDate> residualDate, boolean cache,
+      PeriodChain residualChain) {
 
     VacationSituation situation = new VacationSituation();
     situation.person = contract.getPerson();
@@ -1119,7 +1177,14 @@ public class AbsenceService {
       }
       log.debug("La situazione di {} non era cachata", contract.getPerson().fullName());
     }
-    PeriodChain periodChain = residual(contract.getPerson(), vacationGroup, date);
+    final PeriodChain periodChain;
+    if (residualChain != null && date.equals(residualChain.date)
+        && vacationGroup.equals(residualChain.groupAbsenceType)
+        && contract.getPerson().equals(residualChain.person)) {
+      periodChain = residualChain;
+    } else {
+      periodChain = residual(contract.getPerson(), vacationGroup, date);
+    }
     if (!periodChain.vacationSupportList.get(0).isEmpty()) {
       situation.lastYear = new VacationSummary(contract,
           periodChain.vacationSupportList.get(0).get(0), year - 1, date, TypeSummary.VACATION);
