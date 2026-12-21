@@ -47,11 +47,10 @@ import lombok.val;
 import manager.AbsenceManager;
 import manager.NotificationManager;
 import manager.NotificationManager.Crud;
+import manager.PersonManager;
 import manager.configurations.ConfigurationManager;
 import manager.configurations.EpasParam;
 import manager.flows.AbsenceRequestManager;
-import manager.recaps.personstamping.PersonStampingRecap;
-import manager.recaps.personstamping.PersonStampingRecapFactory;
 import manager.services.absences.AbsenceForm;
 import manager.services.absences.AbsenceService;
 import manager.services.absences.AbsenceService.InsertReport;
@@ -138,7 +137,7 @@ public class AbsenceRequests extends Controller {
   static GroupDao groupDao;
 
   @Inject
-  static PersonStampingRecapFactory stampingsRecapFactory;
+  static PersonManager personManager;
 
   @Inject
   static ConfigurationManager configurationManager;
@@ -387,25 +386,24 @@ public class AbsenceRequests extends Controller {
     if (type.equals(AbsenceRequestType.COMPENSATORY_REST) && person.isTopQualification()) {
       groupAbsenceType = absenceComponentDao
           .groupAbsenceTypeByName(DefaultGroup.RIPOSI_CNR.name()).get();
-      PersonStampingRecap psDto = stampingsRecapFactory.create(person, LocalDate.now().getYear(),
-          LocalDate.now().getMonthOfYear(), true);
       int maxDays = (Integer) configurationManager.configValue(person.getOffice(),
           EpasParam.MAX_RECOVERY_DAYS_13, LocalDate.now().getYear());
-      compensatoryRestAvailable = maxDays - psDto.numberOfCompensatoryRestUntilToday;
+      compensatoryRestAvailable = maxDays - compensatoryRestsUsed(person);
       handleCompensatoryRestSituation = true;
     }
     if (type.equals(AbsenceRequestType.VACATION_REQUEST)) {
       groupAbsenceType =
           absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.FERIE_CNR.name()).get();
       IWrapperPerson wperson = wrapperFactory.create(person);
-
-      for (Contract contract : wperson.orderedYearContracts(LocalDate.now().getYear())) {
-        VacationSituation vacationSituation = absenceService.buildVacationSituation(contract,
-            LocalDate.now().getYear(), groupAbsenceType, Optional.absent(), false);
-        vacationSituations.add(vacationSituation);
-      }
       periodChain = absenceService
           .residual(person, groupAbsenceType, LocalDate.now());
+
+      // La situazione ferie riusa la catena appena calcolata, se è alla stessa data (#712)
+      for (Contract contract : wperson.orderedYearContracts(LocalDate.now().getYear())) {
+        VacationSituation vacationSituation = absenceService.buildVacationSituation(contract,
+            LocalDate.now().getYear(), groupAbsenceType, periodChain);
+        vacationSituations.add(vacationSituation);
+      }
     }
     if (type.equals(AbsenceRequestType.PERSONAL_PERMISSION)) {
       groupAbsenceType = absenceComponentDao
@@ -452,6 +450,15 @@ public class AbsenceRequests extends Controller {
         compensatoryRestAvailable, handleCompensatoryRestSituation, showVacationPeriods,
         retroactiveAbsence, absenceForm, periodChain, vacationDelayList, vacationDelayResidual);
 
+  }
+
+  /**
+   * I riposi compensativi usati dalla persona dall'inizio dell'anno alla fine del mese corrente,
+   * come nel riepilogo mensile del cartellino, senza costruire il riepilogo (#712).
+   */
+  private static int compensatoryRestsUsed(Person person) {
+    return personManager.numberOfCompensatoryRestUntilToday(person,
+        LocalDate.now().getYear(), LocalDate.now().getMonthOfYear());
   }
 
   /**
@@ -789,12 +796,10 @@ public class AbsenceRequests extends Controller {
     int compensatoryRestAvailable = 0;
     if (absenceRequest.getType().equals(AbsenceRequestType.COMPENSATORY_REST)
         && absenceRequest.getPerson().isTopQualification()) {
-      PersonStampingRecap psDto = stampingsRecapFactory.create(absenceRequest.getPerson(),
-          LocalDate.now().getYear(), LocalDate.now().getMonthOfYear(), true);
       int maxDays = (Integer) configurationManager
           .configValue(absenceRequest.getPerson().getOffice(),
           EpasParam.MAX_RECOVERY_DAYS_13, LocalDate.now().getYear());
-      compensatoryRestAvailable = maxDays - psDto.numberOfCompensatoryRestUntilToday;
+      compensatoryRestAvailable = maxDays - compensatoryRestsUsed(absenceRequest.getPerson());
 
     }
     
@@ -803,9 +808,10 @@ public class AbsenceRequests extends Controller {
           absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.FERIE_CNR.name()).get();
       IWrapperPerson wperson = wrapperFactory.create(absenceRequest.getPerson());
 
+      // La situazione ferie riusa la catena già calcolata, se è delle ferie alla stessa data
       for (Contract contract : wperson.orderedYearContracts(LocalDate.now().getYear())) {
         VacationSituation vacationSituation = absenceService.buildVacationSituation(contract,
-            LocalDate.now().getYear(), vacationGroup, Optional.absent(), false);
+            LocalDate.now().getYear(), vacationGroup, periodChain);
         vacationSituations.add(vacationSituation);
       }
     }
