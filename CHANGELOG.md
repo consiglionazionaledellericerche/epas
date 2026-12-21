@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     volta e i ricalcoli contemporanei sono al più 2 (parametro `contracts.recomputation.jobs`).
     Il cartellino avvisa quando il ricalcolo della persona è ancora in corso e quando l'ultimo
     ricalcolo non è riuscito (#794).
+### Fixed
+  - Parametri della persona: ripristinato il parametro per l'auto inserimento del codice SMART
+    (SMARTWORKING) con la relativa opzione della configurazione generale, tolti con la 2.47.0.
+    Il codice SMART è scaduto solo in alcune installazioni: in altre (INAF) è ancora in uso.
+    Evoluzione 237: dove il codice SMART non è scaduto l'opzione della configurazione generale
+    torna attiva e il parametro torna attivo per le persone per cui l'aveva disattivato
+    l'evoluzione 235 (#742).
 
 ## [2.49.0] 2026-12-21
 ### Fixed

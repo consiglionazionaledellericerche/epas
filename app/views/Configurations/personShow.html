@@ -25,7 +25,8 @@
 	    </tr>
 	  #{list items:currentConfiguration, as:'conf'}
 	    #{if conf.epasParam.general}
-	     #{if !conf.epasParam.hidden}
+	     #{if !conf.epasParam.hidden
+	     	&& (!conf.epasParam.name.equals('smartworking') || templateUtility.enableSmartworking())}
 	  	<tr>
 	  	  <td>#{secure.link @Configurations.personEdit(conf.id), 'data-async-modal':'#defaultModal'}
 	  	  &{conf.epasParam}#{/secure.link}</td>
