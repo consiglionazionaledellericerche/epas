@@ -153,20 +153,23 @@ public class AbsenceDao extends DaoBase {
    * @param person la persona
    * @param from la data iniziale (compresa)
    * @param to la data finale (compresa)
-   * @param justifiedTypeName il tipo di giustificazione
+   * @param justifiedTypeName il tipo di giustificazione, se null tutti i tipi
    * @return le assenze, ordinate per data
    */
   public List<Absence> absencesWithTimeVariations(Person person, LocalDate from, LocalDate to,
       JustifiedTypeName justifiedTypeName) {
     final QAbsence absence = QAbsence.absence;
     final QPersonDay personDay = QPersonDay.personDay;
+    final BooleanBuilder condition = new BooleanBuilder(personDay.person.eq(person))
+        .and(personDay.date.between(from, to));
+    if (justifiedTypeName != null) {
+      condition.and(absence.justifiedType.name.eq(justifiedTypeName));
+    }
     return getQueryFactory().selectFrom(absence).distinct()
         .join(absence.personDay, personDay).fetchJoin()
         .join(absence.absenceType).fetchJoin()
         .leftJoin(absence.timeVariations).fetchJoin()
-        .where(personDay.person.eq(person),
-            absence.justifiedType.name.eq(justifiedTypeName),
-            personDay.date.between(from, to))
+        .where(condition)
         .orderBy(personDay.date.asc(), absence.id.asc())
         .fetch();
   }

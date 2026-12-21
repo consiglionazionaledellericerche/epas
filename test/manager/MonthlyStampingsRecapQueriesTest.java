@@ -20,6 +20,7 @@ package manager;
 import com.google.common.base.Optional;
 import com.google.inject.Inject;
 import common.injection.StaticInject;
+import dao.AbsenceDao;
 import db.h2support.H2Examples;
 import db.h2support.base.H2AbsenceSupport;
 import helpers.jpa.QueryStatsListener;
@@ -62,6 +63,8 @@ public class MonthlyStampingsRecapQueriesTest extends UnitTest {
   private static PersonStampingDayRecapFactory dayRecapFactory;
   @Inject
   private static PersonDayManager personDayManager;
+  @Inject
+  private static AbsenceDao absenceDao;
 
   @Before
   public void codes() {
@@ -191,5 +194,21 @@ public class MonthlyStampingsRecapQueriesTest extends UnitTest {
     assertEquals(read.personDay.getDifference().intValue(), knownDifference);
     assertEquals(read.personDay.getProgressive().intValue(), knownProgressive);
     assertEquals(95 + knownDifference, knownProgressive);
+  }
+
+  /**
+   * Senza tipo di giustificazione le assenze non vengono filtrate per tipo, come prima.
+   */
+  @Test
+  public void absencesToRecoverWithoutJustifiedType() {
+    Person person = Person.findById(employeeWithAbsencesToRecover(2));
+    h2AbsenceSupport.absence(DefaultAbsenceType.A_31, new LocalDate(2024, 5, 6),
+        Optional.absent(), 0, person);
+    final LocalDate from = new LocalDate(2024, 1, 1);
+    final LocalDate to = new LocalDate(2024, 12, 31);
+
+    assertEquals(2, absenceDao.absencesWithTimeVariations(person, from, to,
+        JustifiedTypeName.recover_time).size());
+    assertEquals(3, absenceDao.absencesWithTimeVariations(person, from, to, null).size());
   }
 }
