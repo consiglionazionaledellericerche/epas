@@ -1,0 +1,349 @@
+/*
+ * Copyright (C) 2026  Consiglio Nazionale delle Ricerche
+ *
+ *     This program is free software: you can redistribute it and/or modify
+ *     it under the terms of the GNU Affero General Public License as
+ *     published by the Free Software Foundation, either version 3 of the
+ *     License, or (at your option) any later version.
+ *
+ *     This program is distributed in the hope that it will be useful,
+ *     but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *     GNU Affero General Public License for more details.
+ *
+ *     You should have received a copy of the GNU Affero General Public License
+ *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package manager;
+
+import com.google.common.annotations.VisibleForTesting;
+import com.google.common.base.Optional;
+import com.google.common.base.Stopwatch;
+import helpers.jpa.AfterCommitJobs;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import javax.inject.Inject;
+import javax.inject.Provider;
+import javax.inject.Singleton;
+import javax.persistence.OptimisticLockException;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.ToString;
+import lombok.extern.slf4j.Slf4j;
+import models.Contract;
+import models.Person;
+import org.hibernate.StaleStateException;
+import org.joda.time.LocalDate;
+import play.Play;
+import play.db.jpa.JPA;
+import play.db.jpa.NoTransaction;
+import play.jobs.Job;
+
+/**
+ * Ricalcoli dei contratti eseguiti dopo il commit della richiesta, fuori dalla richiesta HTTP
+ * (#794).
+ *
+ * <p>Il ricalcolo di un contratto con inizio molto nel passato può durare a lungo: eseguito nella
+ * richiesta occupa il thread e la connessione e tiene bloccate le righe dei giorni della persona
+ * fino al commit, e i salvataggi concorrenti sulla stessa persona falliscono. Qui il ricalcolo
+ * parte dopo il commit della richiesta che lo chiede, in un job con una propria transazione.</p>
+ *
+ * <p>Per ogni persona c'è al più un ricalcolo in esecuzione: le richieste successive aspettano in
+ * coda e quelle consecutive sullo stesso contratto, non ancora partite, vengono unite. I job di
+ * ricalcolo contemporanei sono al più {@value #DEFAULT_RUNNERS}, o quanti indicati da
+ * {@value #MAX_RUNNERS_PROPERTY}. Se il ricalcolo fallisce per un conflitto con un salvataggio
+ * concorrente viene ripetuto una volta.</p>
+ *
+ * <p>Lo stato è nella memoria dell'applicazione: con più istanze dell'applicazione i ricalcoli
+ * della stessa persona sono serializzati solo all'interno di ciascuna istanza, e quelli in coda
+ * si perdono se l'applicazione viene riavviata.</p>
+ */
+@Slf4j
+@Singleton
+public class ContractRecomputations {
+
+  private static final int MAX_ATTEMPTS = 2;
+
+  /**
+   * Il numero massimo di job di ricalcolo contemporanei: gli altri ricalcoli aspettano, per non
+   * occupare tutti i thread dei job di Play e le connessioni al database.
+   */
+  static final String MAX_RUNNERS_PROPERTY = "contracts.recomputation.jobs";
+  private static final int DEFAULT_RUNNERS = 2;
+
+  /**
+   * Le richieste di ricalcolo in coda per persona, nell'ordine di arrivo delle persone. Una
+   * persona è presente finché ha un ricalcolo in coda o in esecuzione. Fa anche da lock per
+   * {@link #RUNNING} e {@link #runners}.
+   */
+  private static final Map<Long, Deque<Request>> QUEUES = new LinkedHashMap<>();
+
+  /**
+   * Le persone con un ricalcolo in esecuzione.
+   */
+  private static final Set<Long> RUNNING = new HashSet<>();
+
+  /**
+   * I job di ricalcolo attivi.
+   */
+  private static int runners = 0;
+
+  private final Provider<ContractManager> contractManager;
+
+  @Inject
+  ContractRecomputations(Provider<ContractManager> contractManager) {
+    this.contractManager = contractManager;
+  }
+
+  /**
+   * Una richiesta di ricalcolo del contratto, con gli stessi parametri di
+   * {@link ContractManager#recomputeContract}.
+   */
+  @Getter
+  @ToString
+  @EqualsAndHashCode
+  public static final class Request {
+    private final long personId;
+    private final long contractId;
+    private final LocalDate from;
+    private final boolean newContract;
+    private final boolean onlyRecaps;
+
+    Request(long personId, long contractId, LocalDate from, boolean newContract,
+        boolean onlyRecaps) {
+      this.personId = personId;
+      this.contractId = contractId;
+      this.from = from;
+      this.newContract = newContract;
+      this.onlyRecaps = onlyRecaps;
+    }
+
+    /**
+     * La richiesta che equivale a questa seguita da other, sullo stesso contratto: parte dalla
+     * data più vecchia (nessuna data vuol dire dall'inizio del contratto), cancella i riepiloghi
+     * se lo chiede una delle due e ricalcola i giorni se lo chiede una delle due.
+     */
+    Request merge(Request other) {
+      final LocalDate mergedFrom;
+      if (from == null || other.from == null) {
+        mergedFrom = null;
+      } else {
+        mergedFrom = from.isBefore(other.from) ? from : other.from;
+      }
+      return new Request(personId, contractId, mergedFrom, newContract && other.newContract,
+          onlyRecaps && other.onlyRecaps);
+    }
+  }
+
+  /**
+   * Accoda il ricalcolo del contratto, che parte dopo il commit della transazione corrente.
+   *
+   * @param contract il contratto, già salvato
+   * @param from la data da cui ricalcolare, se assente dall'inizio del contratto
+   * @param newContract se il contratto è nuovo (non ci sono riepiloghi da cancellare)
+   * @param onlyRecaps se ricalcolare solo i riepiloghi mensili
+   */
+  public void recomputeContract(Contract contract, Optional<LocalDate> from, boolean newContract,
+      boolean onlyRecaps) {
+    final Request request = new Request(contract.getPerson().id, contract.id, from.orNull(),
+        newContract, onlyRecaps);
+    // accodata solo dopo il commit: se la transazione viene annullata non resta niente in coda
+    AfterCommitJobs.schedule(new RecomputationJob(request));
+  }
+
+  /**
+   * Se la persona ha un ricalcolo dei contratti in coda o in esecuzione.
+   *
+   * @param person la persona
+   * @return true se il ricalcolo non è ancora terminato
+   */
+  public static boolean isRecomputing(Person person) {
+    return person != null && person.id != null && isRecomputing(person.id);
+  }
+
+  /**
+   * Se la persona ha un ricalcolo dei contratti in coda o in esecuzione.
+   *
+   * @param personId l'id della persona
+   * @return true se il ricalcolo non è ancora terminato
+   */
+  public static boolean isRecomputing(long personId) {
+    synchronized (QUEUES) {
+      return QUEUES.containsKey(personId);
+    }
+  }
+
+  private static int maxRunners() {
+    return Math.max(1, Integer.parseInt(
+        Play.configuration.getProperty(MAX_RUNNERS_PROPERTY, String.valueOf(DEFAULT_RUNNERS))));
+  }
+
+  /**
+   * Aggiunge la richiesta alla coda della persona. Se l'ultima richiesta in coda riguarda lo
+   * stesso contratto e non è in esecuzione, le due vengono unite: una richiesta già in esecuzione
+   * potrebbe aver letto i dati prima della modifica che ha chiesto la nuova.
+   *
+   * @param maxRunners il numero massimo di job contemporanei
+   * @return true se va avviato un nuovo job
+   */
+  @VisibleForTesting
+  static boolean enqueue(Request request, int maxRunners) {
+    synchronized (QUEUES) {
+      Deque<Request> queue = QUEUES.get(request.getPersonId());
+      if (queue == null) {
+        queue = new ArrayDeque<>();
+        QUEUES.put(request.getPersonId(), queue);
+      }
+      final Request last = queue.peekLast();
+      final boolean lastRunning = queue.size() == 1 && RUNNING.contains(request.getPersonId());
+      if (last != null && !lastRunning && last.getContractId() == request.getContractId()) {
+        queue.pollLast();
+        queue.addLast(last.merge(request));
+      } else {
+        queue.addLast(request);
+      }
+      if (runners < maxRunners) {
+        runners++;
+        return true;
+      }
+      return false;
+    }
+  }
+
+  /**
+   * La prossima richiesta da eseguire: la prima della persona in attesa da più tempo che non ha
+   * già un ricalcolo in esecuzione. La richiesta resta in coda, così che la persona risulti in
+   * ricalcolo, finché non viene chiamato {@link #done(Request)}. Se non ci sono richieste il job
+   * termina.
+   */
+  @VisibleForTesting
+  static Optional<Request> next() {
+    synchronized (QUEUES) {
+      for (Map.Entry<Long, Deque<Request>> entry : QUEUES.entrySet()) {
+        if (!RUNNING.contains(entry.getKey())) {
+          RUNNING.add(entry.getKey());
+          return Optional.of(entry.getValue().peekFirst());
+        }
+      }
+      runners--;
+      return Optional.absent();
+    }
+  }
+
+  /**
+   * Toglie dalla coda la richiesta terminata. Se la persona ha altre richieste, passa in fondo
+   * alla coda delle persone, così che le altre persone non aspettino che finisca.
+   */
+  @VisibleForTesting
+  static void done(Request executed) {
+    synchronized (QUEUES) {
+      final long personId = executed.getPersonId();
+      RUNNING.remove(personId);
+      final Deque<Request> queue = QUEUES.remove(personId);
+      if (queue == null) {
+        return;
+      }
+      queue.pollFirst();
+      if (!queue.isEmpty()) {
+        QUEUES.put(personId, queue);
+      }
+    }
+  }
+
+  /**
+   * Svuota le code, per i test.
+   */
+  @VisibleForTesting
+  static void clear() {
+    synchronized (QUEUES) {
+      QUEUES.clear();
+      RUNNING.clear();
+      runners = 0;
+    }
+  }
+
+  /**
+   * Esegue la richiesta nella transazione corrente.
+   */
+  @VisibleForTesting
+  void recompute(Request request) {
+    final Contract contract = Contract.findById(request.getContractId());
+    if (contract == null) {
+      log.info("Ricalcolo non eseguito, il contratto {} non esiste più", request.getContractId());
+      return;
+    }
+    contractManager.get().recomputeContract(contract, Optional.fromNullable(request.getFrom()),
+        request.isNewContract(), request.isOnlyRecaps());
+  }
+
+  /**
+   * Accoda la richiesta e, se non ci sono già abbastanza job attivi, esegue le richieste in coda
+   * una dopo l'altra, ciascuna nella propria transazione, finché ce ne sono.
+   */
+  @NoTransaction
+  private class RecomputationJob extends Job<Void> {
+
+    private final Request requested;
+
+    RecomputationJob(Request requested) {
+      this.requested = requested;
+    }
+
+    @Override
+    public void doJob() {
+      log.info("Ricalcolo del contratto accodato: {}", requested);
+      if (!enqueue(requested, maxRunners())) {
+        // la richiesta verrà eseguita da uno dei job già attivi
+        return;
+      }
+      Optional<Request> request = next();
+      while (request.isPresent()) {
+        try {
+          run(request.get());
+        } finally {
+          done(request.get());
+        }
+        request = next();
+      }
+    }
+
+    private void run(Request request) {
+      for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        final Stopwatch stopwatch = Stopwatch.createStarted();
+        try {
+          JPA.withTransaction(JPA.DEFAULT, false, () -> {
+            recompute(request);
+            return null;
+          });
+          log.info("Ricalcolo del contratto terminato in {} s: {}",
+              stopwatch.elapsed(TimeUnit.SECONDS), request);
+          return;
+        } catch (Throwable ex) {
+          if (attempt < MAX_ATTEMPTS && isConflict(ex)) {
+            log.warn("Ricalcolo del contratto in conflitto con un salvataggio concorrente, "
+                + "si riprova: {}", request);
+            continue;
+          }
+          log.error("Ricalcolo del contratto fallito dopo {} s: {}",
+              stopwatch.elapsed(TimeUnit.SECONDS), request, ex);
+          return;
+        }
+      }
+    }
+  }
+
+  private static boolean isConflict(Throwable ex) {
+    for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+      if (cause instanceof OptimisticLockException || cause instanceof StaleStateException) {
+        return true;
+      }
+    }
+    return false;
+  }
+}

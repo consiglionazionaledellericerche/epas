@@ -8,6 +8,13 @@
 
 <div class="col-xs-12 col-lg-8">
 
+  #{if manager.ContractRecomputations.isRecomputing(person)}
+  <div class="alert alert-warning" role="status">
+    <i class="fa fa-refresh" aria-hidden="true"></i>
+    &{'stampings.recomputationInProgress'}
+  </div>
+  #{/if}
+
   <table id="tabellonetimbrature" class="table table-bordered table-condensed">
 	<caption class="sr-only">Riepilogo mensile &{'Month.'+ psDto.month} ${psDto.year}</caption>
     <tr>

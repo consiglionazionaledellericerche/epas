@@ -712,7 +712,8 @@ public class WorkingTimes extends Controller {
           periodManager.updatePeriods(cwtt, true);
           contract = contractDao.getContractById(contract.id);
           contract.getPerson().refresh();
-          contractManager.recomputeContract(contract, Optional.of(dateFrom), false, false);
+          contractManager.recomputeContractAfterCommit(contract, Optional.of(dateFrom), false,
+              false);
         } catch (Exception ex) {
           log.error("La situazione dei contract working time type per la persona {} è compromessa,"
               + "ripristinare manualmente la situazione da gestisci contratto, ridefinendo le sue "
@@ -721,6 +722,8 @@ public class WorkingTimes extends Controller {
       }
     }
     
+    flash.success("Orario di lavoro aggiornato." + Contracts.RECOMPUTATION_MESSAGE);
+
     //redirect (torno alla modifica dell'orario di partenza)
     if (wtt.getOffice() == null) {
       manageWorkingTime(office.id);

@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Changed
+  - Contratti: dopo il salvataggio di un contratto, delle sue date, dei suoi periodi (tipo orario,
+    orario personalizzato, fascia obbligatoria, piano ferie, profilo di timbratura) e dei dati
+    iniziali, dopo l'inserimento di una nuova persona e dopo il cambio di tipo orario per tutta la
+    sede, il ricalcolo delle giornate e dei riepiloghi avviene dopo la risposta, in un job con una
+    propria transazione, invece che nella richiesta. Per ogni persona c'è al più un ricalcolo alla
+    volta e i ricalcoli contemporanei sono al più 2 (parametro `contracts.recomputation.jobs`).
+    Il cartellino avvisa quando il ricalcolo della persona è ancora in corso (#794).
+
 ## [2.49.0] 2026-12-21
 ### Fixed
   - Ricalcolo della situazione di una persona, per esempio al salvataggio di un contratto con inizio

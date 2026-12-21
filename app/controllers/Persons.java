@@ -220,9 +220,11 @@ public class Persons extends Controller {
 
     configurationManager.updateConfigurations(person);
 
-    contractManager.recomputeContract(contract, Optional.<LocalDate>absent(), true, false);
+    contractManager.recomputeContractAfterCommit(contract, Optional.<LocalDate>absent(), true,
+        false);
 
-    flash.success("Persona inserita correttamente in anagrafica - %s", person.fullName());
+    flash.success("Persona inserita correttamente in anagrafica - %s."
+        + Contracts.RECOMPUTATION_MESSAGE, person.fullName());
 
     list(null, null);
   }
