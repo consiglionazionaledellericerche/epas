@@ -1139,7 +1139,9 @@ public enum EpasParam {
    * Verifica se il parametro è nascosto (#742): non viene mostrato nella pagina delle
    * configurazioni della sede o della persona e non può essere modificato da nessuno. Il suo
    * valore è fisso per tutti, non è più una scelta della singola sede oppure il parametro
-   * abilita codici di assenza scaduti (COVID19, SMART).
+   * abilita codici di assenza scaduti (COVID19). SMARTWORKING non è nascosto: il codice SMART
+   * è ancora in uso in alcune installazioni (INAF), dove il parametro viene mostrato se è
+   * abilitato nella configurazione generale (enableAutoconfigSmartworking).
    */
   public boolean isHidden() {
     switch (this) {
@@ -1149,7 +1151,6 @@ public enum EpasParam {
       case ENABLE_FLOWS:
       case ENABLE_INFORMATION_FLOWS:
       case COVID_19:
-      case SMARTWORKING:
         return true;
       default:
         return false;

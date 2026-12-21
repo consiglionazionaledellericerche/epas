@@ -22,7 +22,9 @@ import common.injection.StaticInject;
 import db.h2support.H2Examples;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import javax.inject.Inject;
+import manager.ContractRecomputations;
 import manager.PersonDayManager;
 import manager.services.absences.AbsenceService;
 import models.Contract;
@@ -48,6 +50,7 @@ import play.test.FunctionalTest;
 public class ContractsUpdateRecomputeRecapTest extends FunctionalTest {
 
   private static final int STALE_TIME_AT_WORK = 999;
+  private static final int WAIT_SECONDS = 60;
   private static final ContractType CONTRACT_TYPE = ContractType.structured_public_administration;
 
   @Inject
@@ -136,9 +139,33 @@ public class ContractsUpdateRecomputeRecapTest extends FunctionalTest {
 
     JPA.em().clear();
     assertEquals(today.minusDays(15), Contract.<Contract>findById(contract.id).getBeginDate());
-    PersonDay recomputed = PersonDay.findById(personDay.id);
+    // il ricalcolo avviene dopo la richiesta, in un job (#794)
     assertTrue("la giornata passata non è stata ricalcolata",
-        recomputed.getTimeAtWork() != STALE_TIME_AT_WORK);
+        eventually(() -> PersonDay.<PersonDay>findById(personDay.id).getTimeAtWork()
+            != STALE_TIME_AT_WORK));
+    assertTrue("il ricalcolo non è terminato",
+        eventually(() -> !ContractRecomputations.isRecomputing(contract.getPerson())));
+  }
+
+  /**
+   * Aspetta al più {@value #WAIT_SECONDS} secondi che la condizione sia vera, rileggendo i dati
+   * salvati dal job di ricalcolo.
+   */
+  private static boolean eventually(BooleanSupplier condition) {
+    final long deadline = System.currentTimeMillis() + WAIT_SECONDS * 1000L;
+    while (System.currentTimeMillis() < deadline) {
+      JPA.em().clear();
+      if (condition.getAsBoolean()) {
+        return true;
+      }
+      try {
+        Thread.sleep(200);
+      } catch (InterruptedException ex) {
+        Thread.currentThread().interrupt();
+        return false;
+      }
+    }
+    return false;
   }
 
   private void stamping(PersonDay personDay, LocalTime time, WayType way) {

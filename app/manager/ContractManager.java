@@ -67,6 +67,7 @@ public class ContractManager {
   private final WorkingTimeTypeDao workingTimeTypeDao;
   private final ContractDao contractDao;
   private final AbsenceService absenceService;
+  private final ContractRecomputations contractRecomputations;
 
   /**
    * Constructor.
@@ -83,7 +84,7 @@ public class ContractManager {
       final PeriodManager periodManager, final PersonDayInTroubleManager personDayInTroubleManager, 
       final WorkingTimeTypeDao workingTimeTypeDao,
       final IWrapperFactory wrapperFactory, final ContractDao contractDao,
-      final AbsenceService absenceService) {
+      final AbsenceService absenceService, final ContractRecomputations contractRecomputations) {
 
     this.consistencyManager = consistencyManager;
     this.periodManager = periodManager;
@@ -92,6 +93,7 @@ public class ContractManager {
     this.wrapperFactory = wrapperFactory;
     this.contractDao = contractDao;
     this.absenceService = absenceService;
+    this.contractRecomputations = contractRecomputations;
   }
 
   /**
@@ -230,6 +232,20 @@ public class ContractManager {
    */
   public final boolean properContractUpdate(final Contract contract, final LocalDate from,
       final boolean onlyRecaps) {
+    return properContractUpdate(contract, from, onlyRecaps, false);
+  }
+
+  /**
+   * Aggiorna il contratto in modo sicuro ed effettua il ricalcolo, nella richiesta o dopo il
+   * commit (vedi {@link ContractRecomputations}).
+   *
+   * @param contract   contract
+   * @param from       da quando effettuare il ricalcolo.
+   * @param onlyRecaps ricalcolare solo i riepiloghi mensili.
+   * @param afterCommit se ricalcolare dopo il commit, fuori dalla richiesta
+   */
+  public final boolean properContractUpdate(final Contract contract, final LocalDate from,
+      final boolean onlyRecaps, final boolean afterCommit) {
 
     if (!isContractCrossFieldValidationPassed(contract)) {
       return false;
@@ -243,7 +259,11 @@ public class ContractManager {
     periodManager.updatePropertiesInPeriodOwner(contract);
     personDayInTroubleManager.cleanPersonDayInTrouble(contract.getPerson());
 
-    recomputeContract(contract, Optional.fromNullable(from), false, onlyRecaps);
+    if (afterCommit) {
+      recomputeContractAfterCommit(contract, Optional.fromNullable(from), false, onlyRecaps);
+    } else {
+      recomputeContract(contract, Optional.fromNullable(from), false, onlyRecaps);
+    }
 
     // I giorni successivi alla fine del contratto non vengono ricalcolati: se il contratto è
     // stato chiuso o accorciato vanno azzerati, altrimenti continuano a maturare residuo.
@@ -253,6 +273,20 @@ public class ContractManager {
     }
 
     return true;
+  }
+
+  /**
+   * Ricalcolo del contratto a partire dalla data from, eseguito dopo il commit della transazione
+   * corrente, fuori dalla richiesta (vedi {@link ContractRecomputations}).
+   *
+   * @param contract    contract, già salvato
+   * @param dateFrom    dateFrom
+   * @param newContract se il contratto è nuovo (non ho strutture da ripulire)
+   * @param onlyRecaps  ricalcolare solo i riepiloghi mensili.
+   */
+  public final void recomputeContractAfterCommit(final Contract contract,
+      final Optional<LocalDate> dateFrom, final boolean newContract, final boolean onlyRecaps) {
+    contractRecomputations.recomputeContract(contract, dateFrom, newContract, onlyRecaps);
   }
 
   /**

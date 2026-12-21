@@ -20,6 +20,7 @@ package controllers;
 import com.google.common.base.Optional;
 import com.google.common.collect.ImmutableMap;
 import common.injection.StaticInject;
+import dao.GeneralSettingDao;
 import db.h2support.H2Examples;
 import java.util.HashMap;
 import java.util.Map;
@@ -29,6 +30,7 @@ import javax.inject.Inject;
 import manager.configurations.ConfigurationManager;
 import manager.configurations.EpasParam;
 import manager.services.absences.AbsenceService;
+import models.GeneralSetting;
 import models.Person;
 import models.PersonConfiguration;
 import models.Role;
@@ -66,6 +68,8 @@ public class PersonConfigurationsTest extends FunctionalTest {
   private static ConfigurationManager configurationManager;
   @Inject
   private static AbsenceService absenceService;
+  @Inject
+  private static GeneralSettingDao generalSettingDao;
 
   /**
    * Il gestore dell'anagrafica della sede vede tutti i periodi del limite personale (passati,
@@ -231,8 +235,9 @@ public class PersonConfigurationsTest extends FunctionalTest {
   }
 
   /**
-   * I parametri della persona per i codici scaduti COVID19 e SMART sono nascosti: non compaiono
-   * nella pagina, nemmeno all'amministratore di sistema, e nessuno può modificarli (#742).
+   * Il parametro della persona per il codice scaduto COVID19 è nascosto: non compare nella
+   * pagina, nemmeno all'amministratore di sistema, e nessuno può modificarlo (#742). Lo stesso
+   * vale per SMARTWORKING se la configurazione generale non ne abilita la visualizzazione.
    * Gli altri parametri generali restano visibili e modificabili.
    */
   @Test
@@ -244,6 +249,7 @@ public class PersonConfigurationsTest extends FunctionalTest {
     systemAdmin.save();
     PersonConfiguration telework = generalParam(person, EpasParam.TELEWORK);
     commit();
+    setSmartworkingEnabled(false);
 
     for (String username : new String[] {registryManager, systemAdmin.getUsername()}) {
       login(username);
@@ -265,6 +271,56 @@ public class PersonConfigurationsTest extends FunctionalTest {
         assertEquals("false", reload(hidden).getFieldValue());
       }
     }
+  }
+
+  /**
+   * Il parametro SMARTWORKING, con la visualizzazione abilitata nella configurazione generale
+   * (installazioni in cui il codice SMART è ancora in uso, come INAF), è visibile e modificabile
+   * dal gestore dell'anagrafica (#742).
+   */
+  @Test
+  public void smartworkingShownAndEditableWhenEnabledInGeneralSetting() {
+    Person person = employeeWithThreePeriods();
+    String registryManager = userWithOfficeRole(person, Role.REGISTRY_MANAGER);
+    PersonConfiguration smartworking = generalParam(person, EpasParam.SMARTWORKING);
+    PersonConfiguration covid = generalParam(person, EpasParam.COVID_19);
+    commit();
+    setSmartworkingEnabled(true);
+    try {
+      login(registryManager);
+      Response response = GET(personShowUrl(person));
+      assertIsOk(response);
+      String content = getContent(response);
+      assertTrue(content.contains(Messages.get(EpasParam.SMARTWORKING.name()).trim()));
+      assertTrue(content.contains(personEditUrl(smartworking) + "\""));
+      assertFalse(content.contains(personEditUrl(covid) + "\""));
+      assertIsOk(GET(personEditUrl(smartworking)));
+
+      POST(personUpdateUrl(), ImmutableMap.of(
+          "configurationId", smartworking.id.toString(),
+          "configurationDto.booleanNewValue", "true",
+          "confirmed", "true"));
+      JPA.em().clear();
+      assertEquals(true, configurationManager.configValue(reload(person),
+          EpasParam.SMARTWORKING, LocalDate.now()));
+    } finally {
+      setSmartworkingEnabled(false);
+    }
+  }
+
+  /**
+   * Abilita o disabilita la visualizzazione del parametro SMARTWORKING nella configurazione
+   * generale, rendendo la modifica visibile alle richieste HTTP.
+   */
+  private void setSmartworkingEnabled(boolean enabled) {
+    GeneralSetting generalSetting = GeneralSetting.all().first();
+    if (generalSetting == null) {
+      generalSetting = new GeneralSetting();
+    }
+    generalSetting.setEnableAutoconfigSmartworking(enabled);
+    generalSetting.save();
+    commit();
+    generalSettingDao.generalSettingInvalidate();
   }
 
   private PersonConfiguration generalParam(Person person, EpasParam param) {
@@ -301,6 +357,10 @@ public class PersonConfigurationsTest extends FunctionalTest {
   private PersonConfiguration periodBeginningAt(Person person, LocalDate begin) {
     return PersonConfiguration.find("person = ?1 and epasParam = ?2 and beginDate = ?3",
         person, EpasParam.AGILE_WORK_MONTHLY_LIMIT, begin).first();
+  }
+
+  private Person reload(Person person) {
+    return Person.findById(person.id);
   }
 
   private PersonConfiguration reload(PersonConfiguration configuration) {
