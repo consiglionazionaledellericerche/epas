@@ -23,6 +23,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import com.google.gdata.util.common.base.Preconditions;
 import controllers.Security;
+import dao.GeneralSettingDao;
 import dao.PersonChildrenDao;
 import dao.absences.AbsenceComponentDao;
 import it.cnr.iit.epas.DateUtility;
@@ -92,6 +93,7 @@ public class AbsenceService {
   private final ConfigurationManager confManager;
   private final SecureManager secureManager;
   private final ConfigurationManager configurationManager;
+  private final GeneralSettingDao generalSettingDao;
 
   /**
    * Costruttore injection.
@@ -106,8 +108,9 @@ public class AbsenceService {
       AbsenceEngineUtility absenceEngineUtility, ServiceFactories serviceFactories,
       AbsenceComponentDao absenceComponentDao, PersonChildrenDao personChildrenDao,
       ConfigurationManager confManager, SecureManager secureManager,
-      EnumAllineator enumAllineator) {
+      EnumAllineator enumAllineator, GeneralSettingDao generalSettingDao) {
     this.configurationManager = configurationManager;
+    this.generalSettingDao = generalSettingDao;
     this.absenceEngineUtility = absenceEngineUtility;
     this.serviceFactories = serviceFactories;
     this.absenceComponentDao = absenceComponentDao;
@@ -707,8 +710,10 @@ public class AbsenceService {
       groupsPermitted.remove(secondDisabledRelativeAbsenceHourly);
       groupsPermitted.remove(thirdDisabledRelativeAbsence);
       groupsPermitted.remove(thirdDisabledRelativeAbsenceHourly);
+      final boolean smartworkingEnabled =
+          generalSettingDao.generalSetting().isEnableAutoconfigSmartworking();
       for (AbsenceType abt : smart.getCategory().getAbsenceTypes()) {
-        if (abt.isExpired()) {
+        if (abt.isExpired() || !smartworkingEnabled) {
           groupsPermitted.remove(smart);
         }
       }
