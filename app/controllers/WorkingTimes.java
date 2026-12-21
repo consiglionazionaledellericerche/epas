@@ -692,6 +692,8 @@ public class WorkingTimes extends Controller {
 
     DateInterval requestInterval = new DateInterval(dateFrom, dateTo);
     
+    int recomputations = 0;
+    int errors = 0;
     for (Person person : personDao.list(Optional.of(office)).list()) {
       for (Contract contract : person.getContracts()) {
         
@@ -714,15 +716,25 @@ public class WorkingTimes extends Controller {
           contract.getPerson().refresh();
           contractManager.recomputeContractAfterCommit(contract, Optional.of(dateFrom), false,
               false);
+          recomputations++;
         } catch (Exception ex) {
           log.error("La situazione dei contract working time type per la persona {} è compromessa,"
               + "ripristinare manualmente la situazione da gestisci contratto, ridefinendo le sue "
               + "date iniziali e finali."); 
+          errors++;
         }
       }
     }
     
-    flash.success("Orario di lavoro aggiornato." + Contracts.RECOMPUTATION_MESSAGE);
+    if (errors > 0) {
+      flash.error("Orario di lavoro non aggiornato per %d contratti: correggere i periodi del tipo "
+          + "orario da gestisci contratto. Contratti aggiornati: %d.", errors, recomputations);
+    } else if (recomputations > 0) {
+      flash.success("Orario di lavoro aggiornato per %d contratti."
+          + Contracts.RECOMPUTATION_MESSAGE, recomputations);
+    } else {
+      flash.success("Nessun contratto da aggiornare nel periodo indicato.");
+    }
 
     //redirect (torno alla modifica dell'orario di partenza)
     if (wtt.getOffice() == null) {

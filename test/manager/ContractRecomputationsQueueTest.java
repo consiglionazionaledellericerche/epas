@@ -19,6 +19,7 @@ package manager;
 
 import com.google.common.base.Optional;
 import manager.ContractRecomputations.Request;
+import models.Person;
 import org.joda.time.LocalDate;
 import org.junit.After;
 import org.junit.Before;
@@ -125,6 +126,23 @@ public class ContractRecomputationsQueueTest extends UnitTest {
     // senza richieste il job termina e libera il posto
     assertFalse(ContractRecomputations.next().isPresent());
     assertTrue(ContractRecomputations.enqueue(request(3, 30, MARCH, false, false), 1));
+  }
+
+  /**
+   * Un ricalcolo fallito resta segnalato finché un ricalcolo successivo della persona non
+   * termina correttamente.
+   */
+  @Test
+  public void failedRecomputationIsReportedUntilTheNextSuccess() {
+    final Person person = new Person();
+    person.id = 1L;
+    assertFalse(ContractRecomputations.hasFailed(person));
+
+    ContractRecomputations.outcome(request(1, 10, MARCH, false, false), false);
+    assertTrue(ContractRecomputations.hasFailed(person));
+
+    ContractRecomputations.outcome(request(1, 11, MARCH, false, false), true);
+    assertFalse(ContractRecomputations.hasFailed(person));
   }
 
   private static Request request(long personId, long contractId, LocalDate from,

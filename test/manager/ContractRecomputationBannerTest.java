@@ -38,6 +38,7 @@ import play.test.FunctionalTest;
 public class ContractRecomputationBannerTest extends FunctionalTest {
 
   private static final String BANNER = "in corso il ricalcolo delle giornate";
+  private static final String FAILED_BANNER = "non è riuscito";
 
   @Inject
   private static H2Examples h2Examples;
@@ -75,5 +76,14 @@ public class ContractRecomputationBannerTest extends FunctionalTest {
     ContractRecomputations.enqueue(new Request(employee.id,
         employee.getContracts().get(0).id, null, false, false), 0);
     assertTrue(getContent(GET(stampings)).contains(BANNER));
+
+    // ricalcolo terminato con un errore
+    final Request request = new Request(employee.id, employee.getContracts().get(0).id, null,
+        false, false);
+    ContractRecomputations.done(request);
+    ContractRecomputations.outcome(request, false);
+    final String content = getContent(GET(stampings));
+    assertFalse(content.contains(BANNER));
+    assertTrue(content.contains(FAILED_BANNER));
   }
 }

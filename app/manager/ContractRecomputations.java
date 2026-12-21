@@ -23,6 +23,7 @@ import com.google.common.base.Stopwatch;
 import helpers.jpa.AfterCommitJobs;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -58,7 +59,8 @@ import play.jobs.Job;
  * coda e quelle consecutive sullo stesso contratto, non ancora partite, vengono unite. I job di
  * ricalcolo contemporanei sono al più {@value #DEFAULT_RUNNERS}, o quanti indicati da
  * {@value #MAX_RUNNERS_PROPERTY}. Se il ricalcolo fallisce per un conflitto con un salvataggio
- * concorrente viene ripetuto una volta.</p>
+ * concorrente viene ripetuto una volta. Se fallisce, il cartellino della persona lo segnala finché
+ * un ricalcolo successivo non termina correttamente.</p>
  *
  * <p>Lo stato è nella memoria dell'applicazione: con più istanze dell'applicazione i ricalcoli
  * della stessa persona sono serializzati solo all'interno di ciascuna istanza, e quelli in coda
@@ -93,6 +95,12 @@ public class ContractRecomputations {
    * I job di ricalcolo attivi.
    */
   private static int runners = 0;
+
+  /**
+   * L'ultima richiesta fallita per persona, finché un ricalcolo successivo della persona non
+   * termina correttamente: il cartellino lo segnala, perché i dati non sono stati ricalcolati.
+   */
+  private static final Map<Long, Request> FAILED = new HashMap<>();
 
   private final Provider<ContractManager> contractManager;
 
@@ -176,6 +184,36 @@ public class ContractRecomputations {
   public static boolean isRecomputing(long personId) {
     synchronized (QUEUES) {
       return QUEUES.containsKey(personId);
+    }
+  }
+
+  /**
+   * Se l'ultimo ricalcolo dei contratti della persona è fallito, e da allora nessun ricalcolo
+   * della persona è terminato correttamente.
+   *
+   * @param person la persona
+   * @return true se i dati della persona potrebbero non essere ricalcolati
+   */
+  public static boolean hasFailed(Person person) {
+    if (person == null || person.id == null) {
+      return false;
+    }
+    synchronized (QUEUES) {
+      return FAILED.containsKey(person.id);
+    }
+  }
+
+  /**
+   * Registra l'esito della richiesta eseguita.
+   */
+  @VisibleForTesting
+  static void outcome(Request request, boolean succeeded) {
+    synchronized (QUEUES) {
+      if (succeeded) {
+        FAILED.remove(request.getPersonId());
+      } else {
+        FAILED.put(request.getPersonId(), request);
+      }
     }
   }
 
@@ -264,6 +302,7 @@ public class ContractRecomputations {
     synchronized (QUEUES) {
       QUEUES.clear();
       RUNNING.clear();
+      FAILED.clear();
       runners = 0;
     }
   }
@@ -304,16 +343,23 @@ public class ContractRecomputations {
       }
       Optional<Request> request = next();
       while (request.isPresent()) {
+        boolean succeeded = false;
         try {
-          run(request.get());
+          succeeded = run(request.get());
         } finally {
+          outcome(request.get(), succeeded);
           done(request.get());
         }
         request = next();
       }
     }
 
-    private void run(Request request) {
+    /**
+     * Esegue la richiesta, con un nuovo tentativo in caso di conflitto.
+     *
+     * @return true se il ricalcolo è terminato correttamente
+     */
+    private boolean run(Request request) {
       for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
         final Stopwatch stopwatch = Stopwatch.createStarted();
         try {
@@ -323,7 +369,7 @@ public class ContractRecomputations {
           });
           log.info("Ricalcolo del contratto terminato in {} s: {}",
               stopwatch.elapsed(TimeUnit.SECONDS), request);
-          return;
+          return true;
         } catch (Throwable ex) {
           if (attempt < MAX_ATTEMPTS && isConflict(ex)) {
             log.warn("Ricalcolo del contratto in conflitto con un salvataggio concorrente, "
@@ -332,9 +378,10 @@ public class ContractRecomputations {
           }
           log.error("Ricalcolo del contratto fallito dopo {} s: {}",
               stopwatch.elapsed(TimeUnit.SECONDS), request, ex);
-          return;
+          return false;
         }
       }
+      return false;
     }
   }
 

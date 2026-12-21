@@ -12,7 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     sede, il ricalcolo delle giornate e dei riepiloghi avviene dopo la risposta, in un job con una
     propria transazione, invece che nella richiesta. Per ogni persona c'è al più un ricalcolo alla
     volta e i ricalcoli contemporanei sono al più 2 (parametro `contracts.recomputation.jobs`).
-    Il cartellino avvisa quando il ricalcolo della persona è ancora in corso (#794).
+    Il cartellino avvisa quando il ricalcolo della persona è ancora in corso e quando l'ultimo
+    ricalcolo non è riuscito (#794).
 
 ## [2.49.0] 2026-12-21
 ### Fixed
