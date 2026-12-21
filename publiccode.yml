@@ -4,10 +4,10 @@
 
 publiccodeYmlVersion: '0.2'
 name: epas
-releaseDate: '2026-12-17'
+releaseDate: '2026-12-21'
 url: 'https://github.com/consiglionazionaledellericerche/epas'
 applicationSuite: epas
-softwareVersion: 2.48.0
+softwareVersion: 2.49.0
 developmentStatus: stable
 softwareType: standalone/web
 platforms:
