@@ -73,6 +73,21 @@ public class Scanner {
 
   //PeriodChains
   List<PeriodChain> periodChainScanned = Lists.newArrayList();
+
+  /**
+   * Se la scan ha cancellato o creato delle assenze (i rimpiazzamenti dei completamenti).
+   */
+  private boolean absencesChanged = false;
+
+  /**
+   * Se la scan ha cancellato o creato delle assenze correggendo i rimpiazzamenti dei
+   * completamenti. Alcuni di questi codici riducono la maturazione delle ferie (#711).
+   *
+   * @return true se almeno un'assenza è stata cancellata o creata
+   */
+  public boolean isAbsencesChanged() {
+    return absencesChanged;
+  }
   
   /**
    * Constructor scanner.
@@ -299,6 +314,7 @@ public class Scanner {
         for (Absence absence : toDelete) {
           dayInPeriod.getExistentReplacings().remove(absence);
           absence.delete();
+          absencesChanged = true;
         }
         
         //creare il rimpiazzamento corretto
@@ -323,6 +339,7 @@ public class Scanner {
           Verify.verifyNotNull(replacingAbsence.getJustifiedType());
           personDay.getAbsences().add(replacingAbsence);
           replacingAbsence.save();
+          absencesChanged = true;
           personDay.refresh();
           personDay.save();
           JPA.em().flush();
