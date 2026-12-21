@@ -96,6 +96,10 @@ public class GeneralSetting extends BaseModel {
   
   private boolean enableIllnessFlow = false;
   
+  // Abilita la visualizzazione del parametro della persona per l'auto inserimento del codice
+  // SMART, usato solo in alcune installazioni (INAF)
+  private boolean enableAutoconfigSmartworking = false;
+  
   /**
    * Numero massimo di giorni nel passato per cui è possibile
    * inserire timbrature via REST.
