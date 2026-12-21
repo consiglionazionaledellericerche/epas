@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     Evoluzione 237: dove il codice SMART non è scaduto l'opzione della configurazione generale
     torna attiva e il parametro torna attivo per le persone per cui l'aveva disattivato
     l'evoluzione 235 (#742).
+    Il valore che l'opzione aveva prima della 235 non è recuperabile: nelle installazioni in cui
+    il codice SMART non è scaduto ma l'opzione era spenta va rispenta a mano dalla
+    configurazione generale.
 
 ## [2.49.0] 2026-12-21
 ### Fixed
