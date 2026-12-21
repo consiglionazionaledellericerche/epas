@@ -23,7 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     l'evoluzione 235 (#742).
     Il valore che l'opzione aveva prima della 235 non è recuperabile: nelle installazioni in cui
     il codice SMART non è scaduto ma l'opzione era spenta va rispenta a mano dalla
-    configurazione generale.
+    configurazione generale. Rispegnerla non disattiva il parametro delle persone riattivato
+    dall'evoluzione 237: per toglierlo bisogna disattivare il parametro per le persone
+    interessate con l'opzione ancora accesa, e poi spegnerla.
 
 ## [2.49.0] 2026-12-21
 ### Fixed
