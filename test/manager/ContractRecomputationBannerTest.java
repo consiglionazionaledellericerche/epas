@@ -85,5 +85,12 @@ public class ContractRecomputationBannerTest extends FunctionalTest {
     final String content = getContent(GET(stampings));
     assertFalse(content.contains(BANNER));
     assertTrue(content.contains(FAILED_BANNER));
+
+    // un ricalcolo fallito di un contratto che non esiste più non viene segnalato
+    ContractRecomputations.clear();
+    ContractRecomputations.outcome(new Request(employee.id, Long.MAX_VALUE, null, false, false),
+        false);
+    assertFalse(getContent(GET(stampings)).contains(FAILED_BANNER));
+    assertTrue(ContractRecomputations.failedRequests(employee.id).isEmpty());
   }
 }

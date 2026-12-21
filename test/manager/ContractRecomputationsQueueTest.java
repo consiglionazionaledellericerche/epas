@@ -19,7 +19,6 @@ package manager;
 
 import com.google.common.base.Optional;
 import manager.ContractRecomputations.Request;
-import models.Person;
 import org.joda.time.LocalDate;
 import org.junit.After;
 import org.junit.Before;
@@ -134,22 +133,20 @@ public class ContractRecomputationsQueueTest extends UnitTest {
    */
   @Test
   public void failedRecomputationIsReportedUntilACoveringSuccess() {
-    final Person person = new Person();
-    person.id = 1L;
-    assertFalse(ContractRecomputations.hasFailed(person));
+    assertFalse(failed(1));
 
     ContractRecomputations.outcome(request(1, 10, MARCH, false, false), false);
-    assertTrue(ContractRecomputations.hasFailed(person));
+    assertTrue(failed(1));
 
     // un altro contratto, una data successiva o meno operazioni non bastano
     ContractRecomputations.outcome(request(1, 11, null, false, false), true);
     ContractRecomputations.outcome(request(1, 10, MARCH.plusDays(1), false, false), true);
     ContractRecomputations.outcome(request(1, 10, MARCH, true, false), true);
     ContractRecomputations.outcome(request(1, 10, MARCH, false, true), true);
-    assertTrue(ContractRecomputations.hasFailed(person));
+    assertTrue(failed(1));
 
     ContractRecomputations.outcome(request(1, 10, JANUARY, false, false), true);
-    assertFalse(ContractRecomputations.hasFailed(person));
+    assertFalse(failed(1));
   }
 
   /**
@@ -157,15 +154,17 @@ public class ContractRecomputationsQueueTest extends UnitTest {
    */
   @Test
   public void everyFailureMustBeCovered() {
-    final Person person = new Person();
-    person.id = 1L;
     ContractRecomputations.outcome(request(1, 10, MARCH, false, false), false);
     ContractRecomputations.outcome(request(1, 11, MARCH, false, false), false);
 
     ContractRecomputations.outcome(request(1, 10, null, false, false), true);
-    assertTrue(ContractRecomputations.hasFailed(person));
+    assertTrue(failed(1));
     ContractRecomputations.outcome(request(1, 11, null, false, false), true);
-    assertFalse(ContractRecomputations.hasFailed(person));
+    assertFalse(failed(1));
+  }
+
+  private static boolean failed(long personId) {
+    return !ContractRecomputations.failedRequests(personId).isEmpty();
   }
 
   private static Request request(long personId, long contractId, LocalDate from,

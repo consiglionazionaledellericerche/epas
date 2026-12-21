@@ -21,6 +21,7 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Optional;
 import com.google.common.base.Stopwatch;
 import com.google.common.collect.Lists;
+import dao.wrapper.IWrapperFactory;
 import helpers.jpa.AfterCommitJobs;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -107,12 +108,14 @@ public class ContractRecomputations {
 
   private final Provider<ContractManager> contractManager;
   private final Provider<ConsistencyManager> consistencyManager;
+  private final Provider<IWrapperFactory> wrapperFactory;
 
   @Inject
   ContractRecomputations(Provider<ContractManager> contractManager,
-      Provider<ConsistencyManager> consistencyManager) {
+      Provider<ConsistencyManager> consistencyManager, Provider<IWrapperFactory> wrapperFactory) {
     this.contractManager = contractManager;
     this.consistencyManager = consistencyManager;
+    this.wrapperFactory = wrapperFactory;
   }
 
   /**
@@ -180,7 +183,12 @@ public class ContractRecomputations {
    */
   public void recomputeContract(Contract contract, Optional<LocalDate> from, boolean newContract,
       boolean onlyRecaps) {
-    final Request request = new Request(contract.getPerson().id, contract.id, from.orNull(),
+    // senza data il ricalcolo parte dall'inizio del contratto nel database, come in
+    // ContractManager.recomputeContract: la data esplicita permette di confrontare la richiesta
+    // con quelle successive, che hanno sempre una data (vedi Request#covers).
+    final LocalDate effectiveFrom = from.or(wrapperFactory.get().create(contract)
+        .getContractDatabaseInterval().getBegin());
+    final Request request = new Request(contract.getPerson().id, contract.id, effectiveFrom,
         newContract, onlyRecaps);
     // accodata solo dopo il commit: se la transazione viene annullata non resta niente in coda
     AfterCommitJobs.schedule(new RecomputationJob(request));
@@ -210,7 +218,8 @@ public class ContractRecomputations {
 
   /**
    * Se un ricalcolo dei contratti della persona è fallito, e da allora nessun ricalcolo che lo
-   * comprende è terminato correttamente.
+   * comprende è terminato correttamente. I ricalcoli falliti di contratti che non esistono più,
+   * per esempio cancellati o uniti al precedente, vengono dimenticati.
    *
    * @param person la persona
    * @return true se i dati della persona potrebbero non essere ricalcolati
@@ -219,8 +228,24 @@ public class ContractRecomputations {
     if (person == null || person.id == null) {
       return false;
     }
+    for (Request failed : failedRequests(person.id)) {
+      if (Contract.findById(failed.getContractId()) == null) {
+        forgetContract(failed);
+      } else {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Le richieste fallite della persona, non ancora coperte da un ricalcolo riuscito.
+   */
+  @VisibleForTesting
+  static List<Request> failedRequests(long personId) {
     synchronized (QUEUES) {
-      return FAILED.containsKey(person.id);
+      final List<Request> failed = FAILED.get(personId);
+      return failed == null ? Lists.newArrayList() : Lists.newArrayList(failed);
     }
   }
 
