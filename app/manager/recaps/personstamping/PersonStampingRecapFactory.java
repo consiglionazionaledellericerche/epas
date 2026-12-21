@@ -17,6 +17,7 @@
 
 package manager.recaps.personstamping;
 
+import dao.ContractMonthRecapDao;
 import dao.PersonDayDao;
 import dao.wrapper.IWrapperFactory;
 import javax.inject.Inject;
@@ -34,6 +35,7 @@ public class PersonStampingRecapFactory {
   private final PersonManager personManager;
   private final PersonStampingDayRecapFactory stampingDayRecapFactory;
   private final IWrapperFactory wrapperFactory;
+  private final ContractMonthRecapDao contractMonthRecapDao;
 
   /**
    * Costruttore per l'injection.
@@ -43,13 +45,15 @@ public class PersonStampingRecapFactory {
                              PersonDayDao personDayDao,
                              PersonManager personManager,
                              IWrapperFactory wrapperFactory,
-                             PersonStampingDayRecapFactory stampingDayRecapFactory) {
+                             PersonStampingDayRecapFactory stampingDayRecapFactory,
+                             ContractMonthRecapDao contractMonthRecapDao) {
 
     this.personDayManager = personDayManager;
     this.personDayDao = personDayDao;
     this.personManager = personManager;
     this.stampingDayRecapFactory = stampingDayRecapFactory;
     this.wrapperFactory = wrapperFactory;
+    this.contractMonthRecapDao = contractMonthRecapDao;
   }
 
   /**
@@ -60,7 +64,7 @@ public class PersonStampingRecapFactory {
 
     return new PersonStampingRecap(personDayManager, personDayDao,
         personManager, stampingDayRecapFactory,
-        wrapperFactory, year, month, person, considerExitingNow);
+        wrapperFactory, contractMonthRecapDao, year, month, person, considerExitingNow);
   }
 
 }
