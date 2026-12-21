@@ -250,7 +250,7 @@ public class ConsistencyManager {
    * @param from data dalla quale effettuare i ricalcoli
    */
   public void updatePersonRecaps(Long personId, LocalDate from) {
-    updatePersonSituationEngine(personId, from, Optional.<LocalDate>absent(), true);
+    updatePersonSituationEngine(personId, from, Optional.<LocalDate>absent(), true, true);
   }
 
   /**
@@ -260,7 +260,21 @@ public class ConsistencyManager {
    * @param from data dalla quale effettuare i ricalcoli
    */
   public void updatePersonSituation(Long personId, LocalDate from) {
-    updatePersonSituationEngine(personId, from, Optional.<LocalDate>absent(), false);
+    updatePersonSituationEngine(personId, from, Optional.<LocalDate>absent(), false, true);
+  }
+
+  /**
+   * Aggiorna la situazione della persona a partire dalla data from dopo una modifica alle sole
+   * timbrature. La situazione ferie in cache resta valida e non viene ricalcolata: dipende da
+   * assenze, contratti, piani ferie, figli e inizializzazioni, che una timbratura non cambia.
+   * Il ricalcolo dei giorni tocca solo i permessi brevi (PB) e i minuti delle assenze che
+   * riducono lo straordinario, che non contano per le ferie (#711).
+   *
+   * @param personId id della persona
+   * @param from data dalla quale effettuare i ricalcoli
+   */
+  public void updatePersonSituationAfterStampings(Long personId, LocalDate from) {
+    updatePersonSituationEngine(personId, from, Optional.<LocalDate>absent(), false, false);
   }
 
   /**
@@ -272,7 +286,8 @@ public class ConsistencyManager {
   public void updateContractSituation(Contract contract, LocalDate from) {
 
     LocalDate to = wrapperFactory.create(contract).getContractDatabaseInterval().getEnd();
-    updatePersonSituationEngine(contract.getPerson().id, from, Optional.fromNullable(to), false);
+    updatePersonSituationEngine(contract.getPerson().id, from, Optional.fromNullable(to), false,
+        true);
   }
 
   /**
@@ -284,7 +299,8 @@ public class ConsistencyManager {
   public void updateContractRecaps(Contract contract, LocalDate from) {
 
     LocalDate to = wrapperFactory.create(contract).getContractDatabaseInterval().getEnd();
-    updatePersonSituationEngine(contract.getPerson().id, from, Optional.fromNullable(to), true);
+    updatePersonSituationEngine(contract.getPerson().id, from, Optional.fromNullable(to), true,
+        true);
   }
 
   /**
@@ -322,7 +338,7 @@ public class ConsistencyManager {
 
 
   private void updatePersonSituationEngine(Long personId, LocalDate from, Optional<LocalDate> to,
-      boolean updateOnlyRecaps) {
+      boolean updateOnlyRecaps, boolean updateVacations) {
 
     final Person person = personDao.fetchPersonForComputation(personId, Optional.fromNullable(from),
         Optional.<LocalDate>absent());
@@ -404,11 +420,14 @@ public class ConsistencyManager {
     // (4) Scan degli errori sulle assenze
     scanWithoutAutoFlush(person, from);
     
-    // (5) Empty vacation cache and async recomputation
-    
-    absenceService.emptyVacationCache(person, from);
-    final Optional<Contract> contract = wrPerson.getCurrentContract();
- 
+    // (5) Svuotamento della cache ferie e ricalcolo in background, solo se la modifica può
+    // cambiare la situazione ferie (#711)
+    final Optional<Contract> contract = updateVacations
+        ? wrPerson.getCurrentContract() : Optional.<Contract>absent();
+    if (updateVacations) {
+      absenceService.emptyVacationCache(person, from);
+    }
+
     if (contract.isPresent()) {
       // Il job cattura solo l'id: il contratto viene ricaricato dopo il commit.
       final Long contractId = contract.get().id;

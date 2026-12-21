@@ -182,7 +182,7 @@ public class Stampings extends Controller {
     stamping.save();
     
     consistencyManager
-      .updatePersonSituation(person.id, stamping.getPersonDay().getDate());
+      .updatePersonSituationAfterStampings(person.id, stamping.getPersonDay().getDate());
 
     log.info("Updated stamping {} via REST. Person {}", stamping, person);
     renderJSON(gson.toJson(StampingShowDto.build(stamping)));
@@ -207,7 +207,7 @@ public class Stampings extends Controller {
     rules.checkIfPermitted(person.getOffice());
 
     stampingManager.deleteStamping(stamping);
-    consistencyManager.updatePersonSituation(
+    consistencyManager.updatePersonSituationAfterStampings(
         person.id, stamping.getPersonDay().getDate());
 
     log.info("Deleted stamping {} via REST. Person = {}", stamping, person);
