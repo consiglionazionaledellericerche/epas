@@ -6,6 +6,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Changed
+  - Contratti: dopo il salvataggio di un contratto, delle sue date, dei suoi periodi (tipo orario,
+    orario personalizzato, fascia obbligatoria, piano ferie, profilo di timbratura) e dei dati
+    iniziali, dopo l'inserimento di una nuova persona e dopo il cambio di tipo orario per tutta la
+    sede, il ricalcolo delle giornate e dei riepiloghi avviene dopo la risposta, in un job con una
+    propria transazione, invece che nella richiesta. Per ogni persona c'è al più un ricalcolo alla
+    volta e i ricalcoli contemporanei sono al più 2 (parametro `recomputation.jobs`).
+    Il cartellino avvisa quando il ricalcolo della persona è ancora in corso e quando l'ultimo
+    ricalcolo non è riuscito (#794).
+  - Parametri: dopo la modifica di un parametro della sede o della persona, e dopo la copia dei
+    parametri da un'altra sede, il ricalcolo delle persone avviene dopo la risposta, una persona
+    alla volta e ciascuna con una propria transazione, con la stessa coda dei ricalcoli dei
+    contratti. La pagina dei parametri della sede indica quante persone hanno ancora un ricalcolo
+    in corso (#732).
+  - Situazione ferie della sede: l'inserimento, la modifica e la cancellazione delle timbrature
+    (dal cartellino, dai lettori badge, dalla timbratura web e via REST) non svuotano più la
+    situazione ferie in cache della persona, che una timbratura non può cambiare. La pagina della
+    situazione ferie trova in cache molte più persone e si carica più velocemente (#711).
+  - Inserimento e richieste di assenza più veloci, con gli stessi risultati (#712):
+    - la simulazione di un inserimento su più giorni legge le assenze una sola volta per ogni
+      intervallo, invece che a ogni giorno;
+    - i gruppi di assenza abilitati per la persona sono letti con una sola query;
+    - nelle richieste di ferie la situazione ferie riusa la catena già calcolata, e nelle
+      richieste di riposo compensativo i riposi usati sono contati con una query invece di
+      costruire il riepilogo del mese.
   - Cartellino mensile: meno query, con gli stessi risultati (#714):
     - le assenze da recuperare sono lette con una sola query insieme a giorno, codice e
       variazioni orarie; prima servivano due query in più per ogni assenza (con 12 assenze da
@@ -14,6 +38,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
       contratto;
     - il progressivo di oggi usa il giorno precedente già caricato invece di rileggere i giorni
       del mese.
+### Fixed
+  - Parametri della persona: ripristinato il parametro per l'auto inserimento del codice SMART
+    (SMARTWORKING) con la relativa opzione della configurazione generale, tolti con la 2.47.0.
+    Il codice SMART è scaduto solo in alcune installazioni: in altre (INAF) è ancora in uso.
+    Evoluzione 237: dove il codice SMART non è scaduto l'opzione della configurazione generale
+    torna attiva e il parametro torna attivo per le persone per cui l'aveva disattivato
+    l'evoluzione 235 (#742).
+    Il valore che l'opzione aveva prima della 235 non è recuperabile: nelle installazioni in cui
+    il codice SMART non è scaduto ma l'opzione era spenta va rispenta a mano dalla
+    configurazione generale. Rispegnerla non disattiva il parametro delle persone riattivato
+    dall'evoluzione 237: per toglierlo bisogna disattivare il parametro per le persone
+    interessate con l'opzione ancora accesa, e poi spegnerla.
 
 ## [2.49.0] 2026-12-21
 ### Fixed
