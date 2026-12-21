@@ -84,6 +84,12 @@ import play.mvc.With;
 @With({Resecure.class})
 public class Contracts extends Controller { 
 
+  /**
+   * Aggiunta ai messaggi di salvataggio quando il ricalcolo avviene dopo la richiesta (#794).
+   */
+  static final String RECOMPUTATION_MESSAGE =
+      " Il ricalcolo delle giornate e dei riepiloghi è in corso e può richiedere alcuni minuti.";
+
   @Inject
   static PersonDao personDao;
   @Inject
@@ -488,9 +494,9 @@ public class Contracts extends Controller {
         }
       }
       contractManager.properContractUpdate(contract,
-          recomputeRecap.recomputeFromNotAfterToday(), false);
+          recomputeRecap.recomputeFromNotAfterToday(), false, true);
 
-      flash.success(Web.msgSaved(Contract.class));
+      flash.success(Web.msgSaved(Contract.class) + RECOMPUTATION_MESSAGE);
       confirmed = false;
       edit(contract.id);
     }
@@ -529,7 +535,7 @@ public class Contracts extends Controller {
     rules.checkIfPermitted(contract.getPerson().getOffice());
 
     if (!Validation.hasErrors()) {
-      if (!contractManager.properContractCreate(contract, Optional.of(wtt), true)) {
+      if (!contractManager.properContractCreate(contract, Optional.of(wtt), false)) {
         Validation.addError("contract.beginDate", "i contratti non possono sovrapporsi.");
         if (contract.getEndDate() != null) {
           Validation.addError("contract.endDate", "i contratti non possono sovrapporsi.");
@@ -542,7 +548,9 @@ public class Contracts extends Controller {
       render("@insert", contract, wtt);
     }
 
-    flash.success(Web.msgCreated(Contract.class));
+    contractManager.recomputeContractAfterCommit(contract, Optional.<LocalDate>absent(), true,
+        false);
+    flash.success(Web.msgCreated(Contract.class) + RECOMPUTATION_MESSAGE);
 
     Contracts.personContracts(contract.getPerson().id);
   }
@@ -663,11 +671,12 @@ public class Contracts extends Controller {
       contract = contractDao.getContractById(contract.id);
       contract.getPerson().refresh();
       if (recomputeRecap.needRecomputation) {
-        contractManager.recomputeContract(contract,
+        contractManager.recomputeContractAfterCommit(contract,
             Optional.fromNullable(recomputeRecap.recomputeFrom), false, false);
       }
 
-      flash.success(Web.msgSaved(ContractWorkingTimeType.class));
+      flash.success(Web.msgSaved(ContractWorkingTimeType.class)
+          + (recomputeRecap.needRecomputation ? RECOMPUTATION_MESSAGE : ""));
 
       updateContractWorkingTimeType(contract.id);
     }
@@ -768,11 +777,12 @@ public class Contracts extends Controller {
       contract = contractDao.getContractById(contract.id);
       contract.getPerson().refresh();
       if (recomputeRecap.needRecomputation) {
-        contractManager.recomputeContract(contract,
+        contractManager.recomputeContractAfterCommit(contract,
             Optional.fromNullable(recomputeRecap.recomputeFrom), false, false);
       }
 
-      flash.success(Web.msgSaved(PersonalWorkingTime.class));
+      flash.success(Web.msgSaved(PersonalWorkingTime.class)
+          + (recomputeRecap.needRecomputation ? RECOMPUTATION_MESSAGE : ""));
       updatePersonalWorkingTime(contract.id, null);
     }
   }
@@ -914,11 +924,12 @@ public class Contracts extends Controller {
       contract = contractDao.getContractById(contract.id);
       contract.getPerson().refresh();
       if (recomputeRecap.needRecomputation) {
-        contractManager.recomputeContract(contract,
+        contractManager.recomputeContractAfterCommit(contract,
             Optional.fromNullable(recomputeRecap.recomputeFrom), false, false);
       }
 
-      flash.success(Web.msgSaved(ContractMandatoryTimeSlot.class));
+      flash.success(Web.msgSaved(ContractMandatoryTimeSlot.class)
+          + (recomputeRecap.needRecomputation ? RECOMPUTATION_MESSAGE : ""));
       updateContractMandatoryTimeSlot(contract.id, null);
     }
 
@@ -1034,14 +1045,15 @@ public class Contracts extends Controller {
       contract = contractDao.getContractById(contract.id);
       contract.getPerson().refresh();
       if (recomputeRecap.needRecomputation) {
-        contractManager.recomputeContract(contract,
+        contractManager.recomputeContractAfterCommit(contract,
             Optional.fromNullable(recomputeRecap.recomputeFrom), false, false);
       }
       // Il ricalcolo parte al più presto dall'inizializzazione (e non avviene per periodi
       // futuri), ma il piano ferie cambia i riepiloghi di tutti gli anni del periodo.
       absenceService.emptyVacationCache(contract);
 
-      flash.success(Web.msgSaved(VacationPeriod.class));
+      flash.success(Web.msgSaved(VacationPeriod.class)
+          + (recomputeRecap.needRecomputation ? RECOMPUTATION_MESSAGE : ""));
 
       updateContractVacationPeriod(contract.id);
     }
@@ -1120,11 +1132,12 @@ public class Contracts extends Controller {
       contract = contractDao.getContractById(contract.id);
       contract.getPerson().refresh();
       if (recomputeRecap.needRecomputation) {
-        contractManager.recomputeContract(contract,
+        contractManager.recomputeContractAfterCommit(contract,
             Optional.fromNullable(recomputeRecap.recomputeFrom), false, false);
       }
 
-      flash.success(Web.msgSaved(ContractStampProfile.class));
+      flash.success(Web.msgSaved(ContractStampProfile.class)
+          + (recomputeRecap.needRecomputation ? RECOMPUTATION_MESSAGE : ""));
 
       updateContractStampProfile(contract.id);
     }
@@ -1302,10 +1315,10 @@ public class Contracts extends Controller {
       contract.setSourceRemainingMinutesCurrentYear(hoursCurrentYear * 60 + minutesCurrentYear);
       contract.setSourceRemainingMinutesLastYear(hoursLastYear * 60 + minutesLastYear);
       contractManager.setSourceContractProperly(contract);
-      contractManager.properContractUpdate(contract, recomputeFrom, false);
+      contractManager.properContractUpdate(contract, recomputeFrom, false, true);
 
-      flash.success(
-          "Contratto di %s inizializzato correttamente.", contract.getPerson().fullName());
+      flash.success("Contratto di %s inizializzato correttamente." + RECOMPUTATION_MESSAGE,
+          contract.getPerson().fullName());
     }
     initializationsStatus(contract.getPerson().getOffice().id);
 
@@ -1459,10 +1472,10 @@ public class Contracts extends Controller {
     // Conferma ricevuta
     contract.setSourceDateMealTicket(sourceDateMealTicket);
     contractManager.setSourceContractProperly(contract);
-    contractManager.properContractUpdate(contract, recomputeFrom, true);
+    contractManager.properContractUpdate(contract, recomputeFrom, true, true);
 
-    flash.success(
-        "Buoni pasto di %s inizializzati correttamente.", contract.getPerson().fullName());
+    flash.success("Buoni pasto di %s inizializzati correttamente." + RECOMPUTATION_MESSAGE,
+        contract.getPerson().fullName());
 
     initializationsMeal(contract.getPerson().getOffice().id);
   }
