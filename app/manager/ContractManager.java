@@ -67,7 +67,7 @@ public class ContractManager {
   private final WorkingTimeTypeDao workingTimeTypeDao;
   private final ContractDao contractDao;
   private final AbsenceService absenceService;
-  private final ContractRecomputations contractRecomputations;
+  private final PersonRecomputations personRecomputations;
 
   /**
    * Constructor.
@@ -84,7 +84,7 @@ public class ContractManager {
       final PeriodManager periodManager, final PersonDayInTroubleManager personDayInTroubleManager, 
       final WorkingTimeTypeDao workingTimeTypeDao,
       final IWrapperFactory wrapperFactory, final ContractDao contractDao,
-      final AbsenceService absenceService, final ContractRecomputations contractRecomputations) {
+      final AbsenceService absenceService, final PersonRecomputations personRecomputations) {
 
     this.consistencyManager = consistencyManager;
     this.periodManager = periodManager;
@@ -93,7 +93,7 @@ public class ContractManager {
     this.wrapperFactory = wrapperFactory;
     this.contractDao = contractDao;
     this.absenceService = absenceService;
-    this.contractRecomputations = contractRecomputations;
+    this.personRecomputations = personRecomputations;
   }
 
   /**
@@ -237,7 +237,7 @@ public class ContractManager {
 
   /**
    * Aggiorna il contratto in modo sicuro ed effettua il ricalcolo, nella richiesta o dopo il
-   * commit (vedi {@link ContractRecomputations}).
+   * commit (vedi {@link PersonRecomputations}).
    *
    * @param contract   contract
    * @param from       da quando effettuare il ricalcolo.
@@ -277,7 +277,7 @@ public class ContractManager {
 
   /**
    * Ricalcolo del contratto a partire dalla data from, eseguito dopo il commit della transazione
-   * corrente, fuori dalla richiesta (vedi {@link ContractRecomputations}).
+   * corrente, fuori dalla richiesta (vedi {@link PersonRecomputations}).
    *
    * @param contract    contract, già salvato
    * @param dateFrom    dateFrom
@@ -286,7 +286,7 @@ public class ContractManager {
    */
   public final void recomputeContractAfterCommit(final Contract contract,
       final Optional<LocalDate> dateFrom, final boolean newContract, final boolean onlyRecaps) {
-    contractRecomputations.recomputeContract(contract, dateFrom, newContract, onlyRecaps);
+    personRecomputations.recomputeContract(contract, dateFrom, newContract, onlyRecaps);
   }
 
   /**

@@ -35,8 +35,8 @@ import java.util.List;
 import java.util.stream.Collectors;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
-import manager.ConsistencyManager;
 import manager.PeriodManager;
+import manager.PersonRecomputations;
 import manager.configurations.ConfigurationDto;
 import manager.configurations.ConfigurationManager;
 import manager.configurations.EpasParam;
@@ -74,7 +74,7 @@ public class Configurations extends Controller {
   @Inject
   static OfficeDao officeDao;
   @Inject
-  static ConsistencyManager consistencyManager;
+  static PersonRecomputations personRecomputations;
   @Inject
   static ConfigurationManager configurationManager;
   @Inject
@@ -83,6 +83,19 @@ public class Configurations extends Controller {
   static SecurityRules rules;
   @Inject
   static GeneralSettingDao generalSettingDao;
+
+  /**
+   * Aggiunta al messaggio di salvataggio quando il ricalcolo delle persone avviene dopo la
+   * richiesta (#732).
+   */
+  private static String recomputationMessage(int persons) {
+    if (persons == 0) {
+      return "";
+    }
+    return String.format(" Il ricalcolo delle giornate e dei riepiloghi %s è in corso e può "
+        + "richiedere alcuni minuti: il suo stato è nella pagina dei parametri della sede.",
+        persons == 1 ? "della persona" : "di " + persons + " persone");
+  }
 
   private static IPropertyInPeriod compute(IPropertyInPeriod configuration, EpasParam epasParam,
       ConfigurationDto configurationDto) {
@@ -340,8 +353,9 @@ public class Configurations extends Controller {
         .orElse(null);
 
 
+    final long recomputing = PersonRecomputations.recomputingCount(office.getPersons());
     render(office, paramCategory, generals, yearlies, periodics, stampingsAutocertification,
-        autocertifications, autocert, flows, competenceFlows, informationFlows);
+        autocertifications, autocert, flows, competenceFlows, informationFlows, recomputing);
 
   }
 
@@ -498,10 +512,10 @@ public class Configurations extends Controller {
 
     periodManager.updatePeriods(newConfiguration, true);
 
-    consistencyManager.performRecomputation(configuration.getOffice(),
+    final int persons = personRecomputations.recomputePersons(configuration.getOffice(),
         configuration.getEpasParam().recomputationTypes, recomputeRecap.recomputeFrom);
 
-    flash.success("Parametro aggiornato correttamente.");
+    flash.success("Parametro aggiornato correttamente." + recomputationMessage(persons));
     
     show(configuration.getOffice().id, configuration.getEpasParam().category);
   }
@@ -642,10 +656,10 @@ public class Configurations extends Controller {
 
     periodManager.updatePeriods(newConfiguration, true);
 
-    consistencyManager.performRecomputation(configuration.getPerson(),
+    final int persons = personRecomputations.recomputePersons(configuration.getPerson(),
         configuration.getEpasParam().recomputationTypes, recomputeRecap.recomputeFrom);
 
-    flash.success("Parametro aggiornato correttamente.");
+    flash.success("Parametro aggiornato correttamente." + recomputationMessage(persons));
 
     personShow(configuration.getPerson().id);
   }
@@ -727,6 +741,7 @@ public class Configurations extends Controller {
     
     List<Configuration> sourceConfiguration = sourceOffice.getConfigurations();
     List<String> skipped = new ArrayList<>();
+    int persons = 0;
     for (Configuration conf : sourceConfiguration) {
       
       ConfigurationDto dto = new ConfigurationDto(conf.getEpasParam(), conf.getBeginDate(), conf.getEndDate(), configurationManager.parseValue(
@@ -754,13 +769,15 @@ public class Configurations extends Controller {
       
       periodManager.updatePeriods(newConfiguration, true);
 
-      consistencyManager.performRecomputation(destinationOffice,
-          conf.getEpasParam().recomputationTypes, recomputeRecap.recomputeFrom);
+      persons = Math.max(persons, personRecomputations.recomputePersons(destinationOffice,
+          conf.getEpasParam().recomputationTypes, recomputeRecap.recomputeFrom));
     }
     if (skipped.isEmpty()) {
-      flash.success("Configurazione aggiornata per la sede %s", destinationOffice);
+      flash.success("Configurazione aggiornata per la sede %s." + recomputationMessage(persons),
+          destinationOffice);
     } else {
-      flash.error("Configurazione aggiornata per la sede %s, tranne i parametri con valori "
+      flash.error("Configurazione aggiornata per la sede %s." + recomputationMessage(persons)
+          + " Non sono stati copiati i parametri con valori "
           + "non ammessi: %s", destinationOffice, String.join(", ", skipped));
     }
     Administration.utilities();
