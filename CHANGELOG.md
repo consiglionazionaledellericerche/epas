@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Fixed
+  - Smartworking: i dipendenti con il solo parametro SMARTWORKING attivo ricevevano "L'utente non
+    dispone dei permessi" aprendo l'inserimento delle proprie assenze e non potevano inserirsi
+    il codice SMART. Il ripristino del parametro nella 2.49.1 non lo aveva rimesso tra i
+    parametri che abilitano l'inserimento delle proprie assenze (#742).
+
 ## [2.49.1] 2026-12-21
 ### Changed
   - Contratti: dopo il salvataggio di un contratto, delle sue date, dei suoi periodi (tipo orario,

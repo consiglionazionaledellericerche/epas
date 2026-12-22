@@ -215,6 +215,33 @@ public class AbsenceGroupsSaveTest extends FunctionalTest {
     assertEquals(1, absences(employee));
   }
 
+  /**
+   * Un dipendente abilitato al solo smartworking può aprire la form di inserimento e inserirsi
+   * il codice SMART, dove il codice non è scaduto come in INAF: il ripristino del parametro
+   * (#742) non aveva rimesso SMARTWORKING tra i parametri della regola Absences_person.
+   */
+  @Test
+  public void employeeWithSmartworkingCanSaveSmartForHimself() {
+    absenceService.enumInitializator();
+    AbsenceType smart = absenceComponentDao.absenceTypeByCode("SMART").get();
+    smart.setValidTo(null);
+    smart.save();
+    Person employee = h2Examples.activeNormalEmployee(BEGIN_2026);
+    configurationManager.updateBoolean(EpasParam.SMARTWORKING, employee, true,
+        Optional.of(BEGIN_2026), Optional.absent(), true);
+    addRole(employee, Role.EMPLOYEE);
+    commit();
+
+    login(employee);
+    Map<String, Object> insertArgs = new HashMap<>();
+    insertArgs.put("personId", employee.id);
+    insertArgs.put("from", lastWorkingDay(employee).toString("dd/MM/yyyy"));
+    assertIsOk(GET(Router.reverse("AbsenceGroups.insert", insertArgs).url));
+    assertStatus(302, POST(saveUrl(), saveParams(employee, DefaultGroup.G_SMART,
+        "SMART", JustifiedTypeName.complete_day_and_add_overtime)));
+    assertEquals(1, absences(employee));
+  }
+
   private Person teleworkEmployee() {
     Person person = h2Examples.activeNormalEmployee(BEGIN_2026);
     configurationManager.updateBoolean(EpasParam.TELEWORK, person, true,
