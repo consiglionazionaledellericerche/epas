@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Changed
+  - Assenze annuali (scheda "Assenze Annuali" dell'amministratore e pagina "Assenze annuali" del
+    dipendente): il tabellone ha i giorni sulle righe e i mesi sulle colonne e sta nella
+    larghezza della pagina. Con i mesi sulle righe le 31 colonne dei giorni non contenevano i
+    codici lunghi o più codici nello stesso giorno e la pagina andava fatta scorrere verso destra.
+    I codici, i colori, l'asterisco dei rimpiazzamenti e il dettaglio al passaggio del mouse
+    restano gli stessi; i giorni che non esistono nel mese sono in grigio. Sui telefoni scorre
+    solo la tabella.
+
 ## [2.49.2] 2026-12-22
 ### Fixed
   - Smartworking: i dipendenti con il solo parametro SMARTWORKING attivo ricevevano "L'utente non
