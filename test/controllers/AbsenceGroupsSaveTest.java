@@ -227,7 +227,7 @@ public class AbsenceGroupsSaveTest extends FunctionalTest {
    */
   @Test
   public void employeeWithSmartworkingCanSaveSmartForHimself() {
-    final LocalDate smartValidTo = enableSmartworking();
+    final SmartworkingState previous = enableSmartworking();
     try {
       Person employee = smartworkingEmployee();
 
@@ -240,7 +240,7 @@ public class AbsenceGroupsSaveTest extends FunctionalTest {
           "SMART", JustifiedTypeName.complete_day_and_add_overtime)));
       assertEquals(1, absences(employee));
     } finally {
-      restoreSmartworking(smartValidTo);
+      restoreSmartworking(previous);
     }
   }
 
@@ -251,7 +251,7 @@ public class AbsenceGroupsSaveTest extends FunctionalTest {
    */
   @Test
   public void employeeCannotSaveSmartWhenSmartworkingIsDisabled() {
-    final LocalDate smartValidTo = enableSmartworking();
+    final SmartworkingState previous = enableSmartworking();
     try {
       Person employee = smartworkingEmployee();
       setSmartworkingEnabled(false);
@@ -261,7 +261,7 @@ public class AbsenceGroupsSaveTest extends FunctionalTest {
           "SMART", JustifiedTypeName.complete_day_and_add_overtime)));
       assertEquals(0, absences(employee));
     } finally {
-      restoreSmartworking(smartValidTo);
+      restoreSmartworking(previous);
     }
   }
 
@@ -275,31 +275,45 @@ public class AbsenceGroupsSaveTest extends FunctionalTest {
   }
 
   /**
-   * Smartworking come in INAF: codice SMART non scaduto e opzione della configurazione generale
-   * attiva.
-   *
-   * @return la scadenza originale del codice SMART, da ripristinare
+   * Scadenza del codice SMART e opzione generale dello smartworking prima del test.
    */
-  private LocalDate enableSmartworking() {
-    absenceService.enumInitializator();
-    AbsenceType smart = absenceComponentDao.absenceTypeByCode("SMART").get();
-    final LocalDate validTo = smart.getValidTo();
-    smart.setValidTo(null);
-    smart.save();
-    setSmartworkingEnabled(true);
-    return validTo;
+  private static final class SmartworkingState {
+    private final LocalDate smartValidTo;
+    private final boolean enabled;
+
+    private SmartworkingState(LocalDate smartValidTo, boolean enabled) {
+      this.smartValidTo = smartValidTo;
+      this.enabled = enabled;
+    }
   }
 
   /**
-   * Ripristina la scadenza del codice SMART e disabilita l'opzione generale, per non cambiare
-   * lo stato del database condiviso con gli altri test.
+   * Smartworking come in INAF: codice SMART non scaduto e opzione della configurazione generale
+   * attiva.
+   *
+   * @return lo stato precedente, da ripristinare con {@link #restoreSmartworking}
    */
-  private void restoreSmartworking(LocalDate smartValidTo) {
+  private SmartworkingState enableSmartworking() {
+    absenceService.enumInitializator();
+    AbsenceType smart = absenceComponentDao.absenceTypeByCode("SMART").get();
+    final SmartworkingState previous = new SmartworkingState(smart.getValidTo(),
+        generalSettingDao.generalSetting().isEnableAutoconfigSmartworking());
+    smart.setValidTo(null);
+    smart.save();
+    setSmartworkingEnabled(true);
+    return previous;
+  }
+
+  /**
+   * Ripristina la scadenza del codice SMART e l'opzione generale, per non cambiare lo stato del
+   * database condiviso con gli altri test.
+   */
+  private void restoreSmartworking(SmartworkingState previous) {
     JPA.em().clear();
     AbsenceType smart = absenceComponentDao.absenceTypeByCode("SMART").get();
-    smart.setValidTo(smartValidTo);
+    smart.setValidTo(previous.smartValidTo);
     smart.save();
-    setSmartworkingEnabled(false);
+    setSmartworkingEnabled(previous.enabled);
   }
 
   /**
