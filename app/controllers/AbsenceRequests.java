@@ -47,11 +47,10 @@ import lombok.val;
 import manager.AbsenceManager;
 import manager.NotificationManager;
 import manager.NotificationManager.Crud;
+import manager.PersonManager;
 import manager.configurations.ConfigurationManager;
 import manager.configurations.EpasParam;
 import manager.flows.AbsenceRequestManager;
-import manager.recaps.personstamping.PersonStampingRecap;
-import manager.recaps.personstamping.PersonStampingRecapFactory;
 import manager.services.absences.AbsenceForm;
 import manager.services.absences.AbsenceService;
 import manager.services.absences.AbsenceService.InsertReport;
@@ -138,7 +137,7 @@ public class AbsenceRequests extends Controller {
   static GroupDao groupDao;
 
   @Inject
-  static PersonStampingRecapFactory stampingsRecapFactory;
+  static PersonManager personManager;
 
   @Inject
   static ConfigurationManager configurationManager;
@@ -259,8 +258,13 @@ public class AbsenceRequests extends Controller {
         absenceRequestDao.findByPersonAndDate(person, fromDate, Optional.absent(), type, false);
     val onlyOwn = true;
     boolean persist = false;
+    // Senza codice di proroga valido non si propone la nuova richiesta di ferie prorogate (#749).
+    boolean vacationDelayClosed = type == AbsenceRequestType.VACATION_DELAY_REQUEST
+        && absenceRequestManager.vacationDelayRequestClosed();
+    int vacationDelayYear = AbsenceRequestManager.VACATION_DELAY_YEAR;
 
-    render(config, myResults, type, onlyOwn, persist, closed);
+    render(config, myResults, type, onlyOwn, persist, closed, vacationDelayClosed,
+        vacationDelayYear);
   }
 
   /**
@@ -330,6 +334,12 @@ public class AbsenceRequests extends Controller {
    */
   public static void blank(Optional<Long> personId, LocalDate from, AbsenceRequestType type) {
     Verify.verifyNotNull(type);
+    if (type == AbsenceRequestType.VACATION_DELAY_REQUEST
+        && absenceRequestManager.vacationDelayRequestClosed()) {
+      flash.error("Il periodo per richiedere le ferie %s prorogate è terminato.",
+          AbsenceRequestManager.VACATION_DELAY_YEAR);
+      list(type);
+    }
 
     Person person;
     if (personId.isPresent()) {
@@ -376,25 +386,24 @@ public class AbsenceRequests extends Controller {
     if (type.equals(AbsenceRequestType.COMPENSATORY_REST) && person.isTopQualification()) {
       groupAbsenceType = absenceComponentDao
           .groupAbsenceTypeByName(DefaultGroup.RIPOSI_CNR.name()).get();
-      PersonStampingRecap psDto = stampingsRecapFactory.create(person, LocalDate.now().getYear(),
-          LocalDate.now().getMonthOfYear(), true);
       int maxDays = (Integer) configurationManager.configValue(person.getOffice(),
           EpasParam.MAX_RECOVERY_DAYS_13, LocalDate.now().getYear());
-      compensatoryRestAvailable = maxDays - psDto.numberOfCompensatoryRestUntilToday;
+      compensatoryRestAvailable = maxDays - compensatoryRestsUsed(person);
       handleCompensatoryRestSituation = true;
     }
     if (type.equals(AbsenceRequestType.VACATION_REQUEST)) {
       groupAbsenceType =
           absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.FERIE_CNR.name()).get();
       IWrapperPerson wperson = wrapperFactory.create(person);
-
-      for (Contract contract : wperson.orderedYearContracts(LocalDate.now().getYear())) {
-        VacationSituation vacationSituation = absenceService.buildVacationSituation(contract,
-            LocalDate.now().getYear(), groupAbsenceType, Optional.absent(), false);
-        vacationSituations.add(vacationSituation);
-      }
       periodChain = absenceService
           .residual(person, groupAbsenceType, LocalDate.now());
+
+      // La situazione ferie riusa la catena appena calcolata, se è alla stessa data (#712)
+      for (Contract contract : wperson.orderedYearContracts(LocalDate.now().getYear())) {
+        VacationSituation vacationSituation = absenceService.buildVacationSituation(contract,
+            LocalDate.now().getYear(), groupAbsenceType, periodChain);
+        vacationSituations.add(vacationSituation);
+      }
     }
     if (type.equals(AbsenceRequestType.PERSONAL_PERMISSION)) {
       groupAbsenceType = absenceComponentDao
@@ -441,6 +450,15 @@ public class AbsenceRequests extends Controller {
         compensatoryRestAvailable, handleCompensatoryRestSituation, showVacationPeriods,
         retroactiveAbsence, absenceForm, periodChain, vacationDelayList, vacationDelayResidual);
 
+  }
+
+  /**
+   * I riposi compensativi usati dalla persona dall'inizio dell'anno alla fine del mese corrente,
+   * come nel riepilogo mensile del cartellino, senza costruire il riepilogo (#712).
+   */
+  private static int compensatoryRestsUsed(Person person) {
+    return personManager.numberOfCompensatoryRestUntilToday(person,
+        LocalDate.now().getYear(), LocalDate.now().getMonthOfYear());
   }
 
   /**
@@ -623,6 +641,14 @@ public class AbsenceRequests extends Controller {
       GroupAbsenceType groupAbsenceType, AbsenceType absenceType, 
       JustifiedType justifiedType, Integer hours, Integer minutes) {
 
+    // Richiesta incompleta (es. parametri mancanti): 400 invece di un errore 500 nelle regole
+    // dei permessi, che valutano la persona, o più avanti sul gruppo e sul tipo (#843).
+    notFoundIfNull(absenceRequest);
+    if (absenceRequest.getPerson() == null || !absenceRequest.getPerson().isPersistent()
+        || absenceRequest.getType() == null
+        || groupAbsenceType == null || !groupAbsenceType.isPersistent()) {
+      badRequest("Richiesta di assenza incompleta");
+    }
     rules.checkIfPermitted(absenceRequest);
     boolean insertable = true;
     GroupAbsenceType permissionGroup = groupAbsenceType;
@@ -770,12 +796,10 @@ public class AbsenceRequests extends Controller {
     int compensatoryRestAvailable = 0;
     if (absenceRequest.getType().equals(AbsenceRequestType.COMPENSATORY_REST)
         && absenceRequest.getPerson().isTopQualification()) {
-      PersonStampingRecap psDto = stampingsRecapFactory.create(absenceRequest.getPerson(),
-          LocalDate.now().getYear(), LocalDate.now().getMonthOfYear(), true);
       int maxDays = (Integer) configurationManager
           .configValue(absenceRequest.getPerson().getOffice(),
           EpasParam.MAX_RECOVERY_DAYS_13, LocalDate.now().getYear());
-      compensatoryRestAvailable = maxDays - psDto.numberOfCompensatoryRestUntilToday;
+      compensatoryRestAvailable = maxDays - compensatoryRestsUsed(absenceRequest.getPerson());
 
     }
     
@@ -784,9 +808,10 @@ public class AbsenceRequests extends Controller {
           absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.FERIE_CNR.name()).get();
       IWrapperPerson wperson = wrapperFactory.create(absenceRequest.getPerson());
 
+      // La situazione ferie riusa la catena già calcolata, se è delle ferie alla stessa data
       for (Contract contract : wperson.orderedYearContracts(LocalDate.now().getYear())) {
         VacationSituation vacationSituation = absenceService.buildVacationSituation(contract,
-            LocalDate.now().getYear(), vacationGroup, Optional.absent(), false);
+            LocalDate.now().getYear(), vacationGroup, periodChain);
         vacationSituations.add(vacationSituation);
       }
     }
@@ -851,6 +876,23 @@ public class AbsenceRequests extends Controller {
     if (absenceRequest.getType().equals(AbsenceRequestType.VACATION_DELAY_REQUEST)) {
       absenceRequest.setAbsenceCode(AbsenceRequestManager.VACATION_DELAY_CODE);
       validateVacationDelayRequest(absenceRequest, allDay);
+    }
+
+    // Una richiesta con un codice non valido il giorno di inizio non sarebbe approvabile (#749).
+    if (absenceRequestManager.expiredCodeProblem(absenceRequest).isPresent()) {
+      Validation.addError("absenceRequest.startAt", String.format(
+          "Il codice %s non è valido il giorno di inizio della richiesta.",
+          absenceRequest.getAbsenceCode()));
+      response.status = 400;
+      boolean insertable = false;
+      flash.error(Web.msgHasErrors());
+      AbsenceForm absenceForm = absenceRequestManager.buildAbsenceForm(absenceRequest);
+      InsertReport insertReport =
+          absenceRequestManager.simulateInsert(absenceRequest, absenceForm);
+      PeriodChain periodChain = absenceService
+          .residual(absenceRequest.getPerson(), absenceForm.groupSelected, LocalDate.now());
+      render("@edit", absenceRequest, insertable, insertReport, absenceForm, periodChain,
+          allDay);
     }
 
     // Le richieste di permesso personale devono essere inseribili per intero: i giorni oltre
@@ -1009,6 +1051,11 @@ public class AbsenceRequests extends Controller {
     Optional<String> vacationDelayProblem = vacationDelayApprovalProblem(absenceRequest);
     if (vacationDelayProblem.isPresent()) {
       flash.error(vacationDelayProblem.get());
+      AbsenceRequests.listToApprove(absenceRequest.getType());
+    }
+    Optional<String> expiredCodeProblem = absenceRequestManager.expiredCodeProblem(absenceRequest);
+    if (expiredCodeProblem.isPresent()) {
+      flash.error(expiredCodeProblem.get());
       AbsenceRequests.listToApprove(absenceRequest.getType());
     }
 

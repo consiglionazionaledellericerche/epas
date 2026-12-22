@@ -123,10 +123,10 @@ diverse CDN, e la policy va preparata insieme all'applicazione.
 Il server HTTP di ePAS (Netty 3)
 --------------------------------
 
-Le richieste HTTP le riceve Netty 3.10.6, il server integrato in Play 1.5.3. Netty 3 non è
-più mantenuto e ha vulnerabilità note che non saranno corrette: si eliminano solo cambiando
-versione di Play. Le più rilevanti permettono l'*HTTP request smuggling*, cioè di far
-interpretare una richiesta in modo diverso al proxy e a ePAS:
+Le richieste HTTP le riceve Netty 3.10.6, il server integrato in Play 1.9.0 (lo stesso di
+Play 1.5.3). Netty 3 non è più mantenuto e ha vulnerabilità note che non saranno corrette:
+si eliminano solo cambiando versione di Play. Le più rilevanti permettono l'*HTTP request
+smuggling*, cioè di far interpretare una richiesta in modo diverso al proxy e a ePAS:
 
 * `CVE-2019-20444 <https://nvd.nist.gov/vuln/detail/CVE-2019-20444>`_: righe di header
   senza i due punti;

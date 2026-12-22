@@ -9,19 +9,49 @@
   'CompetenceRequests.list'] 
   /}
 
+*{
+  Ogni conteggio è calcolato, e quindi sommato nel badge del menu, solo se la voce
+  corrispondente da approvare è visibile: le condizioni sono le stesse usate più sotto
+  per mostrare le voci (secure.check e secure.li chiamano controllers.Resecure.check).
+}*
 %{
-  compensatoryRestRequests = templateUtility.compensatoryRestRequests()
-  vacationRequests = templateUtility.vacationRequests()
-  overtimeRequests = templateUtility.overtimeRequests()
-  changeReperibilityRequests = templateUtility.changeReperibilityRequests()
-  teleworkRequests = templateUtility.teleworkRequests()
-  serviceRequests = templateUtility.serviceRequests()
-  illnessRequests = templateUtility.illnessRequests()
-  parentalLeaveRequests = templateUtility.parentalLeaveRequests()
-  personalPermissionRequests = templateUtility.personalPermissionRequests()
-  overtimeRequestsInAdvance = templateUtility.overtimeRequestsInAdvance()
   enableIllnessFlow = templateUtility.enableIllnessFlow()
-  vacationDelayRequests = templateUtility.vacationDelayRequests()
+
+  showAbsencesToApprove = controllers.Resecure.check('AbsenceRequests.listToApprove', null)
+  showInformationsToApprove = controllers.Resecure.check('InformationRequests.enabled', null) &&
+      controllers.Resecure.check('InformationRequests.listToApprove', null)
+  showParentalLeaveToApprove = showInformationsToApprove &&
+      controllers.Resecure.check('InformationRequests.parentalLeaveToApprove', null)
+  showIllnessToApprove = showInformationsToApprove && enableIllnessFlow
+  showOvertimesHandling = controllers.Resecure.check('CompetenceRequests.handleEnabled', null)
+  showOvertimesToApprove = showOvertimesHandling &&
+      controllers.Resecure.check('CompetenceRequests.overtimesToApprove', null)
+  showOvertimesInAdvance = showOvertimesHandling &&
+      templateUtility.enableOvertimeRequestInAdvance()
+  showOvertimesToApproveInAdvance = showOvertimesInAdvance &&
+      controllers.Resecure.check('CompetenceRequests.overtimesToApproveInAdvance', null)
+  showChangeReperibility =
+      controllers.Resecure.check('CompetenceRequests.enableReperibilityChange', null)
+  showChangeReperibilityToApprove = showChangeReperibility &&
+      controllers.Resecure.check('CompetenceRequests.changeReperibilityToApprove', null)
+
+  vacationRequests = showAbsencesToApprove ? templateUtility.vacationRequests() : 0
+  compensatoryRestRequests =
+      showAbsencesToApprove ? templateUtility.compensatoryRestRequests() : 0
+  personalPermissionRequests =
+      showAbsencesToApprove ? templateUtility.personalPermissionRequests() : 0
+  vacationDelayRequests = showAbsencesToApprove ? templateUtility.vacationDelayRequests() : 0
+  teleworkRequests = showInformationsToApprove ? templateUtility.teleworkRequests() : 0
+  serviceRequests = showInformationsToApprove ? templateUtility.serviceRequests() : 0
+  parentalLeaveRequests =
+      showParentalLeaveToApprove ? templateUtility.parentalLeaveRequests() : 0
+  illnessRequests = showIllnessToApprove ? templateUtility.illnessRequests() : 0
+  overtimeRequests = showOvertimesToApprove ? templateUtility.overtimeRequests() : 0
+  overtimeRequestsInAdvance =
+      showOvertimesToApproveInAdvance ? templateUtility.overtimeRequestsInAdvance() : 0
+  changeReperibilityRequests =
+      showChangeReperibilityToApprove ? templateUtility.changeReperibilityRequests() : 0
+
   totalRequests = compensatoryRestRequests + vacationRequests + overtimeRequests +
       personalPermissionRequests + teleworkRequests + serviceRequests +
       illnessRequests + parentalLeaveRequests + changeReperibilityRequests +
@@ -62,7 +92,7 @@
 
       %{
          absenceRequestLabel = 
-           (currentUser.person != null && currentUser.person.isTopQualification() && !templateUtility.absenceRequestAuthorizationTopLevelEnabled()) ? 'AbsenceRequests.vacationsTopLevel' : 'AbsenceRequests.vacations'
+           (currentUser?.person != null && currentUser.person.isTopQualification() && !templateUtility.absenceRequestAuthorizationTopLevelEnabled()) ? 'AbsenceRequests.vacationsTopLevel' : 'AbsenceRequests.vacations'
       }%
       #{b.li @AbsenceRequests.vacations(), label:absenceRequestLabel}
         <i class="fa fa-plane" aria-hidden="true"></i>
@@ -99,7 +129,7 @@
         #{/if}
       #{/secure.check}
 
-      #{secure.check 'CompetenceRequests.enableReperibilityChange'}
+      #{if showChangeReperibility}
         <li class="divider"></li>
         #{secure.li @CompetenceRequests.changeReperibilityToApprove()}
           <i class="fa fa-money" aria-hidden="true"></i>
@@ -107,11 +137,11 @@
             <span class="label label-danger label-badge">${changeReperibilityRequests}</span>
            #{/if} 
         #{/secure.li}
-      #{/secure.check}
+      #{/if}
 
       <li class="divider"></li>
 	  
-      #{secure.check 'CompetenceRequests.handleEnabled'}
+      #{if showOvertimesHandling}
 	  
       #{secure.li @CompetenceRequests.overtimesToApprove()}
         <i class="fa fa-money" aria-hidden="true"></i>
@@ -119,7 +149,7 @@
       		<span class="label label-danger label-badge">${overtimeRequests}</span>
     	#{/if} 
       #{/secure.li}
-      #{if templateUtility.enableOvertimeRequestInAdvance()}
+      #{if showOvertimesInAdvance}
             #{secure.li @CompetenceRequests.overtimesToApproveInAdvance()}
         	<i class="fa fa-money" aria-hidden="true"></i>
        		#{if overtimeRequestsInAdvance > 0}
@@ -127,9 +157,9 @@
     		#{/if} 
       #{/secure.li}
       #{/if}
-      #{/secure.check}
+      #{/if}
 
-      #{secure.check 'AbsenceRequests.listToApprove'}
+      #{if showAbsencesToApprove}
 
         <li class="divider"></li>
 
@@ -161,11 +191,10 @@
         #{/if}
       #{/b.li}
 
-    #{/secure.check}
+    #{/if}
 
       <!--  Flussi informativi -->
-      #{secure.check 'InformationRequests.enabled'}
-        #{secure.check 'InformationRequests.listToApprove'}
+      #{if showInformationsToApprove}
           <li class="divider"></li>
           #{b.li @InformationRequests.teleworksToApprove()}
             <i class="fa fa-laptop" aria-hidden="true"></i>
@@ -188,7 +217,7 @@
             #{/if}
           #{/secure.li}
 
-         #{if enableIllnessFlow}
+         #{if showIllnessToApprove}
            #{b.li @InformationRequests.illnessToApprove()}
              <i class="fa fa-h-square" aria-hidden="true"></i>
              #{if illnessRequests > 0}
@@ -196,8 +225,7 @@
              #{/if}
            #{/b.li}
          #{/if}
-       #{/secure.check}
-    #{/secure.check}
+    #{/if}
 
     </ul>
     *{ end items }*

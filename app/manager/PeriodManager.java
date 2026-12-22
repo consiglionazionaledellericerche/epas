@@ -31,7 +31,6 @@ import java.util.stream.Collectors;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import lombok.var;
 import manager.configurations.EpasParam;
 import manager.recaps.recomputation.RecomputeRecap;
 import models.Contract;

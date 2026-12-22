@@ -126,7 +126,7 @@ import models.base.IPropertyInPeriod;
 import models.enumerate.LimitType;
 
 import org.apache.commons.compress.archivers.ArchiveException;
-import org.apache.commons.lang.WordUtils;
+import org.apache.commons.text.WordUtils;
 import org.apache.commons.mail.EmailException;
 import org.joda.time.LocalDate;
 import org.joda.time.MonthDay;

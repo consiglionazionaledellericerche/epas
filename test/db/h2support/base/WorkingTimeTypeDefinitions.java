@@ -55,7 +55,16 @@ public class WorkingTimeTypeDefinitions {
     VerticalPartTime60_4(4, 0, true, 0, 0, null, null),
     VerticalPartTime60_5(5, 0, true, 0, 0, null, null),
     VerticalPartTime60_6(6, 0, true, 0, 0, null, null),
-    VerticalPartTime60_7(7, 0, true, 0, 0, null, null);
+    VerticalPartTime60_7(7, 0, true, 0, 0, null, null),
+
+    // Allattamento: 5 ore e 12 dal lunedì al venerdì, come l'orario predefinito
+    Allattamento_1(1, 312, false, 360, 30, null, null),
+    Allattamento_2(2, 312, false, 360, 30, null, null),
+    Allattamento_3(3, 312, false, 360, 30, null, null),
+    Allattamento_4(4, 312, false, 360, 30, null, null),
+    Allattamento_5(5, 312, false, 360, 30, null, null),
+    Allattamento_6(6, 0, true, 0, 0, null, null),
+    Allattamento_7(7, 0, true, 0, 0, null, null);
 
     public Integer dayOfWeek;
     public Integer workingTime;
@@ -97,7 +106,14 @@ public class WorkingTimeTypeDefinitions {
         ImmutableList.of(WorkingDayDefinition.VerticalPartTime60_1,
             WorkingDayDefinition.VerticalPartTime60_2, WorkingDayDefinition.VerticalPartTime60_3,
             WorkingDayDefinition.VerticalPartTime60_4, WorkingDayDefinition.VerticalPartTime60_5,
-            WorkingDayDefinition.VerticalPartTime60_6, WorkingDayDefinition.VerticalPartTime60_7));
+            WorkingDayDefinition.VerticalPartTime60_6, WorkingDayDefinition.VerticalPartTime60_7)),
+
+    // La descrizione dell'orario è il nome della definizione: contiene "Allatt" (#846)
+    Allattamento(true,
+        ImmutableList.of(WorkingDayDefinition.Allattamento_1, WorkingDayDefinition.Allattamento_2,
+            WorkingDayDefinition.Allattamento_3, WorkingDayDefinition.Allattamento_4,
+            WorkingDayDefinition.Allattamento_5, WorkingDayDefinition.Allattamento_6,
+            WorkingDayDefinition.Allattamento_7));
 
     public boolean horizontal;
     public List<WorkingDayDefinition> orderedWorkingDayDefinition;

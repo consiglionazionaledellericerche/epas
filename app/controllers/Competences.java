@@ -107,6 +107,7 @@ import play.data.validation.Required;
 import play.data.validation.Valid;
 import play.data.validation.Validation;
 import play.mvc.Controller;
+import play.mvc.Util;
 import play.mvc.With;
 
 /**
@@ -562,21 +563,14 @@ public class Competences extends Controller {
    *                     persona.
    */
   public static void insertCompetence(Long personId, Long competenceId, int month, int year) {
+    notFoundIfNull(personId);
+    notFoundIfNull(competenceId);
     Person person = personDao.getPersonById(personId);
     notFoundIfNull(person);
-    Office office = competenceOffice(person, year, month);
+    Office office = editableCompetenceOffice(person, year, month);
     notFoundIfNull(office);
     rules.checkIfPermitted(office);
-    CompetenceCode code = competenceCodeDao.getCompetenceCodeById(competenceId);
-    notFoundIfNull(code);
-    Competence competence = new Competence(person, code, year, month);
-    competence.setOffice(office);
-    if (competence.getCompetenceCode().getCode().equals("S1")) {
-      PersonStampingRecap psDto = stampingsRecapFactory.create(competence.getPerson(),
-          competence.getYear(), competence.getMonth(), true);
-      render("@editCompetence", competence, psDto, office, year, month, person);
-    }
-    render("@editCompetence", competence, office, year, month, person);
+    showEditCompetence(person, office, competenceId, year, month);
   }
 
   /**
@@ -592,6 +586,18 @@ public class Competences extends Controller {
       }
     }
     return offices.isEmpty() ? null : offices.get(0);
+  }
+
+  /**
+   * La sede su cui verificare i permessi per la form della competenza: con anno e mese validi
+   * quella del mese (vedi {@link #competenceOffice}), altrimenti la sede attuale della persona,
+   * perché il periodo non si può calcolare; la form poi risponde 400 (#760).
+   */
+  private static Office editableCompetenceOffice(Person person, int year, int month) {
+    if (month < 1 || month > 12 || year < 1900 || year > 9999) {
+      return person.getOffice();
+    }
+    return competenceOffice(person, year, month);
   }
 
   /**
@@ -621,12 +627,23 @@ public class Competences extends Controller {
    * @param month il mese
    */
   public static void editCompetence(long personId, long competenceCodeId, int year, int month) {
-
     Person person = personDao.getPersonById(personId);
     notFoundIfNull(person);
-    Office office = competenceOffice(person, year, month);
+    Office office = editableCompetenceOffice(person, year, month);
     notFoundIfNull(office);
     rules.checkIfPermitted(office);
+    showEditCompetence(person, office, competenceCodeId, year, month);
+  }
+
+  /**
+   * Form di inserimento della competenza, comune a editCompetence e insertCompetence. Il
+   * controllo dei permessi sulla sede della competenza è fatto dalle azioni: così lo verifica
+   * OfficeScopedActionsCoverageTest.
+   */
+  @Util
+  static void showEditCompetence(Person person, Office office, long competenceCodeId,
+      int year, int month) {
+    checkYearMonth(year, month);
     CompetenceCode code = competenceCodeDao.getCompetenceCodeById(competenceCodeId);
     notFoundIfNull(code);
     Optional<Competence> comp = competenceDao.getCompetence(person, year, month, code, office);
@@ -637,7 +654,21 @@ public class Competences extends Controller {
     }
 
     prepareEditCompetenceData(person, code, year, month);
-    render(person, code, year, month, office, competence);
+    render("@editCompetence", person, code, year, month, office, competence);
+  }
+
+  /**
+   * Risponde 400 se anno o mese non sono validi: con valori fuori intervallo la
+   * preparazione dei dati della form lancerebbe IllegalFieldValueException (#760).
+   */
+  @Util
+  static void checkYearMonth(int year, int month) {
+    if (month < 1 || month > 12) {
+      badRequest("Mese non valido");
+    }
+    if (year < 1900 || year > 9999) {
+      badRequest("Anno non valido");
+    }
   }
 
   /**
@@ -697,12 +728,7 @@ public class Competences extends Controller {
       }
     }
 
-    if (!validMonth) {
-      badRequest("Mese non valido");
-    }
-    if (!validYear) {
-      badRequest("Anno non valido");
-    }
+    checkYearMonth(competence.getYear(), competence.getMonth());
 
     // la sede deve essere una di quelle ammesse per il mese, le stesse proposte dalla form
     if (!monthOffices.contains(office)) {

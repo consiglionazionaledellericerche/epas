@@ -294,7 +294,8 @@ public class Clocks extends Controller {
 
     stamping.save();
 
-    consistencyManager.updatePersonSituation(personDay.getPerson().id, personDay.getDate());
+    consistencyManager.updatePersonSituationAfterStampings(personDay.getPerson().id,
+        personDay.getDate());
 
     daySituation();
   }

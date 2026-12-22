@@ -1,12 +1,31 @@
 name: Docker Publish Latest
 
+# latest è l'immagine dell'ultimo commit di main. Oltre che a ogni push, viene
+# ricostruita ogni settimana (e con l'avvio manuale) per prendere i pacchetti di sistema
+# aggiornati: altrimenti, nei periodi senza merge, resterebbe con quelli del giorno
+# dell'ultima build. La ricostruzione pianificata la ripubblica solo se cambia qualcosa
+# (pacchetti o commit). I tag di versione invece non vengono ricostruiti (vedi il job
+# release in trivy.yml).
 on:
   push:
     branches:
       - "main"
+  schedule:
+    # Prima della scansione settimanale di Trivy (trivy.yml, lunedì alle 5:17).
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+# Un solo run alla volta per main, senza annullare quello in corso. Il gruppo dipende dal
+# branch: un avvio manuale da un altro branch (che non pubblica) non deve prendere il
+# posto di un push su main in attesa.
+concurrency:
+  group: docker-publish-latest-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   docker:
+    # L'avvio manuale da un altro branch pubblicherebbe quel branch come latest.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       -
@@ -41,6 +60,7 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: epas:ci
+          labels: org.opencontainers.image.revision=${{ github.sha }}
       -
         name: Smoke test
         run: .github/scripts/docker-smoke-test.sh epas:ci
@@ -65,12 +85,66 @@ jobs:
             packages-new.txt
             packages.diff
       -
+        # Si pubblica solo il commit in cima a main: un run rieseguito o rimasto indietro
+        # non deve riportare latest a un commit precedente (il run del commit più recente
+        # c'è comunque, perché parte a ogni push). A ogni push si pubblica sempre. Nella
+        # ricostruzione pianificata o manuale solo se l'immagine è diversa da quella
+        # pubblicata (pacchetti, commit, o i due registry non allineati): altrimenti
+        # avrebbe un altro digest senza differenze, e chi la segue la riscaricherebbe
+        # senza motivo.
+        name: Serve pubblicare?
+        id: check
+        run: |
+          set -euo pipefail
+          tip=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$tip" != "$GITHUB_SHA" ]; then
+            reason=
+            msg="main è avanzato a $tip: latest la pubblica il run di quel commit"
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then
+            reason="push su main"
+          else
+            pkgs() { docker run --rm --entrypoint dpkg-query "$1" -W -f '${Package} ${Version}\n'; }
+            rev() { docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$1"; }
+            hub=consiglionazionalericerche/epas:latest
+            ghcr=ghcr.io/consiglionazionaledellericerche/epas:latest
+            # latest esiste sempre: un pull fallito è un errore, non un motivo per pubblicare.
+            for image in "$hub" "$ghcr"; do
+              docker pull -q "$image" >/dev/null || { echo "::error::pull di $image non riuscito"; exit 1; }
+            done
+            # Assegnazioni separate: con set -e un comando fallito ferma lo step invece di
+            # far confrontare due stringhe vuote.
+            hub_id=$(docker inspect --format '{{.Id}}' "$hub")
+            ghcr_id=$(docker inspect --format '{{.Id}}' "$ghcr")
+            old_pkgs=$(pkgs "$hub")
+            new_pkgs=$(pkgs epas:ci)
+            old_rev=$(rev "$hub")
+            if [ "$hub_id" != "$ghcr_id" ]; then
+              reason="latest diversa su Docker Hub e su ghcr.io"
+            elif [ "$old_pkgs" != "$new_pkgs" ]; then
+              reason="pacchetti cambiati (vedi lo step precedente)"
+            elif [ "$old_rev" != "$GITHUB_SHA" ]; then
+              reason="commit diverso (${old_rev:-sconosciuto} -> $GITHUB_SHA)"
+            else
+              reason=
+              msg="latest è già aggiornata (stessa immagine sui due registry, stessi pacchetti e stesso commit)"
+            fi
+          fi
+          if [ -n "$reason" ]; then
+            echo "Pubblicazione: $reason" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Nessuna pubblicazione: $msg" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+      -
         name: Build and push
+        if: steps.check.outputs.publish == 'true'
         uses: docker/build-push-action@v4
         with:
           context: .
           platforms: linux/amd64
           push: true
+          labels: org.opencontainers.image.revision=${{ github.sha }}
           tags: |
             consiglionazionalericerche/epas:latest
             ghcr.io/consiglionazionaledellericerche/epas:latest

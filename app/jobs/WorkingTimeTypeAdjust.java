@@ -35,8 +35,6 @@ public class WorkingTimeTypeAdjust extends Job<Void> {
   private final String maternitaAccento = "Maternità";
   private final String maternitaLowerCase = "maternita";
   private final String maternitaLowerCaseAccento = "maternità";
-  private final String allattamento = "Allattamento";
-  private final String allattamentoLowerCase = "allattamento";
   
   @Override
   public void doJob() {
@@ -46,8 +44,8 @@ public class WorkingTimeTypeAdjust extends Job<Void> {
           || wtt.getDescription().contains(maternitaAccento) 
           || wtt.getDescription().contains(maternitaLowerCase) 
           || wtt.getDescription().contains(maternitaLowerCaseAccento)
-          || wtt.getDescription().contains(allattamento)
-          || wtt.getDescription().contains(allattamentoLowerCase)) 
+          // stesso riconoscimento usato per 631G e 91 (#846)
+          || wtt.isBreastfeeding())
           && wtt.isEnableAdjustmentForQuantity() == true) {
         wtt.setEnableAdjustmentForQuantity(false);
         log.info("Messo a false il campo enableAdjustmentForQuantity per l'orario {} "

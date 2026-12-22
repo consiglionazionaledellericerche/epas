@@ -58,7 +58,7 @@ import models.User;
 import models.VacationPeriod;
 import models.WorkingTimeType;
 import models.enumerate.AccountRole;
-import org.apache.commons.lang.WordUtils;
+import org.apache.commons.text.WordUtils;
 import org.joda.time.LocalDate;
 import play.data.validation.Equals;
 import play.data.validation.Required;
@@ -214,9 +214,11 @@ public class Persons extends Controller {
 
     configurationManager.updateConfigurations(person);
 
-    contractManager.recomputeContract(contract, Optional.<LocalDate>absent(), true, false);
+    contractManager.recomputeContractAfterCommit(contract, Optional.<LocalDate>absent(), true,
+        false);
 
-    flash.success("Persona inserita correttamente in anagrafica - %s", person.fullName());
+    flash.success("Persona inserita correttamente in anagrafica - %s."
+        + Contracts.RECOMPUTATION_MESSAGE, person.fullName());
 
     list(null, null);
   }

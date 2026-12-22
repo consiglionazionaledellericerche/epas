@@ -20,6 +20,7 @@ package controllers;
 import com.google.common.base.Optional;
 import com.google.common.collect.ImmutableMap;
 import common.injection.StaticInject;
+import dao.GeneralSettingDao;
 import db.h2support.H2Examples;
 import java.util.HashMap;
 import java.util.Map;
@@ -29,12 +30,16 @@ import javax.inject.Inject;
 import manager.configurations.ConfigurationManager;
 import manager.configurations.EpasParam;
 import manager.services.absences.AbsenceService;
+import models.GeneralSetting;
 import models.Person;
 import models.PersonConfiguration;
 import models.Role;
+import models.User;
+import models.enumerate.AccountRole;
 import org.joda.time.LocalDate;
 import org.junit.Test;
 import play.db.jpa.JPA;
+import play.i18n.Messages;
 import play.mvc.Http.Response;
 import play.mvc.Router;
 import play.test.FunctionalTest;
@@ -63,6 +68,8 @@ public class PersonConfigurationsTest extends FunctionalTest {
   private static ConfigurationManager configurationManager;
   @Inject
   private static AbsenceService absenceService;
+  @Inject
+  private static GeneralSettingDao generalSettingDao;
 
   /**
    * Il gestore dell'anagrafica della sede vede tutti i periodi del limite personale (passati,
@@ -228,6 +235,99 @@ public class PersonConfigurationsTest extends FunctionalTest {
   }
 
   /**
+   * Il parametro della persona per il codice scaduto COVID19 è nascosto: non compare nella
+   * pagina, nemmeno all'amministratore di sistema, e nessuno può modificarlo (#742). Lo stesso
+   * vale per SMARTWORKING se la configurazione generale non ne abilita la visualizzazione.
+   * Gli altri parametri generali restano visibili e modificabili.
+   */
+  @Test
+  public void hiddenPersonParamsAreNotShownNorEditable() {
+    Person person = employeeWithThreePeriods();
+    String registryManager = userWithOfficeRole(person, Role.REGISTRY_MANAGER);
+    User systemAdmin = h2Examples.userWithOfficeRole(person.getOffice(), Role.REGISTRY_MANAGER);
+    systemAdmin.getRoles().add(AccountRole.ADMIN);
+    systemAdmin.save();
+    PersonConfiguration telework = generalParam(person, EpasParam.TELEWORK);
+    commit();
+    setSmartworkingEnabled(false);
+
+    for (String username : new String[] {registryManager, systemAdmin.getUsername()}) {
+      login(username);
+      Response response = GET(personShowUrl(person));
+      assertIsOk(response);
+      String content = getContent(response);
+      assertTrue(content.contains(Messages.get(EpasParam.TELEWORK.name()).trim()));
+      assertTrue(content.contains(personEditUrl(telework) + "\""));
+      for (EpasParam param : new EpasParam[] {EpasParam.COVID_19, EpasParam.SMARTWORKING}) {
+        PersonConfiguration hidden = generalParam(person, param);
+        assertFalse(username + " vede " + param,
+            content.contains(Messages.get(param.name()).trim()));
+        assertFalse(content.contains(personEditUrl(hidden) + "\""));
+        assertStatus(403, GET(personEditUrl(hidden)));
+        assertStatus(403, POST(personUpdateUrl(), ImmutableMap.of(
+            "configurationId", hidden.id.toString(),
+            "configurationDto.booleanNewValue", "true",
+            "confirmed", "true")));
+        assertEquals("false", reload(hidden).getFieldValue());
+      }
+    }
+  }
+
+  /**
+   * Il parametro SMARTWORKING, con la visualizzazione abilitata nella configurazione generale
+   * (installazioni in cui il codice SMART è ancora in uso, come INAF), è visibile e modificabile
+   * dal gestore dell'anagrafica (#742).
+   */
+  @Test
+  public void smartworkingShownAndEditableWhenEnabledInGeneralSetting() {
+    Person person = employeeWithThreePeriods();
+    String registryManager = userWithOfficeRole(person, Role.REGISTRY_MANAGER);
+    PersonConfiguration smartworking = generalParam(person, EpasParam.SMARTWORKING);
+    PersonConfiguration covid = generalParam(person, EpasParam.COVID_19);
+    commit();
+    setSmartworkingEnabled(true);
+    try {
+      login(registryManager);
+      Response response = GET(personShowUrl(person));
+      assertIsOk(response);
+      String content = getContent(response);
+      assertTrue(content.contains(Messages.get(EpasParam.SMARTWORKING.name()).trim()));
+      assertTrue(content.contains(personEditUrl(smartworking) + "\""));
+      assertFalse(content.contains(personEditUrl(covid) + "\""));
+      assertIsOk(GET(personEditUrl(smartworking)));
+
+      POST(personUpdateUrl(), ImmutableMap.of(
+          "configurationId", smartworking.id.toString(),
+          "configurationDto.booleanNewValue", "true",
+          "confirmed", "true"));
+      JPA.em().clear();
+      assertEquals(true, configurationManager.configValue(reload(person),
+          EpasParam.SMARTWORKING, LocalDate.now()));
+    } finally {
+      setSmartworkingEnabled(false);
+    }
+  }
+
+  /**
+   * Abilita o disabilita la visualizzazione del parametro SMARTWORKING nella configurazione
+   * generale, rendendo la modifica visibile alle richieste HTTP.
+   */
+  private void setSmartworkingEnabled(boolean enabled) {
+    GeneralSetting generalSetting = GeneralSetting.all().first();
+    if (generalSetting == null) {
+      generalSetting = new GeneralSetting();
+    }
+    generalSetting.setEnableAutoconfigSmartworking(enabled);
+    generalSetting.save();
+    commit();
+    generalSettingDao.generalSettingInvalidate();
+  }
+
+  private PersonConfiguration generalParam(Person person, EpasParam param) {
+    return PersonConfiguration.find("person = ?1 and epasParam = ?2", person, param).first();
+  }
+
+  /**
    * Dipendente attivo dal primo gennaio 2026 con tre periodi del limite personale:
    * 6 giorni nel primo semestre 2026, 8 nel secondo, 4 dal 2027.
    */
@@ -257,6 +357,10 @@ public class PersonConfigurationsTest extends FunctionalTest {
   private PersonConfiguration periodBeginningAt(Person person, LocalDate begin) {
     return PersonConfiguration.find("person = ?1 and epasParam = ?2 and beginDate = ?3",
         person, EpasParam.AGILE_WORK_MONTHLY_LIMIT, begin).first();
+  }
+
+  private Person reload(Person person) {
+    return Person.findById(person.id);
   }
 
   private PersonConfiguration reload(PersonConfiguration configuration) {

@@ -17,6 +17,7 @@
 
 package models;
 
+import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Lists;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -34,11 +35,13 @@ import javax.persistence.Table;
 import javax.persistence.Transient;
 import lombok.Getter;
 import lombok.Setter;
+import models.absences.definitions.DefaultAbsenceType;
 import models.base.BaseModel;
 import org.hibernate.annotations.BatchSize;
 import org.hibernate.envers.Audited;
 import org.hibernate.envers.NotAudited;
 import org.joda.time.DateTimeConstants;
+import org.joda.time.LocalDate;
 import play.data.validation.Required;
 import play.data.validation.Unique;
 
@@ -60,6 +63,17 @@ public class WorkingTimeType extends BaseModel {
   
   //serve per il calcolo della percentuale part time
   public static final int WORKTIME_BASE = 432;
+
+  /**
+   * Codici che con l'orario di allattamento tolgono l'orario normale (#846).
+   */
+  public static final ImmutableSet<String> BREASTFEEDING_FULL_DAY_CODES = ImmutableSet.of(
+      DefaultAbsenceType.A_631G.getCode(), DefaultAbsenceType.A_91.getCode());
+
+  /**
+   * Data da cui 631G e 91 tolgono l'orario normale con l'orario di allattamento (#846).
+   */
+  public static final LocalDate BREASTFEEDING_FULL_DAY_FROM = new LocalDate(2026, 12, 1);
 
   @Getter
   @Required
@@ -184,7 +198,34 @@ public class WorkingTimeType extends BaseModel {
     return equal;
 
   }
-  
+
+  /**
+   * Se è un orario di allattamento: lo si riconosce dalla descrizione, come l'orario
+   * "Allattamento" predefinito.
+   */
+  public boolean isBreastfeeding() {
+    return description != null && description.toLowerCase().contains("allatt");
+  }
+
+  /**
+   * Il tempo che un'assenza giornaliera toglie nel giorno di questo orario.
+   * Con l'orario di allattamento 631G e 91 tolgono l'orario normale (7 ore e 12) invece del
+   * tempo ridotto del giorno, per le assenze dal {@link #BREASTFEEDING_FULL_DAY_FROM} (#846).
+   *
+   * @param absenceCode codice dell'assenza
+   * @param date data dell'assenza
+   * @param workingTime tempo di lavoro del giorno nell'orario
+   * @return il tempo da togliere
+   */
+  public int fullDayAbsenceTime(String absenceCode, LocalDate date, int workingTime) {
+    if (workingTime > 0 && isBreastfeeding()
+        && BREASTFEEDING_FULL_DAY_CODES.contains(absenceCode)
+        && !date.isBefore(BREASTFEEDING_FULL_DAY_FROM)) {
+      return WORKTIME_BASE;
+    }
+    return workingTime;
+  }
+
   /**
    * Calcola il tempo percentuale di part time.
    *

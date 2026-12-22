@@ -18,9 +18,12 @@
 package manager.services.absences;
 
 import com.google.common.base.Optional;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
+import dao.PersonDayDao;
 import dao.absences.AbsenceComponentDao;
 import dao.wrapper.IWrapperFactory;
 import dao.wrapper.IWrapperPerson;
@@ -28,6 +31,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import manager.attestati.dto.internal.CruscottoDipendente;
@@ -42,6 +46,7 @@ import manager.services.absences.certifications.CodeComparation;
 import manager.services.absences.model.PeriodChain;
 import manager.services.absences.model.VacationSituation;
 import models.Person;
+import models.PersonDay;
 import models.absences.Absence;
 import models.absences.AbsenceType;
 import models.absences.GroupAbsenceType;
@@ -67,6 +72,19 @@ public class AbsenceCertificationService {
   private final CertificationService certificationService;
   private final AbsenceService absenceService;
   private final IWrapperFactory wrapperFactory;
+  private final PersonDayDao personDayDao;
+
+  /**
+   * Codici di Attestati che in ePAS corrispondono a più codici distinti solo dalla maturazione
+   * del buono pasto, che Attestati non conosce: si importa il primo valido alla data, nell'ordine
+   * della form di inserimento (prima quello con buono pasto).
+   */
+  private static final ImmutableMap<String, ImmutableList<DefaultAbsenceType>> PREFERRED_TYPES =
+      ImmutableMap.of(
+          DefaultAbsenceType.A_LAGILEBP.certificationCode,
+          ImmutableList.of(DefaultAbsenceType.A_LAGILEBP, DefaultAbsenceType.A_LAGILE),
+          DefaultAbsenceType.A_39LABP.certificationCode,
+          ImmutableList.of(DefaultAbsenceType.A_39LABP, DefaultAbsenceType.A_39LA));
 
   /**
    * Injection.
@@ -74,15 +92,18 @@ public class AbsenceCertificationService {
    * @param absenceComponentDao injected
    * @param certificationService injected
    * @param absenceService injected
+   * @param wrapperFactory injected
+   * @param personDayDao injected
    */
   @Inject
   public AbsenceCertificationService(AbsenceComponentDao absenceComponentDao,
       CertificationService certificationService, AbsenceService absenceService,
-      IWrapperFactory wrapperFactory) {
+      IWrapperFactory wrapperFactory, PersonDayDao personDayDao) {
     this.absenceComponentDao = absenceComponentDao;
     this.certificationService = certificationService;
     this.absenceService = absenceService;
     this.wrapperFactory = wrapperFactory;
+    this.personDayDao = personDayDao;
   }
   
   /**
@@ -726,6 +747,55 @@ public class AbsenceCertificationService {
   }
   
   /**
+   * Il tipo di assenza ePAS da usare per importare un codice di Attestati in una data.
+   * <ul>
+   * <li>L-AGILE e 39LA corrispondono in ePAS a più codici distinti solo dal buono pasto: si usa
+   * il primo valido alla data fra LAGILEBP, LAGILE e fra 39LABP, 39LA.</li>
+   * <li>Altrimenti si usa il tipo con lo stesso codice.</li>
+   * <li>Se non c'è, si cerca per codice attestati (es. 245 → 245PROV, VAC-19 → VAC19) fra i
+   * tipi validi alla data: si usa il tipo trovato solo se è uno solo.</li>
+   * </ul>
+   *
+   * @param code il codice di Attestati
+   * @param date la data dell'assenza
+   * @return il tipo di assenza ePAS, absent se non c'è, non è valido alla data o non è univoco.
+   */
+  public Optional<AbsenceType> absenceTypeForCertificationCode(String code, LocalDate date) {
+    ImmutableList<DefaultAbsenceType> preferred = PREFERRED_TYPES.get(code.toUpperCase());
+    if (preferred != null) {
+      for (DefaultAbsenceType defaultType : preferred) {
+        Optional<AbsenceType> type = absenceComponentDao.absenceTypeByCode(defaultType.getCode());
+        if (type.isPresent() && !type.get().isExpired(date)) {
+          return type;
+        }
+      }
+      log.debug("Nessun codice ePAS valido il {} per il codice attestati {}", date, code);
+      return Optional.absent();
+    }
+    Optional<AbsenceType> type = absenceComponentDao.absenceTypeByCode(code);
+    if (type.isPresent()) {
+      return type;
+    }
+    List<AbsenceType> candidates = absenceComponentDao.absenceTypesByCertificationCode(code)
+        .stream().filter(candidate -> !candidate.isExpired(date)).collect(Collectors.toList());
+    if (candidates.size() == 1) {
+      return Optional.of(candidates.get(0));
+    }
+    log.debug("Il codice attestati {} non corrisponde il {} a un unico codice ePAS valido: {}",
+        code, date, candidates.stream().map(AbsenceType::getCode).collect(Collectors.toList()));
+    return Optional.absent();
+  }
+
+  /**
+   * Se in ePAS la persona ha già assenze o timbrature nella data.
+   */
+  private boolean hasAbsencesOrStampings(Person person, LocalDate date) {
+    Optional<PersonDay> personDay = personDayDao.getPersonDay(person, date);
+    return personDay.isPresent()
+        && (!personDay.get().getAbsences().isEmpty() || !personDay.get().getStampings().isEmpty());
+  }
+
+  /**
    * Le assenze mancanti rispetto ad attestati da persistere.
    *
    * @param person person
@@ -748,19 +818,12 @@ public class AbsenceCertificationService {
     
     for (AbsenceSituation absenceSituation : situation.absenceSituations) {
       for (String code : absenceSituation.toAddAutomatically.keySet()) {
-        Optional<AbsenceType> type = absenceComponentDao.absenceTypeByCode(code);
-        if (!type.isPresent()) {
-          log.debug("Un codice utilizzato su attestati non è presente su ePAS {}", code);
-          if (code.equalsIgnoreCase("L-AGILE")) {
-            log.debug("Recupero il lavoro agile che ha un codice diverso sul db di epas");
-            type = absenceComponentDao.absenceTypeByCode("LAGILE");
-          } else {
-            continue;
-          }          
-        }
-
         for (LocalDate date : absenceSituation.toAddAutomatically.get(code)) {
-          
+          Optional<AbsenceType> type = absenceTypeForCertificationCode(code, date);
+          if (!type.isPresent()) {
+            continue;
+          }
+
           AbsenceType aux = type.get();
           
           //1) I congedi parentali completamento (li faccio diventare normali)
@@ -899,10 +962,24 @@ public class AbsenceCertificationService {
             continue;
           }
           if (justifiedType.getName().equals(JustifiedTypeName.complete_day_and_add_overtime)) {
-            absenceToPersist.addAll(absenceService.forceInsert(person, date, null, 
+            absenceToPersist.addAll(absenceService.forceInsert(person, date, null,
                 type.get(), justifiedType, 0, 0).absencesToPersist);
             continue;
           }
+          if (justifiedType.getName().equals(JustifiedTypeName.assign_all_day)) {
+            // assegna l'intera giornata (es. lavoro agile): inserito d'ufficio annullerebbe le
+            // assenze e le timbrature che in ePAS ci sono già quel giorno.
+            if (hasAbsencesOrStampings(person, date)) {
+              log.info("Non importato {} il {} per {}: in ePAS ci sono già assenze o timbrature",
+                  type.get().getCode(), date, person.fullName());
+              continue;
+            }
+            absenceToPersist.addAll(absenceService.forceInsert(person, date, null,
+                type.get(), justifiedType, 0, 0).absencesToPersist);
+            continue;
+          }
+          log.debug("Impossibile importare una assenza con giustificazione {}: {}",
+              justifiedType.getName(), type.get().getCode());
         }
       }
     }

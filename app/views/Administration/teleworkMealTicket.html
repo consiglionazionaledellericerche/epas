@@ -98,7 +98,7 @@
         #{if selectedOffice}<input type="hidden" name="office.id" value="${selectedOffice.id}">#{/if}
         #{b.buttons center:true}
           <button type="submit" class="btn btn-danger"
-              onclick="return confirm('Confermi la sostituzione di ${report.daysToConvert} codici 103 con 103BP? La conversione e il ricalcolo dei dipendenti coinvolti verranno eseguiti in background.');">
+              data-confirm="Confermi la sostituzione di ${report.daysToConvert} codici 103 con 103BP? La conversione e il ricalcolo dei dipendenti coinvolti verranno eseguiti in background.">
             <i class="fa fa-exchange"></i> Esegui la conversione
           </button>
         #{/b.buttons}

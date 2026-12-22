@@ -138,8 +138,12 @@ public class AbsenceForm {
 
       // Solo i gruppi che l'utente può inserire per la persona: scegliere un gruppo non
       // permesso fallirebbe la verifica in AbsenceService.buildAbsenceForm.
+      // Né i gruppi senza codici prendibili alla data (es. proroga ferie scaduta), tranne quello
+      // selezionato (#745).
       List<GroupAbsenceType> groupsInCategory = categoryInTab.orderedGroupsInCategory(true)
-          .stream().filter(groupsPermitted::contains).collect(Collectors.toList());
+          .stream().filter(groupsPermitted::contains)
+          .filter(group -> group.equals(groupAbsenceType) || hasTakableCodes(group, from))
+          .collect(Collectors.toList());
       if (groupsInCategory.isEmpty()) {
         continue;
       }
@@ -171,16 +175,23 @@ public class AbsenceForm {
       typeConsidered = Maps.newTreeMap(cmp);
     }
         
-    while (current != null) {
-      if (current.getTakableAbsenceBehaviour() != null) {
-        for (AbsenceType takable : current.getTakableAbsenceBehaviour().getTakableCodes()) {
-          // TODO: dovrebbre essere anche funzione di to
-          if (!takable.isExpired(Optional.ofNullable(from).orElse(LocalDate.now()))) { 
-            typeConsidered.put(takable.getCode(), takable);
-          }
-        }
+    // TODO: dovrebbre essere anche funzione di to
+    for (AbsenceType takable : takableCodes(current, from)) {
+      typeConsidered.put(takable.getCode(), takable);
+    }
+    if (typeConsidered.isEmpty()) {
+      // Nessun codice del gruppo è prendibile alla data (es. proroga ferie scaduta): si
+      // propongono comunque i codici del gruppo e il report di inserimento segnala che sono
+      // scaduti, invece di un errore 500 (#745).
+      for (AbsenceType takable : allTakableCodes(current)) {
+        typeConsidered.put(takable.getCode(), takable);
       }
-      current = current.getNextGroupToCheck();
+    }
+    if (absenceType != null && !typeConsidered.containsValue(absenceType)
+        && allTakableCodes(current).contains(absenceType)) {
+      // Il tipo richiesto è del gruppo ma scaduto alla data: resta selezionato e il report di
+      // inserimento segnala che è scaduto (#749).
+      typeConsidered.put(absenceType.getCode(), absenceType);
     }
     this.absenceTypes = Lists.newArrayList(typeConsidered.values());
     
@@ -241,6 +252,48 @@ public class AbsenceForm {
     return;
   }
   
+  /**
+   * I codici prendibili del gruppo e dei gruppi successivi della catena, anche se scaduti.
+   *
+   * @param group gruppo
+   * @return codici
+   */
+  public static List<AbsenceType> allTakableCodes(GroupAbsenceType group) {
+    List<AbsenceType> codes = Lists.newArrayList();
+    GroupAbsenceType current = group;
+    while (current != null) {
+      if (current.getTakableAbsenceBehaviour() != null) {
+        codes.addAll(current.getTakableAbsenceBehaviour().getTakableCodes());
+      }
+      current = current.getNextGroupToCheck();
+    }
+    return codes;
+  }
+
+  /**
+   * I codici prendibili del gruppo e dei gruppi successivi della catena non scaduti alla data.
+   *
+   * @param group gruppo
+   * @param date data (se nulla oggi)
+   * @return codici
+   */
+  public static List<AbsenceType> takableCodes(GroupAbsenceType group, LocalDate date) {
+    final LocalDate day = Optional.ofNullable(date).orElse(LocalDate.now());
+    return allTakableCodes(group).stream()
+        .filter(code -> !code.isExpired(day)).collect(Collectors.toList());
+  }
+
+  /**
+   * Se il gruppo ha almeno un codice prendibile non scaduto alla data.
+   *
+   * @param group gruppo
+   * @param date data (se nulla oggi)
+   * @return esito
+   */
+  public static boolean hasTakableCodes(GroupAbsenceType group, LocalDate date) {
+    return !takableCodes(group, date).isEmpty();
+  }
+
   /**
    * Le categorie (ordinate per priorità).
    *
