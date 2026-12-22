@@ -189,6 +189,23 @@ public class Office extends PeriodModel implements IPropertiesInPeriodOwner {
   }
 
   /**
+   * Le persone che afferiscono alla sede in un qualsiasi momento a partire dalla data indicata,
+   * comprese quelle che nel frattempo sono state trasferite altrove: sono quelle da ricalcolare
+   * quando cambia un parametro della sede da quella data.
+   *
+   * @param from la data da cui considerare le afferenze
+   * @return le persone, senza ripetizioni.
+   */
+  @Transient
+  public List<Person> getPersonsSince(LocalDate from) {
+    return personOffices.stream()
+        .filter(po -> po.getEndDate() == null || !po.getEndDate().isBefore(from))
+        .map(PersonOffice::getPerson)
+        .distinct()
+        .collect(Collectors.toList());
+  }
+
+  /**
    * Verifica se questa è la sede corrente della persona indicata.
    *
    * @param target la persona (oggetto generico per l'uso nelle regole dei permessi)

@@ -24,6 +24,7 @@ import manager.PersonRecomputations.Request;
 import manager.configurations.EpasParam.RecomputationType;
 import models.Office;
 import models.Person;
+import models.PersonOffice;
 import org.joda.time.LocalDate;
 import org.junit.After;
 import org.junit.Before;
@@ -245,11 +246,11 @@ public class PersonRecomputationsQueueTest extends UnitTest {
    */
   @Test
   public void personRequestsFollowTheRecomputationTypes() {
-    final Person first = person(1);
-    final Person second = person(2);
     final Office office = new Office();
-    office.getPersons().add(first);
-    office.getPersons().add(second);
+    final Person first = person(1);
+    affiliate(first, office, MARCH.minusYears(1), null);
+    final Person second = person(2);
+    affiliate(second, office, MARCH.minusYears(1), null);
 
     assertTrue(PersonRecomputations.personRequests(office, ImmutableList.of(), MARCH).isEmpty());
     assertTrue(PersonRecomputations.personRequests(office,
@@ -266,6 +267,25 @@ public class PersonRecomputationsQueueTest extends UnitTest {
         new Request(2, PersonRecomputations.PERSON_SITUATION, MARCH, false, false, false)),
         PersonRecomputations.personRequests(second, ImmutableList.of(RecomputationType.DAYS,
             RecomputationType.RESIDUAL_HOURS), MARCH));
+  }
+
+  /**
+   * Il ricalcolo di una sede comprende chi vi ha afferito dalla data del ricalcolo, anche se
+   * poi è stato trasferito altrove, ma non chi l'aveva già lasciata prima.
+   */
+  @Test
+  public void officeRequestsFollowTheAffiliationPeriods() {
+    final Office office = new Office();
+    affiliate(person(1), office, MARCH.minusYears(1), null);
+    affiliate(person(2), office, MARCH.minusYears(1), MARCH.plusMonths(2));
+    affiliate(person(3), office, MARCH.minusYears(1), MARCH.minusDays(1));
+
+    final List<Request> requests = PersonRecomputations.personRequests(office,
+        ImmutableList.of(RecomputationType.DAYS), MARCH);
+    assertEquals(ImmutableList.of(
+        new Request(1, PersonRecomputations.PERSON_SITUATION, MARCH, false, false, true),
+        new Request(2, PersonRecomputations.PERSON_SITUATION, MARCH, false, false, true)),
+        requests);
   }
 
   /**
@@ -304,9 +324,22 @@ public class PersonRecomputationsQueueTest extends UnitTest {
   private static Office officeOf(int persons) {
     final Office office = new Office();
     for (long id = 1; id <= persons; id++) {
-      office.getPersons().add(person(id));
+      affiliate(person(id), office, MARCH.minusYears(1), null);
     }
     return office;
+  }
+
+  /**
+   * Afferenza della persona alla sede, registrata su entrambi i lati della relazione.
+   */
+  private static void affiliate(Person person, Office office, LocalDate begin, LocalDate end) {
+    final PersonOffice personOffice = new PersonOffice();
+    personOffice.setPerson(person);
+    personOffice.setOffice(office);
+    personOffice.setBeginDate(begin);
+    personOffice.setEndDate(end);
+    person.getPersonOffices().add(personOffice);
+    office.getPersonOffices().add(personOffice);
   }
 
   private static boolean failed(long personId) {
