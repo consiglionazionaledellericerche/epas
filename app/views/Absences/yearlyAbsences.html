@@ -2,6 +2,10 @@
 #{set header:'navbar' /}
 #{set title: 'ePAS - Assenze'  /}
 
+#{set 'moreStyles'}
+  #{stylesheet 'yearlyAbsences.css'/}
+#{/set}
+
 
   
 #{absences.absencesTabs activeAction:'yearlyAbsences' /}
@@ -10,42 +14,7 @@
 
   #{title title:'Assenze Annuali ' + person.fullname + ' '+ year, administration:true /}
   
-	  <table class="table table-bordered table-hover table-condensed">
-	
-		<!--  Riga di intestazione -->
-		<tr>
-			<th rowspan="2">Mese</th>
-			<th colspan="31">Giorni</th>
-		</tr>
-			
-			#{list items:1..31, as: 'i'}
-			  <th>${i}</th>
-			#{/list}
-			
-			
-		<!-- Contenuto tabella assenze annuali -->
-		#{list items:yearlyAbsencesRecap.absenceTable.rowMap(), as: 'month'}
-		<tr>
-			
-		  <td class="warning">${yearlyAbsencesRecap.fromIntToStringMonth( month.getKey() )}</td>
-          
-          
-          #{list items:yearlyAbsencesRecap.absenceTable.columnKeySet(), as: 'col'}
-          <td>
-		  #{list items:month.getValue().get(col), as:'absence'}
-		    #{if absence}
-		      %{ absenceRenderingNoLink = true; }%
-		      #{include './../Stampings/personStampingComponents/_absenceRendering.html' /}
-		    #{/if}
-		  #{/list}    
-		  </td>
-	      #{/list}
-	      
-	      
-		</tr>
-	    #{/list}
-	    
-	  </table>
+  #{include './_yearlyAbsencesTable.html' /}
 	  
 	  *{
 	   <div class="alert alert-info" role="alert">

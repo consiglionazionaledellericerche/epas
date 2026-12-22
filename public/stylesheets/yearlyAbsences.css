@@ -1,0 +1,83 @@
+/*
+ * Tabellone delle assenze annuali (Absences/_yearlyAbsencesTable.html): giorni sulle righe e
+ * mesi sulle colonne, con larghezze fisse perché la tabella stia nella pagina senza scorrere
+ * verso destra.
+ */
+.yearly-absences {
+  table-layout: fixed;
+  width: 100%;
+  font-size: 12px;
+}
+
+.yearly-absences .yearly-absences-day {
+  width: 4.5em;
+}
+
+.yearly-absences th,
+.yearly-absences td {
+  text-align: center;
+  vertical-align: middle;
+}
+
+.yearly-absences thead th {
+  text-transform: capitalize;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* più codici nello stesso giorno vanno a capo; un codice resta intero finché entra nella
+   cella, altrimenti va a capo anche lui invece di sovrapporsi alla cella accanto */
+.yearly-absences td {
+  overflow: hidden;
+}
+
+.yearly-absences > tbody > tr > td {
+  padding-left: 2px;
+  padding-right: 2px;
+}
+
+.yearly-absences td span[webui-popover-hover] {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+  margin: 0 1px;
+}
+
+.yearly-absences td.yearly-absences-no-day {
+  background-color: #eee;
+}
+
+/* schermi medi: carattere ridotto perché i codici più lunghi (es. C18FESTIVO) restino su una riga */
+@media (max-width: 1199px) {
+  .yearly-absences {
+    font-size: 11px;
+  }
+}
+
+/* schermi stretti: caratteri e margini ridotti (sotto i 992px il nome del mese è abbreviato
+   nel template). Sui telefoni dodici mesi affiancati non sono leggibili: la tabella ha una
+   larghezza minima e scorre al suo interno (table-responsive), non la pagina. */
+@media (max-width: 767px) {
+  .yearly-absences {
+    font-size: 11px;
+    min-width: 600px;
+  }
+
+  .yearly-absences > thead > tr > th,
+  .yearly-absences > tbody > tr > th,
+  .yearly-absences > tbody > tr > td {
+    padding-left: 1px;
+    padding-right: 1px;
+  }
+
+  .yearly-absences .yearly-absences-day {
+    width: 2.5em;
+  }
+
+  /* Bootstrap impedisce di andare a capo nelle celle di .table-responsive */
+  .table-responsive > .yearly-absences > tbody > tr > td {
+    white-space: normal;
+  }
+}

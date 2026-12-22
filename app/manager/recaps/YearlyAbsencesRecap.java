@@ -28,6 +28,7 @@ import models.Person;
 import models.absences.Absence;
 import models.absences.AbsenceType;
 import models.absences.JustifiedType.JustifiedTypeName;
+import org.joda.time.LocalDate;
 
 /**
  * Classe da utilizzare per il rendering delle assenze annuali effettuate da una persona
@@ -81,6 +82,30 @@ public class YearlyAbsencesRecap {
     return DateUtility.fromIntToStringMonth(monthNumber);
 
 
+  }
+
+  /**
+   * Le assenze del giorno indicato, vuota se nel giorno non ce ne sono o se il giorno non esiste
+   * nel mese.
+   *
+   * @param month il mese (1-12)
+   * @param day il giorno del mese (1-31)
+   * @return le assenze del giorno.
+   */
+  public List<Absence> absences(int month, int day) {
+    final List<Absence> absences = absenceTable.get(month, day);
+    return absences == null ? Lists.newArrayList() : absences;
+  }
+
+  /**
+   * Verifica se il giorno esiste nel mese dell'anno del riepilogo (es. il 30 febbraio no).
+   *
+   * @param month il mese (1-12)
+   * @param day il giorno del mese (1-31)
+   * @return true se il giorno esiste.
+   */
+  public boolean existsDay(int month, int day) {
+    return day <= new LocalDate(year, month, 1).dayOfMonth().getMaximumValue();
   }
 
   /**

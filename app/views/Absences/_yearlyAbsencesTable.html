@@ -1,0 +1,52 @@
+*{
+  Tabellone delle assenze dell'anno di una persona, comune alla pagina dell'amministratore
+  (yearlyAbsences) e a quella del dipendente (absencesPerPerson).
+  I giorni sono sulle righe e i mesi sulle colonne: con i mesi sulle righe le 31 colonne dei
+  giorni non contenevano i codici lunghi o più codici nello stesso giorno e la tabella usciva
+  dalla pagina. Le celle dei giorni che non esistono nel mese (es. 30 febbraio) sono grigie.
+
+  yearlyAbsencesRecap: il riepilogo delle assenze annuali della persona
+}*
+<div class="table-responsive">
+<table id="assenzeannuali" class="table table-bordered table-hover table-condensed yearly-absences">
+  <caption class="sr-only">Assenze dell'anno ${yearlyAbsencesRecap.year}: giorni sulle righe, mesi sulle colonne</caption>
+  <colgroup>
+    <col class="yearly-absences-day">
+    #{list items:1..12, as:'month'}
+    <col class="yearly-absences-month">
+    #{/list}
+  </colgroup>
+  <thead>
+    <tr class="warning">
+      <th scope="col">Giorno</th>
+      #{list items:1..12, as:'month'}
+      %{ monthName = yearlyAbsencesRecap.fromIntToStringMonth(month) }%
+      <th scope="col" title="${monthName}">
+        <span class="hidden-xs hidden-sm">${monthName}</span>
+        <span class="visible-xs-inline visible-sm-inline">${monthName.substring(0, 3)}</span>
+      </th>
+      #{/list}
+    </tr>
+  </thead>
+  <tbody>
+    #{list items:1..31, as:'day'}
+    <tr>
+      <th scope="row" class="warning">${day}</th>
+      #{list items:1..12, as:'month'}
+        #{if yearlyAbsencesRecap.existsDay(month, day)}
+        <td>
+          #{list items:yearlyAbsencesRecap.absences(month, day), as:'absence'}
+            %{ absenceRenderingNoLink = true; }%
+            #{include './../Stampings/personStampingComponents/_absenceRendering.html' /}
+          #{/list}
+        </td>
+        #{/if}
+        #{else}
+        <td class="yearly-absences-no-day" aria-hidden="true"></td>
+        #{/else}
+      #{/list}
+    </tr>
+    #{/list}
+  </tbody>
+</table>
+</div>
