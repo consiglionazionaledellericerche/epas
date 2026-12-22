@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     dispone dei permessi" aprendo l'inserimento delle proprie assenze e non potevano inserirsi
     il codice SMART. Il ripristino del parametro nella 2.49.1 non lo aveva rimesso tra i
     parametri che abilitano l'inserimento delle proprie assenze (#742).
+  - Smartworking: il dipendente può inserirsi il codice SMART solo se lo smartworking è
+    abilitato nella configurazione generale e il codice non è scaduto, come già valeva per gli
+    amministratori; prima bastava il parametro SMARTWORKING della persona (#742).
 
 ## [2.49.1] 2026-12-21
 ### Changed

@@ -19,6 +19,7 @@ package controllers;
 
 import com.google.common.base.Optional;
 import common.injection.StaticInject;
+import dao.GeneralSettingDao;
 import dao.absences.AbsenceComponentDao;
 import db.h2support.H2Examples;
 import java.util.HashMap;
@@ -28,6 +29,7 @@ import manager.PersonDayManager;
 import manager.configurations.ConfigurationManager;
 import manager.configurations.EpasParam;
 import manager.services.absences.AbsenceService;
+import models.GeneralSetting;
 import models.Person;
 import models.PersonDay;
 import models.Role;
@@ -63,6 +65,8 @@ public class AbsenceGroupsSaveTest extends FunctionalTest {
   private static ConfigurationManager configurationManager;
   @Inject
   private static PersonDayManager personDayManager;
+  @Inject
+  private static GeneralSettingDao generalSettingDao;
 
   /**
    * Un dipendente abilitato al telelavoro non può inserire assenze per un'altra persona.
@@ -217,29 +221,100 @@ public class AbsenceGroupsSaveTest extends FunctionalTest {
 
   /**
    * Un dipendente abilitato al solo smartworking può aprire la form di inserimento e inserirsi
-   * il codice SMART, dove il codice non è scaduto come in INAF: il ripristino del parametro
-   * (#742) non aveva rimesso SMARTWORKING tra i parametri della regola Absences_person.
+   * il codice SMART, dove lo smartworking è abilitato e il codice non è scaduto come in INAF:
+   * il ripristino del parametro (#742) non aveva rimesso SMARTWORKING tra i parametri della
+   * regola Absences_person.
    */
   @Test
   public void employeeWithSmartworkingCanSaveSmartForHimself() {
-    absenceService.enumInitializator();
-    AbsenceType smart = absenceComponentDao.absenceTypeByCode("SMART").get();
-    smart.setValidTo(null);
-    smart.save();
+    final LocalDate smartValidTo = enableSmartworking();
+    try {
+      Person employee = smartworkingEmployee();
+
+      login(employee);
+      Map<String, Object> insertArgs = new HashMap<>();
+      insertArgs.put("personId", employee.id);
+      insertArgs.put("from", lastWorkingDay(employee).toString("dd/MM/yyyy"));
+      assertIsOk(GET(Router.reverse("AbsenceGroups.insert", insertArgs).url));
+      assertStatus(302, POST(saveUrl(), saveParams(employee, DefaultGroup.G_SMART,
+          "SMART", JustifiedTypeName.complete_day_and_add_overtime)));
+      assertEquals(1, absences(employee));
+    } finally {
+      restoreSmartworking(smartValidTo);
+    }
+  }
+
+  /**
+   * Con lo smartworking disabilitato nella configurazione generale il dipendente non può
+   * inserirsi il codice SMART, anche con il parametro della persona ancora attivo: come per gli
+   * amministratori (#742).
+   */
+  @Test
+  public void employeeCannotSaveSmartWhenSmartworkingIsDisabled() {
+    final LocalDate smartValidTo = enableSmartworking();
+    try {
+      Person employee = smartworkingEmployee();
+      setSmartworkingEnabled(false);
+
+      login(employee);
+      assertStatus(403, POST(saveUrl(), saveParams(employee, DefaultGroup.G_SMART,
+          "SMART", JustifiedTypeName.complete_day_and_add_overtime)));
+      assertEquals(0, absences(employee));
+    } finally {
+      restoreSmartworking(smartValidTo);
+    }
+  }
+
+  private Person smartworkingEmployee() {
     Person employee = h2Examples.activeNormalEmployee(BEGIN_2026);
     configurationManager.updateBoolean(EpasParam.SMARTWORKING, employee, true,
         Optional.of(BEGIN_2026), Optional.absent(), true);
     addRole(employee, Role.EMPLOYEE);
     commit();
+    return employee;
+  }
 
-    login(employee);
-    Map<String, Object> insertArgs = new HashMap<>();
-    insertArgs.put("personId", employee.id);
-    insertArgs.put("from", lastWorkingDay(employee).toString("dd/MM/yyyy"));
-    assertIsOk(GET(Router.reverse("AbsenceGroups.insert", insertArgs).url));
-    assertStatus(302, POST(saveUrl(), saveParams(employee, DefaultGroup.G_SMART,
-        "SMART", JustifiedTypeName.complete_day_and_add_overtime)));
-    assertEquals(1, absences(employee));
+  /**
+   * Smartworking come in INAF: codice SMART non scaduto e opzione della configurazione generale
+   * attiva.
+   *
+   * @return la scadenza originale del codice SMART, da ripristinare
+   */
+  private LocalDate enableSmartworking() {
+    absenceService.enumInitializator();
+    AbsenceType smart = absenceComponentDao.absenceTypeByCode("SMART").get();
+    final LocalDate validTo = smart.getValidTo();
+    smart.setValidTo(null);
+    smart.save();
+    setSmartworkingEnabled(true);
+    return validTo;
+  }
+
+  /**
+   * Ripristina la scadenza del codice SMART e disabilita l'opzione generale, per non cambiare
+   * lo stato del database condiviso con gli altri test.
+   */
+  private void restoreSmartworking(LocalDate smartValidTo) {
+    JPA.em().clear();
+    AbsenceType smart = absenceComponentDao.absenceTypeByCode("SMART").get();
+    smart.setValidTo(smartValidTo);
+    smart.save();
+    setSmartworkingEnabled(false);
+  }
+
+  /**
+   * Abilita o disabilita lo smartworking nella configurazione generale, rendendo la modifica
+   * visibile alle richieste HTTP.
+   */
+  private void setSmartworkingEnabled(boolean enabled) {
+    GeneralSetting generalSetting = GeneralSetting.all().first();
+    if (generalSetting == null) {
+      generalSetting = new GeneralSetting();
+    }
+    generalSetting.setEnableAutoconfigSmartworking(enabled);
+    generalSetting.save();
+    commit();
+    generalSettingDao.generalSettingInvalidate();
   }
 
   private Person teleworkEmployee() {
