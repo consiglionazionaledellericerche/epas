@@ -1,52 +1,58 @@
 # --- !Ups
 
--- Nel mese di un trasferimento ogni sede invia ad Attestati i dati del proprio periodo:
--- certificazioni e competenze sono associate alla sede che le invia.
-ALTER TABLE certifications ADD COLUMN office_id BIGINT REFERENCES office(id);
-ALTER TABLE certifications_history ADD COLUMN office_id BIGINT;
-CREATE INDEX certifications_office_id_idx ON certifications(office_id);
+-- Afferenza periodicizzata di una persona ad una sede
+CREATE TABLE person_offices (
+    id BIGSERIAL PRIMARY KEY,
+    person_id BIGINT NOT NULL REFERENCES persons(id),
+    office_id BIGINT NOT NULL REFERENCES office(id),
+    begin_date DATE NOT NULL,
+    end_date DATE,
+    updated_at TIMESTAMP WITHOUT TIME ZONE,
+    version INTEGER DEFAULT 0,
+    CONSTRAINT person_offices_dates_check CHECK (end_date IS NULL OR end_date >= begin_date)
+);
 
-ALTER TABLE competences ADD COLUMN office_id BIGINT REFERENCES office(id);
-ALTER TABLE competences_history ADD COLUMN office_id BIGINT;
-CREATE INDEX competences_office_id_idx ON competences(office_id);
--- Nel mese del trasferimento la stessa competenza può esistere per entrambe le sedi
-ALTER TABLE competences DROP CONSTRAINT IF EXISTS unique_integrity_key;
+CREATE INDEX person_offices_person_id_idx ON person_offices(person_id);
+CREATE INDEX person_offices_office_id_idx ON person_offices(office_id);
+CREATE INDEX person_offices_dates_idx ON person_offices(office_id, begin_date, end_date);
 
--- Dati esistenti: sede di afferenza all'ultimo giorno del mese, in mancanza la più recente
-UPDATE certifications c SET office_id = (
-  SELECT po.office_id FROM person_offices po
-  WHERE po.person_id = c.person_id
-    AND po.begin_date <= (make_date(c.year, c.month, 1) + INTERVAL '1 month - 1 day')::date
-  ORDER BY po.begin_date DESC LIMIT 1);
+-- Una sola afferenza aperta per persona
+CREATE UNIQUE INDEX person_offices_open_uidx ON person_offices(person_id) WHERE end_date IS NULL;
 
-UPDATE competences c SET office_id = (
-  SELECT po.office_id FROM person_offices po
-  WHERE po.person_id = c.person_id
-    AND po.begin_date <= (make_date(c.year, c.month, 1) + INTERVAL '1 month - 1 day')::date
-  ORDER BY po.begin_date DESC LIMIT 1);
+CREATE TABLE person_offices_history (
+    id BIGINT NOT NULL,
+    _revision INTEGER NOT NULL REFERENCES revinfo(rev),
+    _revision_type SMALLINT,
+    person_id BIGINT,
+    office_id BIGINT,
+    begin_date DATE,
+    end_date DATE,
+    CONSTRAINT person_offices_history_pkey PRIMARY KEY (id, _revision)
+);
 
-ALTER TABLE competences ADD CONSTRAINT unique_integrity_key
-  UNIQUE (person_id, competence_code_id, year, month, office_id);
+-- Migrazione: l'afferenza attuale decorre dall'inizio del primo contratto della persona,
+-- in mancanza di contratti dalla data di inizio della persona.
+INSERT INTO person_offices (person_id, office_id, begin_date, updated_at)
+SELECT p.id, p.office_id,
+       COALESCE((SELECT MIN(c.begin_date) FROM contracts c WHERE c.person_id = p.id),
+                p.begin_date::date, DATE '1970-01-01'),
+       NOW()
+FROM persons p
+WHERE p.office_id IS NOT NULL;
+
+-- La colonna persons.office_id è deprecata: non più valorizzata dall'applicazione,
+-- viene mantenuta per un periodo di transizione e verrà rimossa in una release successiva.
+ALTER TABLE persons ALTER COLUMN office_id DROP NOT NULL;
+COMMENT ON COLUMN persons.office_id IS 'DEPRECATA: sostituita da person_offices';
 
 # --- !Downs
 
-ALTER TABLE competences DROP CONSTRAINT unique_integrity_key;
--- Le competenze del mese divise tra più sedi vengono ricondotte ad una sola riga sommandone
--- i valori
-UPDATE competences k SET valueapproved = t.total FROM (
-  SELECT MIN(id) AS id, SUM(valueapproved) AS total FROM competences
-  GROUP BY person_id, competence_code_id, year, month HAVING COUNT(*) > 1) t
-  WHERE k.id = t.id;
-DELETE FROM competences c USING competences d
-  WHERE c.person_id = d.person_id AND c.competence_code_id = d.competence_code_id
-    AND c.year = d.year AND c.month = d.month AND c.id > d.id;
-ALTER TABLE competences ADD CONSTRAINT unique_integrity_key
-  UNIQUE (person_id, competence_code_id, year, month);
+-- Riallinea persons.office_id con l'ultima afferenza nota prima di eliminare la tabella
+UPDATE persons p SET office_id = po.office_id
+FROM (SELECT DISTINCT ON (person_id) person_id, office_id
+      FROM person_offices ORDER BY person_id, begin_date DESC) po
+WHERE po.person_id = p.id;
 
-DROP INDEX competences_office_id_idx;
-ALTER TABLE competences_history DROP COLUMN office_id;
-ALTER TABLE competences DROP COLUMN office_id;
-
-DROP INDEX certifications_office_id_idx;
-ALTER TABLE certifications_history DROP COLUMN office_id;
-ALTER TABLE certifications DROP COLUMN office_id;
+COMMENT ON COLUMN persons.office_id IS NULL;
+DROP TABLE person_offices_history;
+DROP TABLE person_offices;

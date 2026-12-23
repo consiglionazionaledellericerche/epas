@@ -743,12 +743,8 @@ public class AbsenceService {
       groupsPermitted.remove(secondDisabledRelativeAbsenceHourly);
       groupsPermitted.remove(thirdDisabledRelativeAbsence);
       groupsPermitted.remove(thirdDisabledRelativeAbsenceHourly);
-      final boolean smartworkingEnabled =
-          generalSettingDao.generalSetting().isEnableAutoconfigSmartworking();
-      for (AbsenceType abt : smart.getCategory().getAbsenceTypes()) {
-        if (abt.isExpired() || !smartworkingEnabled) {
-          groupsPermitted.remove(smart);
-        }
+      if (!isSmartworkingAvailable(smart)) {
+        groupsPermitted.remove(smart);
       }
       if (!enabled(person, 
           EpasParam.ENABLE_632_CODE)) {
@@ -835,7 +831,9 @@ public class AbsenceService {
         groupsPermitted.add(cod39LA);
       }
       
-      if (enabled(person, EpasParam.SMARTWORKING)) {
+      // come per gli amministratori: anche con il parametro attivo, solo dove l'opzione
+      // generale è attiva e il codice non è scaduto (#742)
+      if (enabled(person, EpasParam.SMARTWORKING) && isSmartworkingAvailable(smart)) {
         groupsPermitted.add(smart);
       }
       
@@ -1324,6 +1322,18 @@ public class AbsenceService {
       return true;
     }
     return false;
+  }
+
+  /**
+   * Il gruppo SMART è utilizzabile se la configurazione generale abilita lo smartworking e
+   * nessun codice del gruppo è scaduto: il codice è scaduto in alcune installazioni (CNR) e
+   * ancora in uso in altre (INAF).
+   */
+  private boolean isSmartworkingAvailable(GroupAbsenceType smart) {
+    if (!generalSettingDao.generalSetting().isEnableAutoconfigSmartworking()) {
+      return false;
+    }
+    return smart.getCategory().getAbsenceTypes().stream().noneMatch(AbsenceType::isExpired);
   }
 
   /**

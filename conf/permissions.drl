@@ -3222,6 +3222,7 @@ when
  				|| epasParam == EpasParam.ENABLE_TELEWORK_STAMPINGS_FOR_WORKTIME
  				|| epasParam == EpasParam.AGILE_WORK
  				|| epasParam == EpasParam.AGILE_WORK_OR_DISABLED_PEOPLE_ASSISTANCE
+ 				|| epasParam == EpasParam.SMARTWORKING
  				|| epasParam == EpasParam.PARENTAL_LEAVE_AND_CHILD_ILLNESS
  				|| epasParam == EpasParam.PARENTAL_LEAVE_FOR_FATHERS)
  				&& fieldValue == true) from $p.personConfigurations
