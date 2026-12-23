@@ -783,6 +783,9 @@ public class Synchronizations extends Controller {
     epasContract.setEndContract(perseoContract.getEndContract());
     epasContract.setTemporaryMissing(perseoContract.isTemporaryMissing());
     epasContract.setPerseoId(perseoContract.getPerseoId());
+    if (epasContract.getContractType() == null) {
+      epasContract.setContractType(perseoContract.getContractType());
+    }
 
     // TODO: update periods e ricalcoli!!!
 

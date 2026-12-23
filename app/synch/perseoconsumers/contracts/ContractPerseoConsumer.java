@@ -43,6 +43,7 @@ import lombok.extern.slf4j.Slf4j;
 import models.Contract;
 import models.Office;
 import models.Person;
+import models.enumerate.ContractType;
 import org.joda.time.LocalDate;
 import play.libs.WS;
 import play.libs.WS.HttpResponse;
@@ -226,6 +227,8 @@ public class ContractPerseoConsumer {
 
   /**
    * Conversione a oggetti epas. PerseoContract.
+   * Perseo non invia l'inquadramento: i contratti importati sono sempre di dipendenti strutturati
+   * TD o TI (#889).
    *
    * @param perseoContract da convertire
    * @return contract
@@ -241,6 +244,7 @@ public class ContractPerseoConsumer {
         ? new LocalDate(perseoContract.endContract) : null);
     contract.setTemporaryMissing(perseoContract.temporary);
     contract.setPerseoId(perseoContract.id);
+    contract.setContractType(ContractType.structured_public_administration);
     contract.setPerson(person);
 
     return contract;
