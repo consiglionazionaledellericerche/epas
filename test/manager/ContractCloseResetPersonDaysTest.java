@@ -50,6 +50,8 @@ public class ContractCloseResetPersonDaysTest extends UnitTest {
   private static ConsistencyManager consistencyManager;
   @Inject
   private static PersonDayDao personDayDao;
+  @Inject
+  private static PersonRecomputations personRecomputations;
 
   private PersonDay dirtyPersonDay(Person person, LocalDate date, int progressive) {
     PersonDay pd = new PersonDay(person, date, 0, -432, progressive);
@@ -94,5 +96,22 @@ public class ContractCloseResetPersonDaysTest extends UnitTest {
     assertReset(person, AFTER_CLOSE_1);
     // una seconda esecuzione non trova più nulla da azzerare
     assertEquals(0, consistencyManager.resetPersonDaysOutOfContract(person, BEGIN));
+  }
+
+  /**
+   * Il ricalcolo eseguito dopo la risposta azzera i giorni successivi alla fine del contratto
+   * letta quando viene eseguito: un ricalcolo partito prima che il contratto venisse accorciato
+   * può averli risalvati (#794).
+   */
+  @Test
+  public void recomputationAfterCommitResetsFollowingDays() {
+    Person person = h2Examples.normalEmployee(BEGIN, Optional.of(CLOSE));
+    dirtyPersonDay(person, AFTER_CLOSE_1, -432);
+    Contract contract = person.getContracts().get(0);
+
+    personRecomputations.recompute(new PersonRecomputations.Request(person.id, contract.id,
+        CLOSE, false, false));
+
+    assertReset(person, AFTER_CLOSE_1);
   }
 }

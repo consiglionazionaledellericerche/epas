@@ -82,12 +82,13 @@ jobs:
           path: ~/.ivy2
           key: ivy-${{ hashFiles('conf/dependencies.yml', 'jars/**') }}
       -
-        # Stessa immagine del Dockerfile (Play 1.5.3, JDK 11, python2), letta dalla sua
+        # Stessa immagine del Dockerfile (Play 1.9.0, JDK 11, python3), letta dalla sua
         # riga FROM: il digest è scritto in un solo posto. play autotest
         # esegue unit test, functional test e selenium su H2 in memoria. Esce con 1 se
         # trova test-result/result.failed, ma con 0 se non trova nessun risultato: per
-        # questo si controlla anche che esista result.passed. Anche play deps esce con 0
-        # quando non riesce a risolvere qualche dipendenza: si cerca il messaggio nel log.
+        # questo si controlla anche che esista result.passed. play deps esce con un errore
+        # quando non riesce a risolvere qualche dipendenza; il messaggio nel log si cerca
+        # comunque, come controllo in più.
         # Se la JVM termina con exit 0 prima di "Server is up and running", autotest resta
         # in attesa all'infinito: timeout lo interrompe prima del timeout del job, così
         # chown e l'archiviazione dei risultati vengono comunque eseguiti.

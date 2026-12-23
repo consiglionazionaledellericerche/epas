@@ -38,6 +38,12 @@
   	#{tabContent}	
   
   	#{tabContentItem id:'attivo', active:true}
+  	#{if vacationDelayClosed}
+  		#{alert color:'info'}
+  		<p>Il periodo per richiedere le ferie ${vacationDelayYear} prorogate è terminato.</p>
+  		#{/alert}
+  	#{/if}
+  	#{else}
   	#{b.buttons center:true}
   		<a class="btn btn-success" href="@{AbsenceRequests.blank('person':person, 'type':type)}">
     		<i class="fa fa-plus"></i> 
@@ -45,6 +51,7 @@
     		#{else}&{'AbsenceRequestType.' + type + '.blank'}#{/else}
   		</a>
   	#{/b.buttons}
+  	#{/else}
  	#{if myResults.isEmpty()}
  		#{alert color:'info'}
  		<p>Al momento non ci sono flussi di richiesta/comunicazione assenza in esecuzione.</p>

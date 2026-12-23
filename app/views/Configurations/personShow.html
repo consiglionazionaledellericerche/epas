@@ -25,7 +25,7 @@
 	    </tr>
 	  #{list items:currentConfiguration, as:'conf'}
 	    #{if conf.epasParam.general}
-	     #{if (!conf.epasParam.name.equals('covid_19') || templateUtility.enableCovid()) 
+	     #{if !conf.epasParam.hidden
 	     	&& (!conf.epasParam.name.equals('smartworking') || templateUtility.enableSmartworking())}
 	  	<tr>
 	  	  <td>#{secure.link @Configurations.personEdit(conf.id), 'data-async-modal':'#defaultModal'}

@@ -315,7 +315,7 @@ public class StampingManager {
       stamping.save();
 
       consistencyManager
-          .updatePersonSituation(stamping.getPersonDay().getPerson().id, 
+          .updatePersonSituationAfterStampings(stamping.getPersonDay().getPerson().id, 
           stamping.getPersonDay().getDate());
 
       notificationManager
@@ -445,7 +445,7 @@ public class StampingManager {
 
     // Ricalcolo
     if (recompute) {
-      consistencyManager.updatePersonSituation(person.id, personDay.getDate());
+      consistencyManager.updatePersonSituationAfterStampings(person.id, personDay.getDate());
     }
 
     return Optional.of(stamping);

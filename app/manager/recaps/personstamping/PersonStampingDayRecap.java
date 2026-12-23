@@ -89,13 +89,17 @@ public class PersonStampingDayRecap {
    * @param withProgressive      se calcolare il progressivo del giorno corrente uscendo in questo
    *                             momento: richiede la lettura dei giorni del mese per trovare il
    *                             giorno precedente.
+   * @param previousPersonDay    il giorno precedente (persistito) del mese, se già noto al
+   *                             chiamante: evita di rileggere i giorni del mese (#714). null se
+   *                             non è noto.
    */
   public PersonStampingDayRecap(PersonDayManager personDayManager,
       StampingTemplateFactory stampingTemplateFactory,
       StampTypeManager stampTypeManager, IWrapperFactory wrapperFactory,
       ConfigurationManager configurationManager, PersonDay personDay,
       int numberOfInOut, boolean considerExitingNow,
-      Optional<List<Contract>> monthContracts, boolean withProgressive) {
+      Optional<List<Contract>> monthContracts, boolean withProgressive,
+      PersonDay previousPersonDay) {
 
     this.personDay = personDay;
 
@@ -132,7 +136,8 @@ public class PersonStampingDayRecap {
       
       // se siamo nel caso di compute e se la persona è attiva effetto il que sera sera.
       personDayManager.queSeraSera(personDay, LocalDateTime.now(), 
-          withProgressive ? wrPersonDay.getPreviousForProgressive() : Optional.<PersonDay>absent(),
+          withProgressive ? previousForProgressive(previousPersonDay)
+              : Optional.<PersonDay>absent(),
           wttd.get(), 
           wrPersonDay.isFixedTimeAtWork(), lunchInterval, workInterval);
     } else { 
@@ -399,5 +404,17 @@ public class PersonStampingDayRecap {
     } else {
       return Optional.fromNullable(interval);
     }    
+  }
+
+  /**
+   * Il giorno precedente per il progressivo. Se il chiamante conosce già il giorno persistito
+   * precedente del mese lo usa come unico candidato, con gli stessi controlli (primo giorno del
+   * mese, inizializzazione, contratto), invece di rileggere i giorni del mese.
+   */
+  private Optional<PersonDay> previousForProgressive(PersonDay previousPersonDay) {
+    if (previousPersonDay != null && personDay.isPersistent()) {
+      wrPersonDay.setPreviousForProgressive(Optional.of(previousPersonDay));
+    }
+    return wrPersonDay.getPreviousForProgressive();
   }
 }

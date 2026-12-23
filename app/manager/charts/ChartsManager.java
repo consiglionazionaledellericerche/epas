@@ -413,18 +413,19 @@ public class ChartsManager {
         + recap.get().getRemainingMinutesCurrentYear() + ','
         + recap.get().getRemainingMinutesLastYear() + ',');
 
-    int workingTime = wtt.get().getWorkingTimeTypeDays().get(0).getWorkingTime();
-
+    // Il numero di riposi compensativi dei riepiloghi: i minuti divisi per il tempo del lunedì
+    // non tornano quando un riposo non toglie l'orario del giorno (allattamento, #846)
     int month = LocalDate.now().getMonthOfYear();
-    int riposiCompensativiMinuti = 0;
+    int riposiCompensativi = 0;
     for (int i = 1; i <= month; i++) {
       recap = wrapperFactory.create(contract.get())
           .getContractMonthRecap(new YearMonth(LocalDate.now().getYear(), i));
-      if (recap.isPresent()) {
-        riposiCompensativiMinuti += recap.get().getRiposiCompensativiMinuti();
+      // il contatore può essere nullo nei riepiloghi vecchi mai ricalcolati
+      if (recap.isPresent() && recap.get().getRecoveryDayUsed() != null) {
+        riposiCompensativi += recap.get().getRecoveryDayUsed();
       }
     }
-    out.append(Integer.toString(riposiCompensativiMinuti / workingTime));
+    out.append(Integer.toString(riposiCompensativi));
 
     out.close();
     return inputStream;

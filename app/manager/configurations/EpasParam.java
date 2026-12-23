@@ -17,11 +17,16 @@
 
 package manager.configurations;
 
+import com.google.common.base.CharMatcher;
 import com.google.common.base.Joiner;
 import com.google.common.base.Splitter;
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.net.InetAddresses;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import manager.configurations.EpasParam.EpasParamValueType.IpList;
@@ -529,7 +534,7 @@ public enum EpasParam {
       EpasParamCategory.FLOWS,
       EpasParamTimeType.GENERAL,
       EpasParamValueType.BOOLEAN,
-      EpasParamValueType.formatValue(false),
+      EpasParamValueType.formatValue(true),
       Lists.<RecomputationType>newArrayList(),
       Office.class),
 
@@ -919,7 +924,7 @@ public enum EpasParam {
       EpasParamCategory.INFORMATION_FLOWS,
       EpasParamTimeType.GENERAL,
       EpasParamValueType.BOOLEAN,
-      EpasParamValueType.formatValue(false),
+      EpasParamValueType.formatValue(true),
       Lists.<RecomputationType>newArrayList(),
       Office.class),
   
@@ -1131,6 +1136,48 @@ public enum EpasParam {
   }
 
   /**
+   * Verifica se il parametro è nascosto (#742): non viene mostrato nella pagina delle
+   * configurazioni della sede o della persona e non può essere modificato da nessuno. Il suo
+   * valore è fisso per tutti, non è più una scelta della singola sede oppure il parametro
+   * abilita codici di assenza scaduti (COVID19). SMARTWORKING non è nascosto: il codice SMART
+   * è ancora in uso in alcune installazioni (INAF), dove il parametro viene mostrato se è
+   * abilitato nella configurazione generale (enableAutoconfigSmartworking).
+   */
+  public boolean isHidden() {
+    switch (this) {
+      case ENABLE_MISSIONS_INTEGRATION:
+      case NUMBER_OF_VIEWING_COUPLE:
+      case DATE_START_MEAL_TICKET:
+      case ENABLE_FLOWS:
+      case ENABLE_INFORMATION_FLOWS:
+      case COVID_19:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /**
+   * Verifica se il parametro può essere modificato solo dagli amministratori di sistema
+   * (ruoli DEVELOPER e ADMIN) (#742). Gli altri utenti ne vedono il valore senza poterlo
+   * cambiare. Tra questi gli indirizzi IP abilitati alla timbratura web, al posto del limite
+   * di 3 indirizzi per sede introdotto con #839.
+   */
+  public boolean isSystemUsersEditOnly() {
+    switch (this) {
+      case ADDRESSES_ALLOWED:
+      case EXPIRY_VACATION_PAST_YEAR:
+      case MONTH_EXPIRY_RECOVERY_DAYS_13:
+      case MONTH_EXPIRY_RECOVERY_DAYS_49:
+      case MAX_RECOVERY_DAYS_13:
+      case MAX_RECOVERY_DAYS_49:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /**
    * Categorizzazione dei parametri di ePAS.
    */
   public enum EpasParamCategory {
@@ -1195,15 +1242,36 @@ public enum EpasParam {
      * Rappresenta una lista di IP.
      */
     public static class IpList {
-      public List<String> ipList;
 
-      // TODO: validation
+      public List<String> ipList;
 
       /**
        * Costruttore.
        */
       public IpList(List<String> ipList) {
         this.ipList = ipList;
+      }
+
+      /**
+       * Indica se il valore è un singolo indirizzo IPv4 o IPv6 valido: sono esclusi sottoreti
+       * (CIDR), caratteri jolly, indirizzi incompleti e identificativi di zona IPv6.
+       *
+       * @param address il valore da verificare
+       * @return true se è un indirizzo IP valido
+       */
+      public static boolean isValidAddress(String address) {
+        return address != null && !address.contains("%")
+            && InetAddresses.isInetAddress(address);
+      }
+
+      /**
+       * Gli elementi della lista che non sono indirizzi IP validi.
+       *
+       * @return gli elementi non validi, nell'ordine in cui compaiono
+       */
+      public List<String> invalidAddresses() {
+        return ipList.stream().filter(address -> !isValidAddress(address))
+            .collect(Collectors.toList());
       }
 
       @Override
@@ -1216,6 +1284,8 @@ public enum EpasParam {
     public static final String LOCALTIME_INTERVAL_SEPARATOR = "-";
     public static final String LOCALTIME_FORMATTER = "HH:mm";
     public static final String IP_LIST_SEPARATOR = ",";
+    private static final CharMatcher IP_LIST_SPLITTER =
+        CharMatcher.is(',').or(CharMatcher.whitespace());
 
     /**
      * Converte il tipo primitivo nella formattazione string.
@@ -1296,9 +1366,9 @@ public enum EpasParam {
           case EMAIL:
             return value;
           case IP_LIST:
-            return new IpList(
-                Splitter.on(IP_LIST_SEPARATOR)
-                .trimResults().omitEmptyStrings().splitToList(value.trim()));
+            // Gli indirizzi sono separati da virgole, spazi o a capo; i duplicati sono ignorati
+            return new IpList(ImmutableList.copyOf(new LinkedHashSet<>(
+                Splitter.on(IP_LIST_SPLITTER).omitEmptyStrings().splitToList(value))));
           case INTEGER:
             return Integer.parseInt(value);
           case BOOLEAN:

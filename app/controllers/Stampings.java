@@ -549,7 +549,8 @@ public class Stampings extends Controller {
     final PersonDay personDay = stamping.getPersonDay();
     stampingManager.deleteStamping(stamping);
 
-    consistencyManager.updatePersonSituation(personDay.getPerson().id, personDay.getDate());
+    consistencyManager.updatePersonSituationAfterStampings(personDay.getPerson().id,
+        personDay.getDate());
 
     flash.success("Timbratura rimossa correttamente.");
 
@@ -587,8 +588,8 @@ public class Stampings extends Controller {
 
     stamp.save();
 
-    consistencyManager
-    .updatePersonSituation(stamp.getPersonDay().getPerson().id, stamp.getPersonDay().getDate());
+    consistencyManager.updatePersonSituationAfterStampings(stamp.getPersonDay().getPerson().id,
+        stamp.getPersonDay().getDate());
 
     flash.success("Aggiornata timbratura del %s di %s.", stamp.getDate().toString("dd/MM/YYYY"),
         stamp.getPersonDay().getPerson().fullName());

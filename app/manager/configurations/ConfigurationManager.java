@@ -27,6 +27,7 @@ import com.querydsl.jpa.JPQLQuery;
 import com.querydsl.jpa.JPQLQueryFactory;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import dao.ConfigurationDao;
+import dao.GeneralSettingDao;
 import dao.OfficeDao;
 import dao.PersonDao;
 import it.cnr.iit.epas.DateInterval;
@@ -72,6 +73,7 @@ public class ConfigurationManager {
   private final OfficeDao officeDao;
   private final PersonDao personDao;
   private final ConfigurationDao configurationDao;
+  private final GeneralSettingDao generalSettingDao;
 
   /**
    * Default constructor per l'injection.
@@ -79,12 +81,13 @@ public class ConfigurationManager {
   @Inject
   ConfigurationManager(JPQLQueryFactory queryFactory, Provider<EntityManager> emp,
       PeriodManager periodManager, OfficeDao officeDao, PersonDao personDao,
-      ConfigurationDao configurationDao) {
+      ConfigurationDao configurationDao, GeneralSettingDao generalSettingDao) {
     this.queryFactory = new JPAQueryFactory(emp);
     this.periodManager = periodManager;
     this.officeDao = officeDao;
     this.personDao = personDao;
     this.configurationDao = configurationDao;
+    this.generalSettingDao = generalSettingDao;
   }
 
   /**
@@ -322,12 +325,21 @@ public class ConfigurationManager {
    * Verifica se l'utente può modificare il parametro di configurazione della persona.
    * Il limite personale di lavoro agile è modificabile solo dagli amministratori di sistema
    * e dai gestori dell'anagrafica.
+   * I parametri nascosti non sono modificabili da nessuno (#742), come il parametro
+   * SMARTWORKING se la configurazione generale non ne abilita la visualizzazione.
    *
    * @param configuration la configurazione della persona
    * @param user l'utente
    * @return true se l'utente può modificare il parametro, false altrimenti.
    */
   public boolean isEditableBy(PersonConfiguration configuration, User user) {
+    if (configuration.getEpasParam().isHidden()) {
+      return false;
+    }
+    if (configuration.getEpasParam() == EpasParam.SMARTWORKING
+        && !generalSettingDao.generalSetting().isEnableAutoconfigSmartworking()) {
+      return false;
+    }
     if (!configuration.getEpasParam().equals(EpasParam.AGILE_WORK_MONTHLY_LIMIT)) {
       return true;
     }

@@ -75,7 +75,7 @@ import models.TotalOvertime;
 import models.dto.HolydaysWorkingTimeSituation;
 import models.dto.TimeTableDto;
 import models.enumerate.CalculationType;
-import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.joda.time.LocalDate;
 import org.joda.time.LocalTime;
 import org.joda.time.YearMonth;

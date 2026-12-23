@@ -96,9 +96,8 @@ public class GeneralSetting extends BaseModel {
   
   private boolean enableIllnessFlow = false;
   
-  // Parametro per abilitazione visualizzazione parametro covid19
-  private boolean enableAutoconfigCovid19 = false;
-  
+  // Abilita la visualizzazione del parametro della persona per l'auto inserimento del codice
+  // SMART, usato solo in alcune installazioni (INAF)
   private boolean enableAutoconfigSmartworking = false;
   
   /**

@@ -4,12 +4,205 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.49.1] 2026-12-21
 ### Changed
+  - Contratti: dopo il salvataggio di un contratto, delle sue date, dei suoi periodi (tipo orario,
+    orario personalizzato, fascia obbligatoria, piano ferie, profilo di timbratura) e dei dati
+    iniziali, dopo l'inserimento di una nuova persona e dopo il cambio di tipo orario per tutta la
+    sede, il ricalcolo delle giornate e dei riepiloghi avviene dopo la risposta, in un job con una
+    propria transazione, invece che nella richiesta. Per ogni persona c'è al più un ricalcolo alla
+    volta e i ricalcoli contemporanei sono al più 2 (parametro `recomputation.jobs`).
+    Il cartellino avvisa quando il ricalcolo della persona è ancora in corso e quando l'ultimo
+    ricalcolo non è riuscito (#794).
+  - Parametri: dopo la modifica di un parametro della sede o della persona, e dopo la copia dei
+    parametri da un'altra sede, il ricalcolo delle persone avviene dopo la risposta, una persona
+    alla volta e ciascuna con una propria transazione, con la stessa coda dei ricalcoli dei
+    contratti. La pagina dei parametri della sede indica quante persone hanno ancora un ricalcolo
+    in corso (#732).
+  - Situazione ferie della sede: l'inserimento, la modifica e la cancellazione delle timbrature
+    (dal cartellino, dai lettori badge, dalla timbratura web e via REST) non svuotano più la
+    situazione ferie in cache della persona, che una timbratura non può cambiare. La pagina della
+    situazione ferie trova in cache molte più persone e si carica più velocemente (#711).
+  - Inserimento e richieste di assenza più veloci, con gli stessi risultati (#712):
+    - la simulazione di un inserimento su più giorni legge le assenze una sola volta per ogni
+      intervallo, invece che a ogni giorno;
+    - i gruppi di assenza abilitati per la persona sono letti con una sola query;
+    - nelle richieste di ferie la situazione ferie riusa la catena già calcolata, e nelle
+      richieste di riposo compensativo i riposi usati sono contati con una query invece di
+      costruire il riepilogo del mese.
+  - Cartellino mensile: meno query, con gli stessi risultati (#714):
+    - le assenze da recuperare sono lette con una sola query insieme a giorno, codice e
+      variazioni orarie; prima servivano due query in più per ogni assenza (con 12 assenze da
+      recuperare il cartellino passa da 37 a 13 query);
+    - viene letto solo il riepilogo del contratto del mese, invece di tutti i riepiloghi del
+      contratto;
+    - il progressivo di oggi usa il giorno precedente già caricato invece di rileggere i giorni
+      del mese.
+### Fixed
+  - Parametri della persona: ripristinato il parametro per l'auto inserimento del codice SMART
+    (SMARTWORKING) con la relativa opzione della configurazione generale, tolti con la 2.47.0.
+    Il codice SMART è scaduto solo in alcune installazioni: in altre (INAF) è ancora in uso.
+    Evoluzione 237: dove il codice SMART non è scaduto l'opzione della configurazione generale
+    torna attiva e il parametro torna attivo per le persone per cui l'aveva disattivato
+    l'evoluzione 235 (#742).
+    Il valore che l'opzione aveva prima della 235 non è recuperabile: nelle installazioni in cui
+    il codice SMART non è scaduto ma l'opzione era spenta va rispenta a mano dalla
+    configurazione generale. Rispegnerla non disattiva il parametro delle persone riattivato
+    dall'evoluzione 237: per toglierlo bisogna disattivare il parametro per le persone
+    interessate con l'opzione ancora accesa, e poi spegnerla.
+
+## [2.49.0] 2026-12-21
+### Fixed
+  - Ricalcolo della situazione di una persona, per esempio al salvataggio di un contratto con inizio
+    molto nel passato: è molto più veloce sui periodi lunghi, con gli stessi risultati. Su una copia
+    del database di produzione il ricalcolo di un contratto di 8 anni passa da circa 6 minuti a
+    circa 20 secondi (#794).
+  - Fascia oraria obbligatoria: nello stesso giorno non vengono più inseriti più permessi brevi (PB)
+    quando il controllo della fascia parte più volte insieme; i PB doppi già presenti vengono
+    rimossi al successivo controllo del giorno (#647).
+  - Menu dei flussi di lavoro: il numero sul menu conta solo le richieste da approvare delle voci
+    che l'utente vede; per esempio non conta più le richieste di telelavoro quando i flussi
+    informativi della sede sono disattivati (#725).
+  - Importazione delle assenze da Attestati: vengono importati anche il lavoro agile (L-AGILE e
+    39LA, con il codice con buono pasto se valido alla data) e i codici che in Attestati hanno un
+    codice diverso da quello di ePAS (per esempio 245 e VAC-19). I codici che coprono l'intera
+    giornata si importano solo nei giorni senza assenze o timbrature in ePAS, e le assenze scartate
+    vengono scritte nel log (#864).
+  - Competenze: l'inserimento e la modifica di una competenza con anno o mese non validi rispondono
+    con un errore 400 invece di un errore 500, e la pagina di inserimento di una nuova competenza
+    non va più in errore (#760).
+  - Inserimento assenze: un gruppo con tutti i codici scaduti alla data (per esempio la proroga
+    delle ferie di un anno passato) non dà più errore 500. L'elenco dei gruppi non propone quelli
+    senza codici utilizzabili alla data e, se il gruppo è comunque selezionato, il riepilogo
+    dell'inserimento ne segnala la scadenza (#745).
+  - Richieste di ferie prorogate: scaduto il codice di proroga non si può più avviare una nuova
+    richiesta, e una richiesta con un codice non valido il giorno di inizio non si salva né si
+    approva, invece di dare errore (#749).
+  - Richieste di assenza: aprire una richiesta incompleta non dà più errore 500. Se mancano la
+    persona, il tipo o il gruppo di assenza la risposta è 400; se mancano le date, anche per le
+    ferie prorogate, il form viene ripresentato (#843).
+
+## [2.48.0] 2026-12-17
+### Changed
+  - Timbratura web: gli indirizzi IP abilitati della sede possono essere modificati solo dagli
+    amministratori di sistema, al posto del limite di 3 indirizzi per sede introdotto con #839;
+    l'amministratore tecnico della sede continua a vederli e a poter abilitare o disabilitare la
+    timbratura web. L'evoluzione 236 ripristina dallo storico della configurazione gli indirizzi
+    tolti dall'evoluzione 232, solo per le sedi in cui il parametro non è stato modificato dopo; le
+    voci che non sono indirizzi IP singoli (sottoreti, caratteri jolly, indirizzi incompleti)
+    restano escluse, perché la timbratura web non le ha mai riconosciute.
+
+### Fixed
+  - Inserimento assenze: la pagina non va più in errore 500 se il dipendente non ha una
+    configurazione valida per i parametri ENABLE_632_CODE o ENABLE_633_CODE; un parametro mancante
+    vale come disabilitato (#842).
+  - Periodi del contratto: nella fascia oraria obbligatoria, nell'orario di lavoro personalizzato e
+    nel tipo orario la data di inizio è obbligatoria. Prima, senza data di inizio, i primi due
+    salvataggi davano errore 500 e il terzo riusciva applicando il tipo orario a un intervallo
+    sbagliato (#834).
+  - Fusione di un contratto con il precedente: non dà più errore se il contratto fuso non è l'ultimo
+    della persona e conserva i buoni pasto e gli orari di lavoro del contratto fuso, che prima
+    venivano cancellati. L'ultimo orario di lavoro del contratto precedente termina il giorno prima
+    dell'inizio del contratto fuso (#862).
+  - Dopo il login gli utenti con ruoli amministrativi solo su sedi chiuse ricevevano un errore 500
+    su ogni pagina: ora il menu usa la sede della persona collegata all'utente e le pagine con la
+    scelta della persona aperte su sé stessi non vanno in errore quando non ci sono persone da
+    proporre (#833).
+  - Ferie e permessi legge: quando il piano ferie cambia durante l'anno, le assenze che riducono
+    la maturazione (ad esempio malattia del figlio senza retribuzione o aspettativa) si imputano
+    al piano ferie in cui sono state prese, invece di sommarle tutte a partire dalla fine
+    dell'anno. Ogni piano ferie viene ridotto solo dalle sue assenze e i giorni che non bastano
+    ad azzerare un periodo di maturazione non passano all'altro piano. Con un solo piano ferie
+    nell'anno il calcolo non cambia. L'integrazione al minimo annuale prevista quando il cambio
+    di piano fa maturare meno giorni del piano più basso non viene tolta dalle riduzioni, salvo
+    che le assenze coprano tutto l'anno. La colonna "Giorni riduzione" del riepilogo ferie
+    mostra i giorni imputati a ogni periodo.
+
+## [2.47.0] 2026-12-15
+### Changed
+  - Timbratura web: ogni sede può abilitare al massimo 3 indirizzi IP. Al salvataggio sono
+    accettati solo indirizzi IPv4 o IPv6 singoli (niente sottoreti, caratteri jolly o indirizzi
+    incompleti), separati da virgole, spazi o a capo, senza duplicati; il limite non vale per
+    gli amministratori di sistema. L'evoluzione 232 normalizza le liste esistenti tenendo i
+    primi 3 indirizzi validi di ogni sede; il valore precedente resta nello storico della
+    configurazione (#839).
+  - Nella pagina dei parametri di configurazione della sede non compaiono più, e non possono
+    essere modificati da nessuno, i parametri che non sono più una scelta della singola sede
+    (#742):
+    - integrazione con la piattaforma Missioni, sempre abilitata;
+    - numero di colonne di entrata/uscita da visualizzare, sempre 2;
+    - flusso di richiesta assenza e flussi informativi, sempre abilitati, anche per le nuove
+      sedi;
+    - data di inizio della gestione dei ticket restaurant, che mantiene il valore attuale.
+  - I parametri annuali sulla fruizione delle ferie e dei riposi compensativi dell'anno
+    precedente (giorno massimo per le ferie, mese massimo per i residui e numero massimo di
+    giorni di recupero per i livelli I-III e IV-VIII) restano visibili ma possono essere
+    modificati solo dagli amministratori di sistema (#742).
+  - Nella pagina dei parametri di configurazione della persona non compaiono più, e non possono
+    essere modificati da nessuno, gli auto inserimenti per l'emergenza COVID-19 e per lo
+    smartworking, i cui codici sono scaduti nel 2022 e nel 2021: vengono disattivati per tutti.
+    Sono state rimosse anche le due opzioni della configurazione generale che ne abilitavano la
+    visualizzazione (#742).
+### Fixed
+  - Buoni pasto: l'evoluzione 233 riporta a `electronic` il tipo di blocchetto predefinito
+    delle sedi che avevano "false", il vecchio valore predefinito del parametro, e le nuove
+    sedi ricevono `electronic` (#775). La modifica è registrata nello storico delle
+    configurazioni. Per gli utenti associati a una persona, in queste sedi la gestione dei
+    buoni pasto passa all'interfaccia dei buoni elettronici (report Repas, schede dei buoni
+    elettronici), come già avveniva per i buoni inviati ad Attestati; le sedi con buoni
+    cartacei devono impostare il parametro "Tipologia blocchetti buoni pasto" della sede.
+  - Nelle sedi con il flusso di richiesta assenza attivo la pagina di accesso negato era
+    mostrata come semplice testo "Access forbidden": il menu dei flussi falliva quando
+    l'utente corrente non era ancora disponibile alla pagina (#742).
+  - I dipendenti potevano accedere all'inserimento delle proprie assenze anche senza alcun
+    parametro di auto inserimento attivo: alla regola dei permessi bastava che la
+    configurazione esistesse. Ora serve almeno un parametro attivo, compresi il lavoro agile
+    e i congedi parentali, prima abilitati solo grazie a questo errore (#742).
+
+## [2.46.0] - 2026-12-09
+### Changed
+  - Aggiornato log4j2 dalla 2.23.1 di Play 1.9 alla 2.26.1 (log4j-api, log4j-core,
+    log4j-slf4j2-impl e log4j-1.2-api), per le CVE segnalate da Trivy; i jar di Play sono
+    rimossi dall'immagine docker (#763).
+  - Lombok è aggiunto come javaagent del compilatore di play dal modulo locale
+    jars/lombok-agent, con il jar di lib/ della versione dichiarata in conf/dependencies.yml,
+    al posto del modulo play-codeborne/lombok 1.2.5 (fermo a Play 1.4, con lombok 1.16.12,
+    scaricato da repo.codeborne.com). Con le classi precompilate dell'immagine docker l'agent
+    non viene più caricato; le run configuration di play eclipsify lo includono da sole e la
+    riga %dev.jvm.memory di application.conf non serve più (#762).
   - `docker-compose.yml` e installazione con Ansible: l'immagine è
     `consiglionazionalericerche/epas:stable` (ultima release) invece di quella senza tag
     (`latest`, ultimo commit di `main`). Le installazioni esistenti non cambiano finché non si
     modifica il proprio `docker-compose.yml` (#815).
+  - Aggiornato Play Framework dalla 1.5.3 alla 1.9.0 (Hibernate 5.6.5, log4j2, Groovy 3, script
+    in python3), sempre su Java 11. La nuova immagine docker di base è
+    ghcr.io/criluc/play1:1.9.0-temurin-11-patched, con le patch per l'attributo SameSite dei
+    cookie e per la copia dei moduli di play deps --forProd: chi sviluppa con un play locale
+    deve usare il play-1.9.0.jar dell'immagine (README_DEVELOPERS.md). Il modulo fastergt,
+    non più mantenuto, è corretto per Play 1.9 e incluso nel repository (jars/fastergt-patch)
+    (#758).
+  - La configurazione dei log passa a log4j2 (conf/log4j2.dev.xml, conf/log4j2.prod.xml e il
+    template docker_conf/log4j2.prod.xml): le variabili del docker (LOG_LEVEL, APPENDERS,
+    GRAYLOG_*) restano le stesse, ma chi usava un file log4j.prod.properties personalizzato deve
+    riscriverlo in formato log4j2. L'appender graylog2 usa il GelfLayout di log4j2 al posto di
+    gelfj: restano i campi source, environment, tag, logger, thread e user; FATAL ha level 1
+    invece di 0, message contiene il testo completo senza stack trace e full_message solo lo
+    stack trace delle eccezioni; mancano facility, file, line e timestampMs e il prefisso tcp:
+    in GRAYLOG_HOST non è più riconosciuto (docs/sysadmin/configurazioneLog.rst). La nuova
+    variabile GRAYLOG_PROTOCOL sceglie UDP (default, come finora) o TCP, che richiede un input
+    GELF TCP su graylog; su UDP i messaggi oltre la dimensione di un pacchetto vengono scartati,
+    su TCP senza input attivo la scrittura dei log può bloccarsi fino a 30 secondi. Valori non
+    validi delle variabili dei log impediscono l'avvio (#758).
+  - Immagine Docker `latest` (ultimo commit di `main`): oltre che a ogni push su `main` viene
+    ricostruita ogni lunedì, o con l'avvio manuale del workflow, con i pacchetti di sistema
+    aggiornati, e ripubblicata solo se sono cambiati i pacchetti o il commit. Prima restava
+    con i pacchetti del giorno dell'ultimo push (#816).
+  - CI più veloce: nel Dockerfile le dipendenze di Play sono risolte in un layer che dipende
+    solo da `conf/dependencies.yml` e `jars/`, preso dalla cache dei layer nei job `e2e` e
+    Trivy; la scansione Trivy ricostruisce sempre i pacchetti di sistema (`apt-get upgrade`).
+    Il browser di Playwright è in cache e sulle PR che cambiano solo la documentazione
+    `autotest` ed `e2e` sono saltati, così come su quelle che aggiornano solo la versione
+    (`VERSION`, `publiccode.yml`, `CHANGELOG.md`) (#824).
 ### Fixed
   - Modifica delle date di un contratto dalla pagina del contratto: la conferma confrontava le
     date inviate con se stesse invece che con quelle salvate, quindi diceva sempre che non
@@ -17,6 +210,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     contratto nel passato. Ora il ricalcolo parte dalla data giusta, compresa la giornata di oggi
     quando l'inizio è spostato a oggi o si proroga un contratto che finiva oggi; se cambiano sia
     l'inizio sia la fine si ricalcola dalla prima delle due date (#770).
+  - Riepiloghi mensili e riposi compensativi per chiusura ente (91CE): un ricalcolo che parte
+    da un mese passato considerava le ore recuperate solo nel primo mese ricalcolato e
+    sovrastimava il residuo dei mesi successivi. Con due contratti nello stesso mese le ore
+    recuperate erano addebitate a entrambi invece che al contratto in vigore nel giorno del
+    recupero (o, dopo la fine dell'ultimo contratto, a quest'ultimo). Un riepilogo ricostruito
+    due volte nella stessa operazione (per esempio dividendo un contratto) sommava di nuovo i
+    valori della prima ricostruzione, fra cui le ore recuperate e il saldo del mese (#828).
+  - Utente in sessione disattivato o non più presente: ogni pagina dava errore 500
+    (NullPointerException nei controlli dei permessi) finché la sessione restava aperta. Ora la
+    sessione viene chiusa e il cookie rememberme rimosso; con un accesso SSO si passa dal logout
+    del provider e si torna alla pagina di login con il messaggio "Utente non abilitato
+    all'accesso a ePAS", negli altri casi (e per le richieste ajax) la risposta è 403. Un nuovo
+    login SSO usa l'utente del token appena ricevuto anche se in sessione era rimasto quello
+    precedente (#802).
 
 ## [2.45.1] - 2026-12-04
 ### Added
@@ -28,12 +235,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     inferiore a un'altra già pubblicata. La documentazione indica `stable` per le
     installazioni in produzione e `latest` (ultimo commit di `main`) per sviluppo e prove;
     avverte di non passare mai a un'immagine più vecchia di quella in uso (#815).
-  - CI più veloce: nel Dockerfile le dipendenze di Play sono risolte in un layer che dipende
-    solo da `conf/dependencies.yml` e `jars/`, preso dalla cache dei layer nei job `e2e` e
-    Trivy; la scansione Trivy ricostruisce sempre i pacchetti di sistema (`apt-get upgrade`).
-    Il browser di Playwright è in cache e sulle PR che cambiano solo la documentazione
-    `autotest` ed `e2e` sono saltati, così come su quelle che aggiornano solo la versione
-    (`VERSION`, `publiccode.yml`, `CHANGELOG.md`) (#824).
   - La richiesta di ferie prorogate (VACATION_DELAY_REQUEST) usa il codice 31_2025 per le ferie
     2025, richiedibili per i giorni del 2027; le richieste già fatte con il 31_2024 restano
     associate al gruppo della proroga 2024.
@@ -139,9 +340,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
   - Cache di Play: `conf/ehcache.xml` porta gli elementi in memoria da 10.000 a 50.000;
     le situazioni ferie in cache non contengono più l'entità del contratto (#711).
+  - Content Security Policy: le view non usano più handler javascript inline negli attributi
+    (onclick, onchange, onload), che in modalità enforce non sarebbero eseguiti. I selettori di
+    giorno, persona e sede del menu e il caricamento degli allegati dei parametri usano
+    `data-autosubmit`, i pulsanti Indietro `data-history-back`, le conferme della conversione
+    103BP e 103RT `data-confirm`; l'orologio della timbratura web è in `clock.js` (#778).
+  - Pagine di errore 403, 404 e 500: l'icona di avviso è un SVG nella pagina invece di
+    un'immagine in http da icons.iconarchive.com, che la Content Security Policy non ammette (#778).
 ### Removed
   - `RemoveInvalidStampingsJob`, mai usato: non calcolava la validità delle timbrature e
     avrebbe cancellato tutte quelle del periodo (#669).
+  - Le view `save.html` di Competences, Persons e Stampings, mai mostrate (#778).
 ### Security
   - Le azioni che modificano dati (cancellazioni, approvazioni, salvataggi, sincronizzazioni)
     non sono più eseguibili con una richiesta GET, cioè con un semplice link anche da un altro

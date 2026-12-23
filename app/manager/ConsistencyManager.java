@@ -37,10 +37,12 @@ import helpers.jpa.AfterCommitJobs;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import javax.inject.Inject;
+import javax.persistence.EntityManager;
 import manager.cache.StampTypeManager;
 import manager.configurations.ConfigurationManager;
 import manager.configurations.EpasParam;
@@ -52,7 +54,6 @@ import models.ContractMonthRecap;
 import models.Office;
 import models.Person;
 import models.PersonDay;
-import models.PersonOffice;
 import models.PersonShiftDay;
 import models.PersonalWorkingTime;
 import models.StampModificationType;
@@ -66,6 +67,12 @@ import models.absences.GroupAbsenceType;
 import models.absences.definitions.DefaultGroup;
 import models.base.IPropertiesInPeriodOwner;
 import models.enumerate.MealTicketBehaviour;
+import org.hibernate.FlushMode;
+import org.hibernate.Session;
+import org.hibernate.engine.spi.EntityEntry;
+import org.hibernate.engine.spi.PersistenceContext;
+import org.hibernate.engine.spi.SessionImplementor;
+import org.hibernate.proxy.HibernateProxy;
 import org.joda.time.LocalDate;
 import org.joda.time.LocalDateTime;
 import org.joda.time.LocalTime;
@@ -156,9 +163,11 @@ public class ConsistencyManager {
    * @param user utente loggato
    * @param fromDate dalla data
    * @param onlyRecap se si vuole aggiornare solo i riepiloghi
+   * @return la promise che si completa quando sono terminati i ricalcoli di tutte le persone
+   *     (i ricalcoli sono eseguiti in job separati: chi deve attenderli chiami get()).
    */
-  public void fixPersonSituation(Optional<Person> person, Optional<User> user, LocalDate fromDate,
-      boolean onlyRecap) {
+  public Promise<List<Void>> fixPersonSituation(Optional<Person> person, Optional<User> user,
+      LocalDate fromDate, boolean onlyRecap) {
 
     Set<Office> offices = user.isPresent() ? secureManager.officesWriteAllowed(user.get())
         : Sets.newHashSet(officeDao.getAllOffices());
@@ -195,8 +204,9 @@ public class ConsistencyManager {
       }.now());
 
     }
-    Promise.waitAll(results);
-    log.info("Conclusa procedura FixPersonsSituation con parametri!");
+    log.info("Avviata procedura FixPersonsSituation con parametri per {} persone",
+        personList.size());
+    return Promise.waitAll(results);
   }
 
   /**
@@ -240,7 +250,7 @@ public class ConsistencyManager {
    * @param from data dalla quale effettuare i ricalcoli
    */
   public void updatePersonRecaps(Long personId, LocalDate from) {
-    updatePersonSituationEngine(personId, from, Optional.<LocalDate>absent(), true);
+    updatePersonSituationEngine(personId, from, Optional.<LocalDate>absent(), true, true);
   }
 
   /**
@@ -250,7 +260,23 @@ public class ConsistencyManager {
    * @param from data dalla quale effettuare i ricalcoli
    */
   public void updatePersonSituation(Long personId, LocalDate from) {
-    updatePersonSituationEngine(personId, from, Optional.<LocalDate>absent(), false);
+    updatePersonSituationEngine(personId, from, Optional.<LocalDate>absent(), false, true);
+  }
+
+  /**
+   * Aggiorna la situazione della persona a partire dalla data from dopo una modifica alle sole
+   * timbrature. La situazione ferie in cache resta valida e non viene ricalcolata: dipende da
+   * assenze, contratti, piani ferie, figli e inizializzazioni, che una timbratura non cambia.
+   * Il ricalcolo dei giorni tocca solo i permessi brevi (PB) e i minuti delle assenze che
+   * riducono lo straordinario, che non contano per le ferie (#711). La cache viene comunque
+   * svuotata se la scan delle assenze corregge dei completamenti, cancellando o creando
+   * assenze.
+   *
+   * @param personId id della persona
+   * @param from data dalla quale effettuare i ricalcoli
+   */
+  public void updatePersonSituationAfterStampings(Long personId, LocalDate from) {
+    updatePersonSituationEngine(personId, from, Optional.<LocalDate>absent(), false, false);
   }
 
   /**
@@ -262,7 +288,8 @@ public class ConsistencyManager {
   public void updateContractSituation(Contract contract, LocalDate from) {
 
     LocalDate to = wrapperFactory.create(contract).getContractDatabaseInterval().getEnd();
-    updatePersonSituationEngine(contract.getPerson().id, from, Optional.fromNullable(to), false);
+    updatePersonSituationEngine(contract.getPerson().id, from, Optional.fromNullable(to), false,
+        true);
   }
 
   /**
@@ -274,7 +301,8 @@ public class ConsistencyManager {
   public void updateContractRecaps(Contract contract, LocalDate from) {
 
     LocalDate to = wrapperFactory.create(contract).getContractDatabaseInterval().getEnd();
-    updatePersonSituationEngine(contract.getPerson().id, from, Optional.fromNullable(to), true);
+    updatePersonSituationEngine(contract.getPerson().id, from, Optional.fromNullable(to), true,
+        true);
   }
 
   /**
@@ -296,12 +324,7 @@ public class ConsistencyManager {
       //La relazione con le persone è periodicizzata: vanno ricalcolate tutte le persone
       //che afferiscono alla sede in un qualsiasi momento a partire da recomputeFrom,
       //comprese quindi quelle che nel frattempo sono state trasferite altrove.
-      personToRecompute = ((Office) target).getPersonOffices().stream()
-          .filter(personOffice -> personOffice.getEndDate() == null
-              || !personOffice.getEndDate().isBefore(recomputeFrom))
-          .map(PersonOffice::getPerson)
-          .distinct()
-          .collect(Collectors.toList());
+      personToRecompute = ((Office) target).getPersonsSince(recomputeFrom);
     } else if (target instanceof Person) {
       personToRecompute.add((Person) target);
     }
@@ -320,7 +343,7 @@ public class ConsistencyManager {
 
 
   private void updatePersonSituationEngine(Long personId, LocalDate from, Optional<LocalDate> to,
-      boolean updateOnlyRecaps) {
+      boolean updateOnlyRecaps, boolean updateVacations) {
 
     final Person person = personDao.fetchPersonForComputation(personId, Optional.fromNullable(from),
         Optional.<LocalDate>absent());
@@ -341,14 +364,14 @@ public class ConsistencyManager {
     }
     LocalDate date = personFirstDateForEpasComputation(person, Optional.fromNullable(from));
 
-    List<PersonDay> personDays = personDayDao.getPersonDayInPeriod(person, date,
-        Optional.fromNullable(lastPersonDayToCompute));
-
-    // Costruire la tabella hash
+    // I person day sono caricati un mese alla volta e, a ogni cambio di mese, quelli già
+    // ricalcolati vengono tolti dal contesto di persistenza: ogni save() fa un flush, che
+    // controlla tutte le entità del contesto, e con tutti i giorni del periodo caricati il tempo
+    // del ricalcolo cresceva con il quadrato dei giorni (#794).
     HashMap<LocalDate, PersonDay> personDaysMap = Maps.newHashMap();
-    for (PersonDay personDay : personDays) {
-      personDaysMap.put(personDay.getDate(), personDay);
-    }
+    // Le entità che il chiamante aveva già nel contesto restano gestite.
+    final Set<Object> callerEntities = managedEntities();
+    final List<PersonDay> computedPersonDays = Lists.newArrayList();
 
     log.trace("... fetch dei dati conclusa, inizio dei ricalcoli.");
 
@@ -356,7 +379,14 @@ public class ConsistencyManager {
     
     if (!updateOnlyRecaps) {
 
+      boolean firstDay = true;
       while (!date.isAfter(lastPersonDayToCompute)) {
+
+        if (firstDay || date.getDayOfMonth() == 1) {
+          releaseComputedPersonDays(computedPersonDays, previous, callerEntities);
+          loadMonthPersonDays(person, date, lastPersonDayToCompute, personDaysMap);
+          firstDay = false;
+        }
 
         if (!wrPerson.isActiveInDay(date)) {
           date = date.plusDays(1);
@@ -382,6 +412,7 @@ public class ConsistencyManager {
         populatePersonDay(wrPersonDay);
 
         previous = personDay;
+        computedPersonDays.add(personDay);
         date = date.plusDays(1);
       }
 
@@ -392,13 +423,18 @@ public class ConsistencyManager {
     populateContractMonthRecapByPerson(person, new YearMonth(from));
 
     // (4) Scan degli errori sulle assenze
-    absenceService.scanner(person, from);
+    final boolean absencesFixed = scanWithoutAutoFlush(person, from);
     
-    // (5) Empty vacation cache and async recomputation
-    
-    absenceService.emptyVacationCache(person, from);
-    final Optional<Contract> contract = wrPerson.getCurrentContract();
- 
+    // (5) Svuotamento della cache ferie e ricalcolo in background, solo se la modifica può
+    // cambiare la situazione ferie: anche dopo le sole timbrature, se la scan ha corretto
+    // delle assenze (#711)
+    final boolean vacationsChanged = updateVacations || absencesFixed;
+    final Optional<Contract> contract = vacationsChanged
+        ? wrPerson.getCurrentContract() : Optional.<Contract>absent();
+    if (vacationsChanged) {
+      absenceService.emptyVacationCache(person, from);
+    }
+
     if (contract.isPresent()) {
       // Il job cattura solo l'id: il contratto viene ricaricato dopo il commit.
       final Long contractId = contract.get().id;
@@ -416,14 +452,164 @@ public class ConsistencyManager {
         }
       });
     }
-    // (6) Controllo se per quel giorno person ha anche un turno associato ed effettuo, i ricalcoli
-    
-    Optional<PersonShiftDay> psd = personShiftDayDao.byPersonAndDate(person, from);
-    if (psd.isPresent()) {
-      shiftManager2.checkShiftValid(psd.get());
-    }
-        
+    // (6) Ricontrollo dei turni della persona nei giorni ricalcolati
+    checkPersonShifts(person, from, lastPersonDayToCompute);
+
     log.trace("... ricalcolo dei riepiloghi conclusa.");
+  }
+
+  /**
+   * Le entità presenti nel contesto di persistenza, confrontate per identità: nel contesto
+   * ogni riga corrisponde a una sola istanza.
+   */
+  private static Set<Object> managedEntities() {
+    final Set<Object> entities = Collections.newSetFromMap(new IdentityHashMap<>());
+    entities.addAll(JPA.em().unwrap(SessionImplementor.class).getPersistenceContext()
+        .getEntitiesByKey().values());
+    return entities;
+  }
+
+  /**
+   * Salva i person day già ricalcolati e li toglie dal contesto di persistenza, insieme a
+   * timbrature, assenze e problemi, che non hanno il cascade DETACH. Restano gestiti il giorno
+   * precedente, che serve al calcolo del giorno successivo, e le entità che il chiamante può
+   * avere in mano (vedi {@link #isCallers}), che potrebbe ancora usare e modificare.
+   *
+   * @param computed i person day ricalcolati, svuotato e poi riempito con il solo previous
+   * @param previous l'ultimo person day ricalcolato
+   * @param callerEntities le entità da lasciare nel contesto
+   */
+  private static void releaseComputedPersonDays(List<PersonDay> computed, PersonDay previous,
+      Set<Object> callerEntities) {
+    if (computed.isEmpty()) {
+      return;
+    }
+    final EntityManager em = JPA.em();
+    em.flush();
+    final PersistenceContext context =
+        em.unwrap(SessionImplementor.class).getPersistenceContext();
+    for (PersonDay personDay : computed) {
+      if (personDay == previous || isCallers(personDay, callerEntities, context)) {
+        continue;
+      }
+      detachUnlessCallers(em, personDay.getStampings(), callerEntities, context);
+      detachUnlessCallers(em, personDay.getAbsences(), callerEntities, context);
+      detachUnlessCallers(em, personDay.getTroubles(), callerEntities, context);
+      em.detach(personDay);
+    }
+    computed.clear();
+    if (previous != null) {
+      computed.add(previous);
+    }
+  }
+
+  private static void detachUnlessCallers(EntityManager em, List<?> entities,
+      Set<Object> callerEntities, PersistenceContext context) {
+    for (Object entity : entities) {
+      if (!isCallers(entity, callerEntities, context)) {
+        em.detach(entity);
+      }
+    }
+  }
+
+  /**
+   * Se l'entità può essere in mano al chiamante: era nel contesto prima del ricalcolo, oppure
+   * nel contesto c'è un suo proxy. Un'entità raggiunta da una relazione LAZY (per esempio il
+   * person day di una timbratura) è un proxy, che non compare tra le entità del contesto, e la
+   * query del ricalcolo restituisce quel proxy invece dell'istanza.
+   */
+  private static boolean isCallers(Object entity, Set<Object> callerEntities,
+      PersistenceContext context) {
+    final Object instance = entity instanceof HibernateProxy
+        ? ((HibernateProxy) entity).getHibernateLazyInitializer().getImplementation()
+        : entity;
+    if (callerEntities.contains(instance)) {
+      return true;
+    }
+    final EntityEntry entry = context.getEntry(instance);
+    return entry != null && context.getProxy(entry.getEntityKey()) != null;
+  }
+
+  /**
+   * Carica nella mappa (svuotata) i person day della persona dal giorno date alla fine del suo
+   * mese, al più fino a last.
+   */
+  private void loadMonthPersonDays(Person person, LocalDate date, LocalDate last,
+      HashMap<LocalDate, PersonDay> personDaysMap) {
+    personDaysMap.clear();
+    LocalDate monthEnd = date.dayOfMonth().withMaximumValue();
+    if (monthEnd.isAfter(last)) {
+      monthEnd = last;
+    }
+    for (PersonDay personDay : personDayDao.getPersonDayInPeriod(person, date,
+        Optional.of(monthEnd))) {
+      personDaysMap.put(personDay.getDate(), personDay);
+    }
+  }
+
+  /**
+   * Scan delle assenze senza flush automatico prima delle query.
+   *
+   * <p>Lo scanner esegue molte query e, con il flush automatico, prima di ognuna Hibernate
+   * controlla tutte le entità del contesto, che dopo il ricalcolo dei riepiloghi comprende
+   * tutti i giorni del periodo (#794). Le scritture dello scanner (completamenti e problemi
+   * delle assenze) passano da save() e delete() di Play, che fanno un flush esplicito: le
+   * query successive le vedono comunque.</p>
+   *
+   * @return true se lo scanner ha cancellato o creato delle assenze
+   */
+  private boolean scanWithoutAutoFlush(Person person, LocalDate from) {
+    final Session session = JPA.em().unwrap(Session.class);
+    final FlushMode flushMode = session.getHibernateFlushMode();
+    session.flush();
+    session.setHibernateFlushMode(FlushMode.MANUAL);
+    final boolean absencesChanged;
+    try {
+      absencesChanged = absenceService.scanner(person, from).isAbsencesChanged();
+    } finally {
+      session.setHibernateFlushMode(flushMode);
+    }
+    session.flush();
+    return absencesChanged;
+  }
+
+  /**
+   * Ricontrolla i turni della persona dal giorno from al giorno to compresi. Le timbrature
+   * arrivano di solito nel giorno stesso del turno, quando i controlli sulle tolleranze non
+   * possono ancora essere fatti (il turno è segnato come giorno futuro): i turni vanno quindi
+   * ricontrollati nei ricalcoli successivi, compreso quello notturno.
+   * Il turno del giorno from è controllato sempre, come in passato. Gli altri sono
+   * ricontrollati solo dal primo giorno del mese precedente (la finestra del ricalcolo
+   * notturno), per non cambiare le segnalazioni dei turni storici nei ricalcoli che partono da
+   * molto indietro, e solo se il mese dell'attività non è già stato approvato, per non
+   * modificare le segnalazioni su cui sono state calcolate le competenze.
+   *
+   * @param person la persona di cui ricontrollare i turni
+   * @param from il primo giorno da ricontrollare
+   * @param to l'ultimo giorno da ricontrollare (se precedente a from si controlla solo from,
+   *     ad esempio per un'assenza inserita in un giorno futuro)
+   */
+  private void checkPersonShifts(Person person, LocalDate from, LocalDate to) {
+    final LocalDate last = to.isBefore(from) ? from : to;
+    final LocalDate windowStart = shiftRecheckWindowStart();
+    for (PersonShiftDay shift : personShiftDayDao.listByPeriod(person, from, last)) {
+      if (shift.getShiftType() == null) {
+        continue;
+      }
+      if (shift.getDate().equals(from)
+          || (!shift.getDate().isBefore(windowStart)
+              && !shift.getShiftType().approvedOn(shift.getDate()))) {
+        shiftManager2.checkShiftValid(shift);
+      }
+    }
+  }
+
+  /**
+   * Il primo giorno da cui i ricalcoli ricontrollano i turni: il primo giorno del mese
+   * precedente, lo stesso da cui parte il ricalcolo notturno.
+   */
+  public static LocalDate shiftRecheckWindowStart() {
+    return LocalDate.now().minusMonths(1).dayOfMonth().withMinimumValue();
   }
 
   /**
@@ -666,9 +852,11 @@ public class ConsistencyManager {
           continue;
         }
         
+        // Le variazioni servono a tutti i riepiloghi ricostruiti, fino all'ultimo mese da
+        // riepilogare: ogni riepilogo considera solo quelle del proprio mese.
         LocalDate begin = person.getOffice().getBeginDate();
-        LocalDate end = new LocalDate(yearMonthFrom.getYear(), 
-            yearMonthFrom.getMonthOfYear(), 1).dayOfMonth().withMaximumValue();
+        LocalDate end = wrContract.getLastMonthToRecap().toLocalDate(1)
+            .dayOfMonth().withMaximumValue();
         
         List<Absence> absences = absenceDao.absenceInPeriod(person, begin, end, "91CE");
         List<TimeVariation> list = absences.stream()

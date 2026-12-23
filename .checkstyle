@@ -30,7 +30,6 @@
     <filter-data value="docviewer"/>
     <filter-data value="fastergt-1.10"/>
     <filter-data value="secure"/>
-    <filter-data value="lombok-1.2.5"/>
     <filter-data value="pdf-0.9"/>
   </filter>
 </fileset-config>

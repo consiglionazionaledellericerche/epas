@@ -310,8 +310,12 @@ public class Calendar extends Controller {
               .className("removable")
               .build();
           
-          if (shiftDay.getDate().isBefore(LocalDate.now())) {
-            shiftManager2.fixShiftTrouble(shiftDay, ShiftTroubles.FUTURE_DAY);        
+          // Un turno passato ancora segnato come giorno futuro non è mai stato controllato
+          // dopo la sua conclusione: si eseguono i controlli (tolleranze, assenze, ...) invece
+          // di togliere soltanto la segnalazione, che lo farebbe risultare valido.
+          if (shiftDay.getDate().isBefore(LocalDate.now())
+              && shiftDay.hasError(ShiftTroubles.FUTURE_DAY)) {
+            shiftManager2.checkShiftValid(shiftDay);
           }
           
           if (!shiftDay.getTroubles().isEmpty()) {

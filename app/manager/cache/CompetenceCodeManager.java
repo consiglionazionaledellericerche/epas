@@ -26,7 +26,7 @@ import javax.inject.Inject;
 import javax.persistence.EntityManager;
 import models.CompetenceCode;
 import models.query.QCompetenceCode;
-import org.apache.commons.lang.NotImplementedException;
+import org.apache.commons.lang3.NotImplementedException;
 import play.cache.Cache;
 
 /**

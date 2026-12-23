@@ -19,7 +19,7 @@
 			    #{if _day} <input type="hidden" name="day" value="${_day}" /> #{/if}  
 			    #{if _name} <input type="hidden" name="name" value="${name}"> #{/if} 
 			    <select name="officeId" class="form-control" id="dip"
-				onChange="javascript:this.form.submit()"> 
+				data-autosubmit>
 				#{list items:offices, as:'officeItem'}
 				  <option value="${officeItem.id}" #{if	officeItem.id.equals(_value) } selected="selected"#{/if} >
 					${officeItem.name}

@@ -24,6 +24,7 @@ import db.h2support.H2Examples;
 import java.util.HashMap;
 import java.util.Map;
 import javax.inject.Inject;
+import manager.PersonDayManager;
 import manager.configurations.ConfigurationManager;
 import manager.configurations.EpasParam;
 import manager.services.absences.AbsenceService;
@@ -35,7 +36,6 @@ import models.absences.Absence;
 import models.absences.AbsenceType;
 import models.absences.JustifiedType.JustifiedTypeName;
 import models.absences.definitions.DefaultGroup;
-import org.joda.time.DateTimeConstants;
 import org.joda.time.LocalDate;
 import org.junit.Test;
 import play.db.jpa.JPA;
@@ -61,6 +61,8 @@ public class AbsenceGroupsSaveTest extends FunctionalTest {
   private static AbsenceComponentDao absenceComponentDao;
   @Inject
   private static ConfigurationManager configurationManager;
+  @Inject
+  private static PersonDayManager personDayManager;
 
   /**
    * Un dipendente abilitato al telelavoro non può inserire assenze per un'altra persona.
@@ -144,7 +146,7 @@ public class AbsenceGroupsSaveTest extends FunctionalTest {
     assertStatus(302, response);
     assertEquals(1, absences(employee));
     PersonDay personDay = PersonDay.find("person.id = ?1 and date = ?2",
-        employee.id, lastWorkingDay()).first();
+        employee.id, lastWorkingDay(employee)).first();
     assertTrue(personDay.isTicketAvailable());
   }
 
@@ -178,6 +180,41 @@ public class AbsenceGroupsSaveTest extends FunctionalTest {
     assertEquals("103", absenceType.getCertificateCode());
   }
 
+  /**
+   * Un dipendente senza alcun parametro di auto inserimento attivo non può inserirsi assenze:
+   * prima bastava che esistessero le configurazioni della persona, anche disattivate (#742).
+   */
+  @Test
+  public void employeeWithoutSelfInsertParamsCannotSaveAbsences() {
+    absenceService.enumInitializator();
+    Person employee = h2Examples.activeNormalEmployee(BEGIN_2026);
+    addRole(employee, Role.EMPLOYEE);
+    commit();
+
+    login(employee);
+    assertStatus(403, POST(saveUrl(), saveParams(employee, DefaultGroup.G_LAGILE,
+        "LAGILE", JustifiedTypeName.assign_all_day)));
+    assertEquals(0, absences(employee));
+  }
+
+  /**
+   * Un dipendente abilitato al solo lavoro agile può inserirsi il codice di lavoro agile (#742).
+   */
+  @Test
+  public void employeeWithAgileWorkCanSaveAgileWorkForHimself() {
+    absenceService.enumInitializator();
+    Person employee = h2Examples.activeNormalEmployee(BEGIN_2026);
+    configurationManager.updateBoolean(EpasParam.AGILE_WORK, employee, true,
+        Optional.of(BEGIN_2026), Optional.absent(), true);
+    addRole(employee, Role.EMPLOYEE);
+    commit();
+
+    login(employee);
+    assertStatus(302, POST(saveUrl(), saveParams(employee, DefaultGroup.G_LAGILE,
+        "LAGILE", JustifiedTypeName.assign_all_day)));
+    assertEquals(1, absences(employee));
+  }
+
   private Person teleworkEmployee() {
     Person person = h2Examples.activeNormalEmployee(BEGIN_2026);
     configurationManager.updateBoolean(EpasParam.TELEWORK, person, true,
@@ -202,7 +239,7 @@ public class AbsenceGroupsSaveTest extends FunctionalTest {
 
   private Map<String, String> saveParams(Person person, DefaultGroup group, String code,
       JustifiedTypeName justifiedTypeName) {
-    String date = lastWorkingDay().toString("dd/MM/yyyy");
+    String date = lastWorkingDay(person).toString("dd/MM/yyyy");
     Map<String, String> params = new HashMap<>();
     params.put("personId", person.id.toString());
     params.put("from", date);
@@ -219,9 +256,13 @@ public class AbsenceGroupsSaveTest extends FunctionalTest {
     return Router.reverse("AbsenceGroups.save").url;
   }
 
-  private LocalDate lastWorkingDay() {
+  /**
+   * L'ultimo giorno lavorativo della persona prima di oggi: sul giorno festivo (fine
+   * settimana, festività nazionali, patrono della sede) il telelavoro non si inserisce.
+   */
+  private LocalDate lastWorkingDay(Person person) {
     LocalDate date = LocalDate.now().minusDays(1);
-    while (date.getDayOfWeek() > DateTimeConstants.FRIDAY) {
+    while (personDayManager.isHoliday(person, date)) {
       date = date.minusDays(1);
     }
     return date;
