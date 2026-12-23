@@ -8,6 +8,19 @@
 
 <div class="col-xs-12 col-lg-8">
 
+  #{if manager.PersonRecomputations.isRecomputing(person)}
+  <div class="alert alert-warning" role="status">
+    <i class="fa fa-refresh" aria-hidden="true"></i>
+    &{'stampings.recomputationInProgress'}
+  </div>
+  #{/if}
+  #{if manager.PersonRecomputations.hasFailed(person)}
+  <div class="alert alert-danger" role="alert">
+    <i class="fa fa-exclamation-triangle" aria-hidden="true"></i>
+    &{'stampings.recomputationFailed'}
+  </div>
+  #{/if}
+
   <table id="tabellonetimbrature" class="table table-bordered table-condensed">
 	<caption class="sr-only">Riepilogo mensile &{'Month.'+ psDto.month} ${psDto.year}</caption>
     <tr>

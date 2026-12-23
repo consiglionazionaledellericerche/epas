@@ -139,6 +139,24 @@ public class ServiceFactories {
       Absence absenceToInsert,
       List<PersonChildren> orderedChildren, List<Contract> fetchedContracts, 
       List<InitializationGroup> initializationGroups) { 
+    return buildPeriodChain(person, groupAbsenceType, date, previousInserts, absenceToInsert,
+        orderedChildren, fetchedContracts, initializationGroups, null);
+  }
+
+  /**
+   * Costruisce lo stato del gruppo (la periodChain), come
+   * {@link #buildPeriodChain(Person, GroupAbsenceType, LocalDate, List, Absence, List, List,
+   * List)}, riusando le assenze già lette nella stessa simulazione di inserimento.
+   *
+   * @param fetchedAbsences le assenze già lette nella simulazione, null per leggerle sempre
+   * @return periodChain
+   */
+  public PeriodChain buildPeriodChain(
+      Person person, GroupAbsenceType groupAbsenceType, LocalDate date,
+      List<Absence> previousInserts,
+      Absence absenceToInsert,
+      List<PersonChildren> orderedChildren, List<Contract> fetchedContracts, 
+      List<InitializationGroup> initializationGroups, FetchedAbsences fetchedAbsences) { 
     
     //1 costruire i periods
     PeriodChain periodChain = buildPeriodChainPhase1(person, groupAbsenceType, date, 
@@ -153,14 +171,14 @@ public class ServiceFactories {
       if (absenceToInsert == null) {
         return periodChain;
       }
-      allPersistedAbsences = absenceComponentDao.orderedAbsences(periodChain.person, 
+      allPersistedAbsences = orderedAbsences(fetchedAbsences, periodChain.person, 
           absenceToInsert.getAbsenceDate().minusDays(7),    //costante da inserire nel vincolo
           absenceToInsert.getAbsenceDate().plusDays(7),     //del week end 
           Sets.newHashSet());
     } else {
-      allPersistedAbsences = absenceComponentDao.orderedAbsences(periodChain.person, 
+      allPersistedAbsences = orderedAbsences(fetchedAbsences, periodChain.person, 
           periodChain.from, periodChain.to, Sets.newHashSet());
-      groupPersistedAbsences = absenceComponentDao.orderedAbsences(periodChain.person, 
+      groupPersistedAbsences = orderedAbsences(fetchedAbsences, periodChain.person, 
           periodChain.from, periodChain.to, 
           periodChain.periodChainInvolvedCodes());
     }
@@ -178,6 +196,14 @@ public class ServiceFactories {
     completePeriodChain(periodChain);
     
     return periodChain;
+  }
+
+  private List<Absence> orderedAbsences(FetchedAbsences fetchedAbsences, Person person,
+      LocalDate begin, LocalDate end, Set<AbsenceType> codeSet) {
+    if (fetchedAbsences == null) {
+      return absenceComponentDao.orderedAbsences(person, begin, end, codeSet);
+    }
+    return fetchedAbsences.orderedAbsences(absenceComponentDao, person, begin, end, codeSet);
   }
 
   /**

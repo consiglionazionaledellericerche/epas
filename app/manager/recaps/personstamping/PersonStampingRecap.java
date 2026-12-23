@@ -20,6 +20,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import controllers.Resecure;
 import controllers.Security;
+import dao.ContractMonthRecapDao;
 import dao.PersonDayDao;
 import dao.wrapper.IWrapperContractMonthRecap;
 import dao.wrapper.IWrapperFactory;
@@ -42,6 +43,7 @@ import models.absences.AbsenceType;
 import models.absences.JustifiedType.JustifiedTypeName;
 import models.dto.AbsenceToRecoverDto;
 import models.enumerate.StampTypes;
+import org.hibernate.Hibernate;
 import org.joda.time.LocalDate;
 import org.joda.time.YearMonth;
 import play.mvc.Scope.Session;
@@ -98,6 +100,20 @@ public class PersonStampingRecap {
   }
 
   /**
+   * Il riepilogo del contratto nel mese. Se i riepiloghi del contratto sono già caricati li usa,
+   * altrimenti legge solo quello del mese invece di caricarli tutti (#714).
+   */
+  private static Optional<ContractMonthRecap> contractMonthRecap(Contract contract,
+      YearMonth yearMonth, IWrapperFactory wrapperFactory,
+      ContractMonthRecapDao contractMonthRecapDao) {
+    if (Hibernate.isInitialized(contract.getContractMonthRecaps())) {
+      return wrapperFactory.create(contract).getContractMonthRecap(yearMonth);
+    }
+    return Optional.fromNullable(
+        contractMonthRecapDao.getContractMonthRecap(contract, yearMonth));
+  }
+
+  /**
    * Costruisce l'oggetto contenente tutte le informazioni da renderizzare nella pagina tabellone
    * timbrature.
    *
@@ -106,6 +122,7 @@ public class PersonStampingRecap {
    * @param personManager personManager
    * @param stampingDayRecapFactory stampingDayRecapFactory
    * @param wrapperFactory wrapperFactory
+   * @param contractMonthRecapDao contractMonthRecapDao
    * @param year year
    * @param month month
    * @param person person
@@ -113,8 +130,8 @@ public class PersonStampingRecap {
    */
   public PersonStampingRecap(PersonDayManager personDayManager, PersonDayDao personDayDao,
       PersonManager personManager, PersonStampingDayRecapFactory stampingDayRecapFactory,
-      IWrapperFactory wrapperFactory, int year, int month, Person person,
-      boolean considerExitingNow) {
+      IWrapperFactory wrapperFactory, ContractMonthRecapDao contractMonthRecapDao, int year,
+      int month, Person person, boolean considerExitingNow) {
 
     // DATI DELLA PERSONA
     if (Session.current() != null && Security.getUser() != null && Security.getUser().isPresent()) {
@@ -150,7 +167,8 @@ public class PersonStampingRecap {
 
     for (Contract contract : monthContracts) {
       Optional<ContractMonthRecap> cmr =
-          wrapperFactory.create(contract).getContractMonthRecap(new YearMonth(year, month));
+          contractMonthRecap(contract, new YearMonth(year, month), wrapperFactory,
+              contractMonthRecapDao);
 
       if (cmr.isPresent()) {
 
@@ -169,12 +187,17 @@ public class PersonStampingRecap {
     LocalDate today = LocalDate.now();
 
     long startDayRecaps = System.currentTimeMillis();
+    // L'ultimo giorno persistito già visto: è il precedente per il progressivo di oggi (#714)
+    PersonDay previousPersisted = null;
     for (PersonDay pd : totalPersonDays) {
       personDayManager.setValidPairStampings(pd.getStampings());
 
       PersonStampingDayRecap dayRecap = stampingDayRecapFactory.create(pd, this.numberOfInOut,
-          considerExitingNow, Optional.fromNullable(monthContracts));
+          considerExitingNow, Optional.fromNullable(monthContracts), previousPersisted);
       this.daysRecap.add(dayRecap);
+      if (pd.isPersistent()) {
+        previousPersisted = pd;
+      }
 
       this.totalWorkingTime += pd.getTimeAtWork();
 

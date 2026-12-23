@@ -337,9 +337,9 @@ public class PersonManager {
   public List<Absence> absencesToRecover(Person person, LocalDate from, 
       LocalDate to, JustifiedTypeName justifiedTypeName) {
     List<Absence> absencesToRecover = Lists.newArrayList();
-    List<Absence> absences = absenceDao.getAbsenceByCodeInPeriod(Optional.fromNullable(person), 
-        Optional.absent(), from, to, Optional.fromNullable(justifiedTypeName), 
-        false, false);
+    // Giorno e variazioni orarie con la stessa query, servono anche a dtoList (#714)
+    List<Absence> absences =
+        absenceDao.absencesWithTimeVariations(person, from, to, justifiedTypeName);
     for (Absence abs : absences) {
       int sum = abs.getTimeVariations().stream().mapToInt(o -> o.getTimeVariation()).sum();
       if (sum < abs.getTimeToRecover()) {

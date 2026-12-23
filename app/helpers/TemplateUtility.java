@@ -226,6 +226,16 @@ public class TemplateUtility {
   }
 
   /**
+   * Verifica se nella configurazione posso abilitare l'auto inserimento smartworking.
+   *
+   * @return se nella configurazione generale ho abilitato lo smartworking come parametro per 
+   *        auto inserimento.
+   */
+  public boolean enableSmartworking() {
+    return generalSettingDao.generalSetting().isEnableAutoconfigSmartworking();
+  }
+
+  /**
    * Verifica nella configurazione generale se il flusso per la richiesta malattia è attivo.
    */
   public boolean enableIllnessFlow() {
