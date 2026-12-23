@@ -33,8 +33,8 @@ ALTER TABLE competences ADD CONSTRAINT unique_integrity_key
 ALTER TABLE competences DROP CONSTRAINT unique_integrity_key;
 -- Le competenze del mese divise tra più sedi vengono ricondotte ad una sola riga sommandone
 -- i valori
-UPDATE competences k SET valueapproved = t.total FROM (
-  SELECT MIN(id) AS id, SUM(valueapproved) AS total FROM competences
+UPDATE competences k SET value_approved = t.total FROM (
+  SELECT MIN(id) AS id, SUM(value_approved) AS total FROM competences
   GROUP BY person_id, competence_code_id, year, month HAVING COUNT(*) > 1) t
   WHERE k.id = t.id;
 DELETE FROM competences c USING competences d
