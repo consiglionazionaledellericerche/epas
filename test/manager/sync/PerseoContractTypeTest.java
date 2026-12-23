@@ -123,22 +123,6 @@ public class PerseoContractTypeTest extends UnitTest {
   }
 
   /**
-   * La sincronizzazione completa un contratto importato in passato senza inquadramento, e una
-   * seconda sincronizzazione non trova altro da fare.
-   */
-  @Test
-  public void syncFillsMissingContractType() {
-    Person person = synchronizedPerson();
-    assertNull(onlyContract(person).getContractType());
-
-    SyncResult result = synchronizationManager.syncContracts(person);
-
-    assertTrue(result.toString(), result.isSuccess());
-    assertStructured(onlyContract(person));
-    assertTrue(synchronizationManager.syncContracts(person).getMessages().isEmpty());
-  }
-
-  /**
    * La sincronizzazione non cambia un inquadramento già indicato in ePAS.
    */
   @Test
@@ -152,25 +136,6 @@ public class PerseoContractTypeTest extends UnitTest {
 
     assertEquals(ContractType.interim, onlyContract(person).getContractType());
     assertFalse(onlyContract(person).isOnCertificate());
-  }
-
-  /**
-   * Se le date di Perseo sono rifiutate la sincronizzazione fallisce e non salva nulla.
-   */
-  @Test
-  public void rejectedSyncDoesNotSaveContract() {
-    Person person = synchronizedPerson();
-    perseo.removeContext(BY_PERSON);
-    respond(BY_PERSON, "[{\"id\": \"" + CONTRACT_PERSEO_ID + "\", \"temporary\": false, "
-        + "\"beginContract\": \"" + BEGIN + "\", \"expireContract\": \"2023-01-01\", "
-        + "\"personId\": " + PERSON_PERSEO_ID + "}]");
-    Contract contract = onlyContract(person);
-
-    assertFalse(synchronizationManager.syncContracts(person).isSuccess());
-
-    contract.refresh();
-    assertNull(contract.getEndDate());
-    assertNull(contract.getContractType());
   }
 
   private void assertStructured(Contract contract) {

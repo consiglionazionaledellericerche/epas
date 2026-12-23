@@ -555,17 +555,6 @@ public class SynchronizationManager {
             epasContract.getPerson().getFullname()));        
       }      
     }
-
-    // I contratti importati prima della #889 non hanno l'inquadramento. Si salva a parte perché
-    // non richiede il ricalcolo del contratto; un inquadramento già indicato in ePAS non cambia.
-    // Se l'aggiornamento è stato rifiutato non si salva, per non scrivere anche le date non valide.
-    if (syncResult.isSuccess() && epasContract.getContractType() == null) {
-      epasContract.setContractType(registryContract.getContractType());
-      epasContract.save();
-      syncResult.add(
-          String.format("Impostato l'inquadramento mancante del contratto di %s",
-              epasContract.getPerson().getFullname()));
-    }
     
     return syncResult;
   }

@@ -7,9 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 ### Fixed
   - Importazione da Perseo: i contratti importati hanno l'inquadramento "Dipendente strutturato TD
-    o TI", che prima restava vuoto. I contratti già importati senza inquadramento vengono
-    completati alla sincronizzazione o all'associazione con Perseo; un inquadramento già indicato
-    in ePAS non viene modificato (#889).
+    o TI", che prima restava vuoto. I contratti già importati senza inquadramento non cambiano: va
+    indicato dalla modifica del contratto (#889).
 
 ## [2.49.2] 2026-12-22
 ### Fixed
