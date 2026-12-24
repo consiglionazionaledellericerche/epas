@@ -35,6 +35,7 @@ import javax.inject.Inject;
 import javax.persistence.EntityManager;
 import lombok.val;
 import models.Contract;
+import models.Office;
 import models.Person;
 import models.absences.Absence;
 import models.absences.AbsenceType;
@@ -43,6 +44,7 @@ import models.absences.definitions.DefaultGroup;
 import models.absences.query.QAbsence;
 import models.absences.query.QAbsenceType;
 import models.absences.query.QJustifiedType;
+import models.query.QPerson;
 import models.query.QPersonDay;
 import org.joda.time.LocalDate;
 
@@ -453,25 +455,30 @@ public class AbsenceDao extends DaoBase {
   }
   
   /**
-   * La lista di assenze filtrata per persona, data inizio, fine, defaultGroup a cui 
+   * La lista di assenze filtrata per persona, sede, data inizio, fine, defaultGroup a cui
    * apparte le assenze da cercare.
    *
    * @param person la persona di cui si vogliono le assenze
+   * @param office la sede del personale di cui si vogliono le assenze
    * @param start la data di inizio da cui cercare
    * @param end la data di fine fino a cui cercare
    * @param defaultGroup i tipi di assenza
    * @return la lista di assenze filtrata per persona, data inizio, data fine e defaultGroup.
    */
   public List<Absence> getAbsencesByDefaultGroup(
-      Optional<Person> person, LocalDate start, Optional<LocalDate> end,
+      Optional<Person> person, Optional<Office> office, LocalDate start, Optional<LocalDate> end,
       DefaultGroup defaultGroup) {
     final QAbsence absence = QAbsence.absence;
+    final QPerson absencePerson = QPerson.person;
 
     BooleanBuilder condition = 
         new BooleanBuilder(
             absence.personDay.date.goe(start));
     if (person.isPresent()) {
       condition.and(absence.personDay.person.eq(person.get()));
+    }
+    if (office.isPresent()) {
+      condition.and(absencePerson.office.eq(office.get()));
     }
     if (end.isPresent()) {
       condition.and(absence.personDay.date.loe(end.get()));
@@ -480,7 +487,8 @@ public class AbsenceDao extends DaoBase {
         defaultGroup.takable.takableCodes
           .stream().map(tc -> tc.getCode()).collect(Collectors.toList())));
     
-    val query = getQueryFactory().selectFrom(absence).where(condition); 
+    val query = getQueryFactory().selectFrom(absence)
+        .join(absence.personDay.person, absencePerson).where(condition);
     if (person.isPresent()) {
       return query.orderBy(absence.personDay.date.asc()).fetch();
     }

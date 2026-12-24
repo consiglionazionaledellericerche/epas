@@ -78,7 +78,7 @@ public class Leaves extends Controller {
       end = new LocalDate(year, 12, 31);
     }
     val absences = absenceDao.getAbsencesByDefaultGroup(
-        Optional.of(person), start, Optional.of(end), DefaultGroup.G_ASPETTATIVA);
+        Optional.of(person), Optional.absent(), start, Optional.of(end), DefaultGroup.G_ASPETTATIVA);
     val absencePeriods = toAbsencesPeriods(absences, includeDetails);
 
     renderJSON(gsonBuilder.create().toJson(absencePeriods));
@@ -104,7 +104,8 @@ public class Leaves extends Controller {
       end = new LocalDate(year, 12, 31);
     }
     val absences = absenceDao.getAbsencesByDefaultGroup(
-        Optional.absent(), start, Optional.of(end), DefaultGroup.G_ASPETTATIVA);
+        Optional.absent(), Optional.of(office), start, Optional.of(end),
+        DefaultGroup.G_ASPETTATIVA);
     val absencePeriods = toAbsencesPeriods(absences, includeDetails);
 
     renderJSON(gsonBuilder.create().toJson(absencePeriods));

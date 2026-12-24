@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [UNRELEASED]
+### Fixed
+  - API REST v2: rest/v2/leaves/byOfficeAndYear restituiva le aspettative del personale di tutte
+    le sedi; ora restituisce solo quelle del personale della sede richiesta.
+
 ## [2.49.2] 2026-12-22
 ### Fixed
   - Smartworking: i dipendenti con il solo parametro SMARTWORKING attivo ricevevano "L'utente non
