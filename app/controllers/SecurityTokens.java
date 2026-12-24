@@ -41,7 +41,6 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import manager.attestati.service.OauthToken;
 import models.JwtToken;
-import org.joda.time.LocalDateTime;
 import play.Play;
 import play.cache.Cache;
 import play.libs.OAuth2;
@@ -131,10 +130,11 @@ public class SecurityTokens extends Controller {
   }
 
   /**
-   * Ritorna e valida l'username. Se l'identity provider non è disponibile l'utente non è
-   * autenticato, ma la sessione jwt resta: si riprova alla richiesta successiva.
+   * Ritorna e valida l'username.
    *
    * @return l'username se valido.
+   * @throws IdentityProviderUnavailableException se il token non può essere verificato o
+   *     rinnovato: la sessione jwt resta, si può riprovare alla richiesta successiva
    * @throws InvalidUsername eccezione di username non valido
    */
   @Util
@@ -161,10 +161,7 @@ public class SecurityTokens extends Controller {
       val username = extractSubjectFromJwt(token);
       return java.util.Optional.ofNullable(username);
     } catch (ExpiredJwtException ex) {
-      return refreshUsername(ex);
-    } catch (IdentityProviderUnavailableException e) {
-      log.warn("Identity provider non disponibile, JWT non verificato: {}", e.getMessage());
-      return java.util.Optional.empty();
+      return java.util.Optional.ofNullable(refreshUsername(ex));
     } catch (JwtException | IllegalArgumentException e) {
       log.warn("Error validating JWT: {}", e.getMessage());
       throw new InvalidUsername(e);
@@ -177,16 +174,10 @@ public class SecurityTokens extends Controller {
    * nuovo token quando è già stato ricevuto (il refresh token usato può non valere più).
    */
   @Util
-  private static java.util.Optional<String> refreshUsername(ExpiredJwtException expired)
-      throws InvalidUsername {
-    OAuth2.Response refreshed;
-    try {
-      refreshed = getCurrentRefreshToken().isPresent()
-          ? openIdConnectClient.retrieveRefreshToken(getCurrentRefreshToken().get()) : null;
-    } catch (IdentityProviderUnavailableException e) {
-      log.warn("Identity provider non disponibile, JWT non rinnovato: {}", e.getMessage());
-      return java.util.Optional.empty();
-    }
+  private static String refreshUsername(ExpiredJwtException expired) throws InvalidUsername {
+    val refreshToken = getCurrentRefreshToken();
+    val refreshed = refreshToken.isPresent()
+        ? openIdConnectClient.retrieveRefreshToken(refreshToken.get()) : null;
     if (refreshed == null) {
       clearJwtSession();
       throw new InvalidUsername(expired);
@@ -195,16 +186,15 @@ public class SecurityTokens extends Controller {
     try {
       username = extractSubjectFromJwt(refreshed.accessToken);
     } catch (IdentityProviderUnavailableException e) {
-      log.warn("Identity provider non disponibile, JWT rinnovato ma non verificato: {}",
-          e.getMessage());
-      username = null;
+      setRefreshedJwtSession(refreshed);
+      throw e;
     } catch (JwtException | IllegalArgumentException e) {
       log.warn("Error validating refreshed JWT: {}", e.getMessage());
       clearJwtSession();
       throw new InvalidUsername(e);
     }
     setRefreshedJwtSession(refreshed);
-    return java.util.Optional.ofNullable(username);
+    return username;
   }
 
   /**
@@ -221,6 +211,9 @@ public class SecurityTokens extends Controller {
       jwtToken.setIdToken(getCurrentIdToken().orNull());
       // il token scaduto ha lo stesso id token: va sostituito, altrimenti verrebbe riletto
       jwtTokenDao.deleteByIdToken(jwtToken.getIdToken());
+    }
+    if (jwtToken.getExpiresIn() == 0) {
+      jwtToken.setExpiresIn(DEFAULT_REFRESHED_TOKEN_EXPIRES_IN_SECONDS);
     }
     storeJwtSession(jwtToken);
   }
@@ -281,24 +274,16 @@ public class SecurityTokens extends Controller {
       return Optional.absent();
     }
     val jwtToken = jwtTokenDao.byIdToken(getCurrentIdToken().get());
-    //Se c'è un token
-    if (jwtToken.isPresent()) {
-      //ed il token è scaduto o scade a breve
-      if (jwtToken.get().isExpiringSoon() 
-            && getCurrentRefreshToken().isPresent()) {
-        log.debug("current jwt token {} is expiring or expired, retriving a new one by "
-            + "refresh token", jwtToken.get());
-        val refreshed = refreshIfAvailable();
-        if (refreshed != null) {
-          jwtToken.get().setAccessToken(refreshed.accessToken);
-          jwtTokenDao.save(jwtToken.get());
-        }
-      }
-    } else if (getCurrentRefreshToken().isPresent() && getCurrentIdToken().isPresent()) {
+    //Se il token manca, è scaduto o scade a breve
+    if ((jwtToken.isEmpty() || jwtToken.get().isExpiringSoon())
+        && getCurrentRefreshToken().isPresent()) {
+      log.debug("current jwt token {} is missing, expiring or expired, retriving a new one by "
+          + "refresh token", jwtToken.orElse(null));
       val refreshed = refreshIfAvailable();
       if (refreshed != null) {
-        val newJwtToken = byRefreshTokenResponse(refreshed);
-        return Optional.of(newJwtToken.getAccessToken());
+        // si salvano anche la scadenza e il nuovo refresh token: quello usato può non valere più
+        setRefreshedJwtSession(refreshed);
+        return Optional.of(refreshed.accessToken);
       }
     }
 
@@ -331,16 +316,6 @@ public class SecurityTokens extends Controller {
           openIdConnectClient.getConfig().getIssuer(), openIdConnectClient.getClientId());
     }
     return claims.get(openIdConnectClient.getJwtField(), String.class);
-  }
-  
-  private static JwtToken byRefreshTokenResponse(OAuth2.Response response) {
-    val newJwtToken = new JwtToken();
-    newJwtToken.setIdToken(getCurrentIdToken().orNull());
-    newJwtToken.setRefreshToken(getCurrentRefreshToken().orNull());
-    newJwtToken.setAccessToken(response.accessToken);
-    newJwtToken.setTakenAt(LocalDateTime.now());
-    newJwtToken.setExpiresIn(DEFAULT_REFRESHED_TOKEN_EXPIRES_IN_SECONDS);
-    return jwtTokenDao.save(newJwtToken);
   }
 
   @Util

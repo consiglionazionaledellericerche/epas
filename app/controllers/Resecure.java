@@ -17,6 +17,7 @@
 
 package controllers;
 
+import common.oauth2.IdentityProviderUnavailableException;
 import common.oauth2.OpenIdConnectClient;
 import common.security.SecurityModule;
 import common.security.SecurityRules;
@@ -88,7 +89,13 @@ public class Resecure extends Controller {
       if (oauthLoginEnabled()) {
         //Si verifica se nel token jwt ci sono informazioni per impostare
         //l'utente corrente in session
-        setSessionUsernameIfAvailable();
+        try {
+          setSessionUsernameIfAvailable();
+        } catch (IdentityProviderUnavailableException e) {
+          // l'utente non è autenticato, ma la sessione jwt resta: si riprova alla richiesta
+          // successiva
+          log.warn("Identity provider non disponibile, JWT non verificato", e);
+        }
       }
 
       //Se l'autenticazione è dichiarata di tipo BasicAuth allora se non c'è 
@@ -266,6 +273,17 @@ public class Resecure extends Controller {
   }
 
   /**
+   * Torna alla pagina di login spiegando che il problema è temporaneo e non dell'utente.
+   */
+  @Util
+  private static void loginUnavailable(IdentityProviderUnavailableException e) throws Throwable {
+    log.warn("Login OAuth non riuscito, identity provider non disponibile", e);
+    flash.error("L'authentication server non è al momento disponibile: riprovare tra qualche "
+        + "minuto");
+    Secure.login();
+  }
+
+  /**
    * Callback function on oauth connection.
    *
    * @param code the code 
@@ -275,8 +293,12 @@ public class Resecure extends Controller {
   @NoCheck
   public static void oauthCallback(String code, String state) throws Throwable {
     log.debug("Callback OAuth ricevuta");
-    OAuth2.Response oauthResponse = openIdConnectClient
-        .retrieveAccessToken(code, state, session.get(STATE));
+    OAuth2.Response oauthResponse = null;
+    try {
+      oauthResponse = openIdConnectClient.retrieveAccessToken(code, state, session.get(STATE));
+    } catch (IdentityProviderUnavailableException e) {
+      loginUnavailable(e);
+    }
     if (oauthResponse == null) {
       error("Could not retrieve jwt");
     } else {
@@ -287,7 +309,12 @@ public class Resecure extends Controller {
       session.remove(USERNAME);
       session.remove(OAUTH);
       SecurityTokens.setJwtSession(oauthResponse);
-      val jwtUsername = setSessionUsernameIfAvailable();
+      Optional<String> jwtUsername = Optional.empty();
+      try {
+        jwtUsername = setSessionUsernameIfAvailable();
+      } catch (IdentityProviderUnavailableException e) {
+        loginUnavailable(e);
+      }
       if (!isConnected()) {
         flash.error("Ricevuto dall'authentication server lo username '%s' non associato "
             + "a nessun utente presente in ePAS",

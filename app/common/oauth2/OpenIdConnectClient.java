@@ -48,6 +48,8 @@ import play.mvc.results.Redirect;
 public final class OpenIdConnectClient {
 
   private static final int STATE_LENGHT = 20;
+  // attesa massima dell'identity provider: la richiesta dell'utente resta bloccata
+  private static final int TIMEOUT_SECONDS = 10;
   private static final String DEFAULT_FIELD = "email";
   private static final String STATE_PARAM = "state";
   private static final String SCOPE_PARAM = "scope";
@@ -100,7 +102,8 @@ public final class OpenIdConnectClient {
     instance = new OAuth2(config.getAuthorizationEndpoint(), config.getTokenEndpoint(),
         clientId, secret);
     JwkProvider provider = new GuavaCachedJwkProvider(new UrlJwkProvider(
-        new URL(config.getJwksUri())), jwksCacheSize, jwksCacheDuration, TimeUnit.MINUTES);
+        new URL(config.getJwksUri()), TIMEOUT_SECONDS * 1000, TIMEOUT_SECONDS * 1000),
+        jwksCacheSize, jwksCacheDuration, TimeUnit.MINUTES);
     jwksResolver = new JwksResolver(provider);
     log.info("Correctly configured new identity provider {}", config.getIssuer());
   }
@@ -127,7 +130,8 @@ public final class OpenIdConnectClient {
    * @param accessCode il codice prelevato dai parametri della richiesta
    * @param state      lo stato prelevato dai parametri della richiesta
    * @param savedState lo stato prelevato dalla sessione
-   * @return la risposta oauth2
+   * @return la risposta oauth2, null se lo stato non corrisponde o il codice è rifiutato
+   * @throws IdentityProviderUnavailableException se l'identity provider non è disponibile
    */
   public OAuth2.Response retrieveAccessToken(String accessCode, String state, String savedState) {
 
@@ -137,19 +141,7 @@ public final class OpenIdConnectClient {
       params.put("redirect_uri", callBackUrl.get());
       params.put(VERIFICATION_CODE_RESPONSE_TYPE, accessCode);
 
-      WS.WSRequest request = WS.url(instance.accessTokenURL)
-          .setHeader("Accept", "application/json")
-          .setHeader("Authorization", "Basic " + base64Auth)
-          .params(params);
-
-      WS.HttpResponse response = request.post();
-
-      log.trace("token response: status = {}", response.getStatus());
-      JsonObject json = response.getJson().getAsJsonObject();
-      // al login l'id token è obbligatorio: identifica la sessione
-      if (hasString(json, ID_TOKEN) && validateAccessToken(json)) {
-        return new OAuth2.Response(response);
-      }
+      return requestToken(params, true);
     } else {
       log.error("state is different from saved state");
     }
@@ -171,34 +163,53 @@ public final class OpenIdConnectClient {
     params.put(TOKEN_GRANT_TYPE_PARAM, REFRESH_TOKEN);
     params.put(REFRESH_TOKEN, refreshToken);
 
-    WS.WSRequest request = WS.url(instance.accessTokenURL)
-        .setHeader("Accept", "application/json")
-        .setHeader("Authorization", "Basic " + base64Auth)
-        .params(params);
+    return requestToken(params, false);
+  }
 
+  /**
+   * Chiede i token all'identity provider.
+   *
+   * @param idTokenRequired se la risposta deve contenere l'id token: al login è obbligatorio,
+   *     perché identifica la sessione
+   */
+  private OAuth2.Response requestToken(Map<String, Object> params, boolean idTokenRequired) {
     WS.HttpResponse response;
     try {
-      response = request.post();
+      response = WS.url(instance.accessTokenURL)
+          .setHeader("Accept", "application/json")
+          .setHeader("Authorization", "Basic " + base64Auth)
+          .timeout(TIMEOUT_SECONDS + "s")
+          .params(params).post();
     } catch (RuntimeException e) {
-      throw new IdentityProviderUnavailableException("rinnovo del token non riuscito", e);
+      throw new IdentityProviderUnavailableException("richiesta del token non riuscita", e);
     }
 
     int status = response.getStatus();
     log.trace("token response: status = {}", status);
     if (status == Http.StatusCode.BAD_REQUEST || status == Http.StatusCode.UNAUTHORIZED) {
-      // rfc6749, 5.2: il refresh token è scaduto, revocato o non valido
+      // rfc6749, 5.2: il codice o il refresh token è scaduto, revocato o non valido
       return null;
     }
     if (!response.success()) {
-      throw new IdentityProviderUnavailableException("rinnovo del token: risposta " + status);
+      throw new IdentityProviderUnavailableException("richiesta del token: risposta " + status);
     }
+    OAuth2.Response token;
     try {
-      return validateAccessToken(response.getJson().getAsJsonObject())
-          ? new OAuth2.Response(response) : null;
+      JsonObject json = response.getJson().getAsJsonObject();
+      if (idTokenRequired && !hasString(json, ID_TOKEN) || !validateAccessToken(json)) {
+        return null;
+      }
+      token = new OAuth2.Response(response);
     } catch (RuntimeException e) {
       throw new IdentityProviderUnavailableException(
-          "rinnovo del token: risposta non interpretabile", e);
+          "richiesta del token: risposta non interpretabile", e);
     }
+    if (token.accessToken == null) {
+      // il corpo è JSON ma il content type è diverso
+      throw new IdentityProviderUnavailableException("richiesta del token: content type "
+          + response.getContentType());
+    }
+    return token;
   }
 
   /**

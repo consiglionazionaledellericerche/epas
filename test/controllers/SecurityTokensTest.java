@@ -22,6 +22,7 @@ import com.google.common.io.Files;
 import com.google.gson.Gson;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import common.oauth2.IdentityProviderUnavailableException;
 import common.oauth2.OpenIdConnectClient;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
@@ -40,6 +41,8 @@ import java.util.Base64;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.crypto.SecretKey;
 import models.JwtToken;
 import org.junit.After;
@@ -103,9 +106,11 @@ public class SecurityTokensTest extends FunctionalTest {
     try {
       Files.asCharSink(config, StandardCharsets.UTF_8).write(new Gson().toJson(ImmutableMap.of(
           "issuer", url, "authorization_endpoint", url + "/auth",
-          "token_endpoint", url + "/token", "jwks_uri", url + "/certs")));
+          "token_endpoint", url + "/token", "jwks_uri", url + "/certs",
+          "scopes_supported", new String[] {"openid"})));
       SecurityTokens.openIdConnectClient = new OpenIdConnectClient(
           config.toURI().toString(), () -> url, "epas", "segreto", null, 1, 1);
+      Resecure.openIdConnectClient = SecurityTokens.openIdConnectClient;
     } finally {
       config.delete();
     }
@@ -133,6 +138,7 @@ public class SecurityTokensTest extends FunctionalTest {
     SecurityTokens.jwtTokenDao.deleteByIdToken(NEW_ID_TOKEN);
     Session.current.set(savedSession);
     SecurityTokens.openIdConnectClient = savedClient;
+    Resecure.openIdConnectClient = savedClient;
     if (savedKey == null) {
       Play.configuration.remove(JWT_KEY);
     } else {
@@ -190,8 +196,13 @@ public class SecurityTokensTest extends FunctionalTest {
     refreshResponse = new Gson().toJson(response);
   }
 
-  private static void assertNotAuthenticatedButSessionKept(String idToken) throws Exception {
-    assertFalse(SecurityTokens.retrieveAndValidateJwtUsername().isPresent());
+  private static void assertUnavailableButSessionKept(String idToken) throws Exception {
+    try {
+      SecurityTokens.retrieveAndValidateJwtUsername();
+      fail("L'identity provider non disponibile non è stato segnalato");
+    } catch (IdentityProviderUnavailableException e) {
+      // la sessione resta
+    }
     assertEquals(idToken, Session.current().get(Resecure.ID_TOKEN));
     assertTrue(SecurityTokens.jwtTokenDao.byIdToken(idToken).isPresent());
   }
@@ -275,10 +286,10 @@ public class SecurityTokensTest extends FunctionalTest {
   @Test
   public void sessionSurvivesIdentityProviderErrors() throws Exception {
     tokenStatus = 503;
-    assertNotAuthenticatedButSessionKept(OLD_ID_TOKEN);
+    assertUnavailableButSessionKept(OLD_ID_TOKEN);
     tokenStatus = 200;
     refreshResponse = "<html>manutenzione</html>";
-    assertNotAuthenticatedButSessionKept(OLD_ID_TOKEN);
+    assertUnavailableButSessionKept(OLD_ID_TOKEN);
     refreshReturns(oidcAccessToken(KEY_ID));
     assertEquals(EMAIL, SecurityTokens.retrieveAndValidateJwtUsername().orElse(null));
   }
@@ -286,7 +297,7 @@ public class SecurityTokensTest extends FunctionalTest {
   @Test
   public void sessionSurvivesUnreachableIdentityProvider() throws Exception {
     identityProvider.stop(0);
-    assertNotAuthenticatedButSessionKept(OLD_ID_TOKEN);
+    assertUnavailableButSessionKept(OLD_ID_TOKEN);
   }
 
   /**
@@ -297,10 +308,10 @@ public class SecurityTokensTest extends FunctionalTest {
   public void refreshedTokenIsKeptUntilKeysAreAvailable() throws Exception {
     certsStatus = 503;
     refreshReturns(oidcAccessToken(KEY_ID));
-    assertNotAuthenticatedButSessionKept(NEW_ID_TOKEN);
+    assertUnavailableButSessionKept(NEW_ID_TOKEN);
     assertEquals("nuovo-refresh", Session.current().get(Resecure.REFRESH_TOKEN));
     tokenStatus = 400;
-    assertNotAuthenticatedButSessionKept(NEW_ID_TOKEN);
+    assertUnavailableButSessionKept(NEW_ID_TOKEN);
     certsStatus = 200;
     assertEquals(EMAIL, SecurityTokens.retrieveAndValidateJwtUsername().orElse(null));
   }
@@ -346,5 +357,54 @@ public class SecurityTokensTest extends FunctionalTest {
     tokenStatus = 503;
     refreshResponse = "<html>manutenzione</html>";
     assertTrue(SecurityTokens.getCurrentJwt().isPresent());
+  }
+
+  /**
+   * Dopo il rinnovo si conservano la scadenza e il nuovo refresh token: la seconda lettura non
+   * rinnova di nuovo.
+   */
+  @Test
+  public void currentJwtIsRefreshedOnce() {
+    String accessToken = accessToken(KEY, 1);
+    refreshReturns(accessToken);
+    assertEquals(accessToken, SecurityTokens.getCurrentJwt().get());
+    assertEquals("nuovo-refresh", Session.current().get(Resecure.REFRESH_TOKEN));
+    refreshReturns(accessToken(OTHER_KEY, 1));
+    assertEquals(accessToken, SecurityTokens.getCurrentJwt().get());
+  }
+
+  /**
+   * La risposta al ritorno dall'identity provider, con lo stato generato da /oauth/login.
+   */
+  private static Response loginCallback() {
+    String location = GET("/oauth/login").getHeader("Location");
+    Matcher state = Pattern.compile("[?&]state=([^&]+)").matcher(location);
+    assertTrue(location, state.find());
+    return GET("/oauth/callback?code=codice&state=" + state.group(1));
+  }
+
+  private static void assertTemporaryProblem(Response response) {
+    assertStatus(302, response);
+    assertContentMatch("server non (è|&egrave;) al momento disponibile", GET("/login"));
+  }
+
+  @Test
+  public void loginExplainsThatIdentityProviderIsUnavailable() {
+    tokenStatus = 503;
+    assertTemporaryProblem(loginCallback());
+  }
+
+  @Test
+  public void loginExplainsThatKeysAreUnavailable() {
+    certsStatus = 503;
+    refreshReturns(oidcAccessToken(KEY_ID));
+    assertTemporaryProblem(loginCallback());
+  }
+
+  @Test
+  public void loginOfUnknownUserIsExplained() {
+    refreshReturns(oidcAccessToken(KEY_ID));
+    assertStatus(302, loginCallback());
+    assertContentMatch("non associato", GET("/login"));
   }
 }
