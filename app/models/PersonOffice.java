@@ -68,11 +68,24 @@ public class PersonOffice extends BaseModel {
 
   private LocalDate endDate;
 
+  /**
+   * Se gli effetti dell'inizio dell'afferenza (ruoli, notifiche) sono già stati applicati: per
+   * quelle con decorrenza futura lo fa il job notturno.
+   */
+  @NotAudited
+  private boolean applied;
+
   @NotAudited
   private LocalDateTime updatedAt;
 
-  @PreUpdate
   @PrePersist
+  private void onPersist() {
+    // chi inserisce un'afferenza già iniziata ne applica subito gli effetti
+    this.applied = this.applied || !beginDate.isAfter(LocalDate.now());
+    onUpdate();
+  }
+
+  @PreUpdate
   private void onUpdate() {
     this.updatedAt = LocalDateTime.now();
   }

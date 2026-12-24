@@ -23,7 +23,6 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Range;
 import com.google.common.collect.RangeSet;
-import com.google.common.collect.Sets;
 import com.google.common.collect.TreeRangeSet;
 import controllers.Calendar.ShiftPeriod;
 import controllers.Security;
@@ -44,6 +43,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -1034,27 +1034,51 @@ public class ShiftManager2 {
     return day.getShiftType().getShiftCategories().getOffice();
   }
 
-  /**
-   * Il residuo dei turni dei mesi precedenti da sommare alle competenze della sede. Se nel mese la
-   * persona ha turni in più sedi (mese di un trasferimento) il residuo va una volta sola, alla
-   * sede dei primi turni in un'attività approvata (dei primi turni se nessuna è approvata).
-   */
-  private int residualForOffice(Person person, YearMonth yearMonth, Office office) {
+  private List<PersonShiftDay> shiftDaysInMonth(Person person, YearMonth yearMonth) {
     final LocalDate begin = yearMonth.toLocalDate(1);
-    final List<PersonShiftDay> days = personShiftDayDao
-        .listByPeriod(person, begin, begin.dayOfMonth().withMaximumValue());
-    if (days.stream().allMatch(day -> office.equals(officeOf(day)))) {
-      return getPersonResidualShiftCompetence(person, yearMonth);
-    }
-    final Office firstOffice = days.stream().filter(day -> {
+    return personShiftDayDao.listByPeriod(person, begin, begin.dayOfMonth().withMaximumValue());
+  }
+
+  /**
+   * La sede a cui spetta il residuo dei turni dei mesi precedenti: quella del primo turno in
+   * un'attività approvata, vuoto se nessuna è approvata.
+   *
+   * @param changed l'attività di cui considerare lo stato opposto a quello attuale, null se nessuna
+   */
+  private java.util.Optional<Office> residualOffice(List<PersonShiftDay> days,
+      ShiftTypeMonth changed) {
+    return days.stream().filter(day -> {
       final Optional<ShiftTypeMonth> month =
           shiftTypeMonthDao.byShiftTypeAndDate(day.getShiftType(), day.getDate());
-      return month.isPresent() && month.get().isApproved();
-    }).findFirst().map(ShiftManager2::officeOf).orElse(officeOf(days.get(0)));
-    if (!firstOffice.equals(office)) {
-      return 0;
-    }
-    return getPersonResidualShiftCompetence(person, yearMonth);
+      return month.isPresent() && month.get().isApproved() != month.get().equals(changed);
+    }).findFirst().map(ShiftManager2::officeOf);
+  }
+
+  /**
+   * Il residuo dei turni dei mesi precedenti da sommare alle competenze della sede. Se nel mese la
+   * persona ha turni in più sedi (mese di un trasferimento) il residuo va una volta sola, vedi
+   * {@link #residualOffice}; se nessuna attività è approvata resta alla sede che lo ha già.
+   */
+  private int residualForOffice(Person person, YearMonth yearMonth, Office office) {
+    final List<PersonShiftDay> days = shiftDaysInMonth(person, yearMonth);
+    final boolean otherOffice = residualOffice(days, null)
+        .map(o -> !o.equals(office))
+        .orElseGet(() -> shiftOffices(days).stream().filter(o -> !o.equals(office))
+            .anyMatch(o -> shiftMinutes(person, yearMonth, o) > 0));
+    return otherOffice ? 0 : getPersonResidualShiftCompetence(person, yearMonth);
+  }
+
+  private static Set<Office> shiftOffices(List<PersonShiftDay> days) {
+    return days.stream().map(ShiftManager2::officeOf)
+        .collect(Collectors.toCollection(LinkedHashSet::new));
+  }
+
+  /** I minuti di turno ordinario attribuiti alla persona dalla sede nel mese. */
+  private int shiftMinutes(Person person, YearMonth yearMonth, Office office) {
+    return competenceDao.getCompetence(person, yearMonth.getYear(), yearMonth.getMonthOfYear(),
+        competenceCodeDao.getCompetenceCodeByCode(codShift), office)
+        .transform(c -> c.getValueApproved() * 60
+            + (c.getExceededMins() == null ? 0 : c.getExceededMins())).or(0);
   }
 
   /**
@@ -1091,8 +1115,9 @@ public class ShiftManager2 {
    * Da utilizzare in seguito ad ogni approvazione/disapprovazione dei turni.
    *
    * @param shiftTypeMonth lo stato dell'attività di turno in un determinato mese.
+   * @return gli avvisi sulle competenze ricalcolate anche in altre sedi.
    */
-  public void assignShiftCompetences(ShiftTypeMonth shiftTypeMonth) {
+  public List<String> assignShiftCompetences(ShiftTypeMonth shiftTypeMonth) {
 
     Verify.verifyNotNull(shiftTypeMonth);
 
@@ -1113,21 +1138,49 @@ public class ShiftManager2 {
         monthBegin, monthEnd);
     assignShiftCompetences(shiftTypeMonth, involvedShiftPeople, monthBegin, lastDay);
 
-    // Nel mese di un trasferimento questa approvazione può cambiare la sede a cui spetta il
-    // residuo dei mesi precedenti: si aggiornano anche le competenze delle altre sedi
-    final Office office = shiftTypeMonth.getShiftType().getShiftCategories().getOffice();
+    final List<String> messages = Lists.newArrayList();
     for (Person person : involvedShiftPeople) {
-      if (getPersonResidualShiftCompetence(person, shiftTypeMonth.getYearMonth()) == 0) {
-        continue;
-      }
-      final Set<Office> updated = Sets.newHashSet(office);
-      for (ShiftTypeMonth other : shiftTypeMonthDao.approvedInMonthRelatedWith(
-          shiftTypeMonth.getYearMonth(), ImmutableList.of(person))) {
-        if (updated.add(other.getShiftType().getShiftCategories().getOffice())) {
-          assignShiftCompetences(other, ImmutableList.of(person), monthBegin, lastDay);
-        }
+      for (ShiftTypeMonth other : monthsToRealign(person, shiftTypeMonth)) {
+        final Office office = other.getShiftType().getShiftCategories().getOffice();
+        assignShiftCompetences(other, ImmutableList.of(person), monthBegin, lastDay);
+        messages.add(String.format("Ricalcolate le competenze di turno di %s nella sede %s, per il "
+            + "residuo dei mesi precedenti: eventuali correzioni a mano vanno rifatte",
+            person.getFullname(), office.getName()));
       }
     }
+    messages.forEach(log::info);
+    return messages;
+  }
+
+  /**
+   * Nel mese di un trasferimento approvare o disapprovare i turni di una sede può cambiare la sede
+   * a cui spetta il residuo dei mesi precedenti: solo in quel caso vanno ricalcolate le competenze
+   * dell'altra sede coinvolta.
+   *
+   * @param changed l'attività appena approvata o disapprovata
+   * @return un'attività per ogni altra sede da ricalcolare.
+   */
+  private List<ShiftTypeMonth> monthsToRealign(Person person, ShiftTypeMonth changed) {
+    final YearMonth yearMonth = changed.getYearMonth();
+    final List<PersonShiftDay> days = shiftDaysInMonth(person, yearMonth);
+    final Set<Office> others = shiftOffices(days);
+    others.remove(changed.getShiftType().getShiftCategories().getOffice());
+    if (others.isEmpty() || getPersonResidualShiftCompetence(person, yearMonth) == 0) {
+      return Lists.newArrayList();
+    }
+    final java.util.Optional<Office> before = residualOffice(days, changed);
+    final java.util.Optional<Office> after = residualOffice(days, null);
+    if (!after.isPresent() || after.equals(before)) {
+      return Lists.newArrayList();
+    }
+    // la sede che perde il residuo (se prima nessuna era approvata, quella che lo aveva già) o
+    // quella che lo riceve
+    others.removeIf(o -> !(after.get().equals(o) || before.map(o::equals)
+        .orElseGet(() -> shiftMinutes(person, yearMonth, o) > 0)));
+    return others.stream().map(o -> days.stream().filter(day -> officeOf(day).equals(o))
+        .map(day -> shiftTypeMonthDao.byShiftTypeAndDate(day.getShiftType(), day.getDate()).orNull())
+        .filter(Objects::nonNull).findFirst().orElse(null))
+        .filter(Objects::nonNull).collect(Collectors.toList());
   }
 
   private void assignShiftCompetences(ShiftTypeMonth shiftTypeMonth,

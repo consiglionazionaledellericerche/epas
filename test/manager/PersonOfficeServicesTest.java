@@ -32,6 +32,7 @@ import models.PersonReperibilityType;
 import models.PersonShift;
 import models.PersonShiftDay;
 import models.PersonShiftShiftType;
+import models.ReperibilityTypeMonth;
 import models.Role;
 import models.ShiftCategories;
 import models.ShiftType;
@@ -99,6 +100,11 @@ public class PersonOfficeServicesTest extends UnitTest {
     shiftDay(personShift, shiftType, new LocalDate(2026, 4, 2));
     approve(shiftType, new YearMonth(2026, 3));
     approve(shiftType, new YearMonth(2026, 4));
+    final ReperibilityTypeMonth reperibilityMonth = new ReperibilityTypeMonth();
+    reperibilityMonth.setPersonReperibilityType(reperibilityType);
+    reperibilityMonth.setYearMonth(new YearMonth(2026, 3));
+    reperibilityMonth.setApproved(true);
+    reperibilityMonth.save();
 
     // gestore del servizio di reperibilità (ne è anche il responsabile)
     reperibilityType.getManagers().add(person);
@@ -142,6 +148,9 @@ public class PersonOfficeServicesTest extends UnitTest {
 
     assertTrue(messages.toString(), messages.stream()
         .anyMatch(m -> m.contains("03/2026") && m.contains("vanno riapprovati")));
+    // per la reperibilità la riapprovazione non corregge le competenze
+    assertTrue(messages.toString(), messages.stream().anyMatch(m -> m.contains("reperibilità")
+        && m.contains("03/2026") && m.contains("corrette a mano")));
     assertTrue(messages.toString(), messages.stream()
         .anyMatch(m -> m.contains("04/2026") && m.contains("corrette a mano")));
 

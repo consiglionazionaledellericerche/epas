@@ -137,6 +137,78 @@ public class ShiftOfficeCompetencesTest extends UnitTest {
     assertEquals(2 * (withResidual - 20) + 20, minutes(first));
   }
 
+  /**
+   * Se la sede che ha il residuo toglie l'approvazione, e nessun'altra ha approvato, lo conserva;
+   * se poi approva l'altra passa a lei, senza essere contato due volte.
+   */
+  @Test
+  public void residualIsKeptAfterDisapproval() {
+    residual();
+    final ShiftTypeMonth secondMonth = approve(second);
+    shiftManager2.assignShiftCompetences(secondMonth);
+
+    disapprove(secondMonth);
+    assertEquals(20, minutes(second));
+    assertEquals(20, shiftManager2.getPersonResidualShiftCompetence(person, MARCH.plusMonths(1)));
+
+    shiftManager2.assignShiftCompetences(approve(first));
+    assertEquals(0, minutes(second));
+    // due turni da 400 minuti più il residuo, contato una volta
+    assertEquals(minutes(first) % 60,
+        shiftManager2.getPersonResidualShiftCompetence(person, MARCH.plusMonths(1)));
+  }
+
+  @Test
+  public void residualIsKeptAfterBothDisapprovals() {
+    residual();
+    final ShiftTypeMonth firstMonth = approve(first);
+    shiftManager2.assignShiftCompetences(firstMonth);
+    final ShiftTypeMonth secondMonth = approve(second);
+    shiftManager2.assignShiftCompetences(secondMonth);
+
+    disapprove(firstMonth);
+    assertEquals(0, minutes(first));
+    disapprove(secondMonth);
+    assertEquals(20, minutes(first) + minutes(second));
+  }
+
+  /**
+   * L'approvazione della seconda sede non cambia a chi spetta il residuo: le correzioni a mano
+   * dell'altra restano. Se invece cambia, il ricalcolo è segnalato.
+   */
+  @Test
+  public void otherOfficeIsRecomputedOnlyIfResidualMoves() {
+    residual();
+    final ShiftTypeMonth firstMonth = approve(first);
+    assertTrue(shiftManager2.assignShiftCompetences(firstMonth).isEmpty());
+    final Competence corrected = competenceDao.getCompetence(person, 2026, 3, shiftCode(),
+        officeOf(first)).get();
+    corrected.setValueApproved(1);
+    corrected.save();
+
+    assertTrue(shiftManager2.assignShiftCompetences(approve(second)).isEmpty());
+    assertEquals(1, corrected.getValueApproved());
+
+    firstMonth.setApproved(false);
+    firstMonth.save();
+    JPA.em().flush();
+    assertEquals(1, shiftManager2.assignShiftCompetences(firstMonth).size());
+  }
+
+  private void residual() {
+    final Competence february = new Competence(person, shiftCode(), 2026, 2);
+    february.setOffice(officeOf(first));
+    february.setExceededMins(20);
+    february.save();
+  }
+
+  private void disapprove(ShiftTypeMonth month) {
+    month.setApproved(false);
+    month.save();
+    JPA.em().flush();
+    shiftManager2.assignShiftCompetences(month);
+  }
+
   private int minutes(ShiftType activity) {
     JPA.em().flush();
     final Competence competence = competenceDao.getCompetence(person, 2026, 3, shiftCode(),

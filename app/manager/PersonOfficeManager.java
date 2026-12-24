@@ -23,10 +23,8 @@ import dao.PersonOfficeDao;
 import dao.RoleDao;
 import dao.UsersRolesOfficesDao;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Collectors;
 import javax.inject.Inject;
 import lombok.Value;
@@ -92,6 +90,9 @@ public class PersonOfficeManager {
     final Office leavingOffice = person.getOfficeAt(date.minusDays(1));
     final boolean alreadyInOffice = office.equals(person.getOfficeAt(date));
     final PersonOffice personOffice = person.changeOffice(office, date);
+    if (personOffice.getBeginDate().equals(date)) {
+      personOffice.setApplied(!date.isAfter(LocalDate.now()));
+    }
     person.getPersonOffices().forEach(PersonOffice::save);
     log.info("Afferenza di {} alla sede {} dal {}", person.getFullname(), office.getName(), date);
 
@@ -158,12 +159,23 @@ public class PersonOfficeManager {
       personOffice.refresh();
       return errors;
     }
+    // un trasferimento non ancora applicato che ora risulta iniziato è applicato subito
+    final boolean started = !beginDate.isAfter(LocalDate.now());
+    final Office leftOffice = started && !personOffice.isApplied()
+        ? person.getOfficeAt(beginDate.minusDays(1)) : null;
+    final boolean left = leftOffice != null && !leftOffice.equals(person.getOffice());
+    personOffice.setApplied(started);
     personOffice.save();
+    if (left) {
+      messages.addAll(servicesManager.removeRolesInOffice(person, leftOffice));
+    }
     if (changedFrom != null) {
       messages.addAll(dataManager.officesChangedSince(person, changedFrom));
     }
     alignEmployeeRole(person);
-    if (oldOffice != null && !oldOffice.equals(person.getOffice())) {
+    if (left) {
+      registryNotificationManager.notifyPersonHasChangedOffice(person, leftOffice);
+    } else if (oldOffice != null && !oldOffice.equals(person.getOffice())) {
       registryNotificationManager.notifyPersonHasChangedOffice(person, oldOffice);
     }
     return errors;
@@ -248,51 +260,31 @@ public class PersonOfficeManager {
   }
 
   /**
-   * Rende efficaci i trasferimenti (inseriti con data futura) che decorrono da oggi e quelli
-   * dell'ultimo anno non ancora applicati, es. perché il server era spento la notte della
-   * decorrenza: rimuove i ruoli sulla sede lasciata, allinea il ruolo di dipendente e notifica il
-   * cambio di sede.
+   * Rende efficaci i trasferimenti inseriti con data futura e ormai iniziati, compresi quelli dei
+   * giorni in cui il server era spento: rimuove i ruoli sulla sede lasciata, allinea il ruolo di
+   * dipendente e notifica il cambio di sede.
    *
    * @return il numero di trasferimenti applicati.
    */
   public int applyStartedTransfers() {
-    final LocalDate today = LocalDate.now();
-    int applied = 0;
-    for (PersonOffice po : personOfficeDao.startingBetween(today.minusYears(1), today)) {
-      if (!po.contains(today)) {
-        continue;
-      }
+    final List<PersonOffice> pending = personOfficeDao.notAppliedStartedBy(LocalDate.now());
+    for (PersonOffice po : pending) {
       final Person person = po.getPerson();
-      final Set<Office> leftOffices = officesWithStaleEmployeeRole(person);
-      if (po.getBeginDate().isBefore(today) && leftOffices.isEmpty()) {
-        continue;
-      }
+      final Office current = person.getOffice();
       final Office oldOffice = person.getOfficeAt(po.getBeginDate().minusDays(1));
-      if (oldOffice != null && !oldOffice.equals(po.getOffice())) {
-        leftOffices.add(oldOffice);
+      // con più trasferimenti in sospeso la persona può essere già tornata nella sede lasciata
+      final boolean left = oldOffice != null && !oldOffice.equals(po.getOffice())
+          && !oldOffice.equals(current);
+      if (left) {
+        servicesManager.removeRolesInOffice(person, oldOffice);
       }
-      leftOffices.forEach(office -> servicesManager.removeRolesInOffice(person, office));
       alignEmployeeRole(person);
-      if (oldOffice != null && !oldOffice.equals(po.getOffice())) {
+      if (left && current != null) {
         registryNotificationManager.notifyPersonHasChangedOffice(person, oldOffice);
       }
-      applied++;
+      po.setApplied(true);
+      po.save();
     }
-    return applied;
-  }
-
-  /**
-   * Le sedi, diverse da quella corrente, su cui la persona ha ancora il ruolo di dipendente: è
-   * spostato quando il trasferimento viene applicato, quindi indica un trasferimento da applicare.
-   */
-  private Set<Office> officesWithStaleEmployeeRole(Person person) {
-    if (person.getUser() == null) {
-      return new LinkedHashSet<>();
-    }
-    return uroDao.getUsersRolesOfficesByUser(person.getUser()).stream()
-        .filter(uro -> Role.EMPLOYEE.equals(uro.getRole().getName())
-            && !uro.getOffice().equals(person.getOffice()))
-        .map(UsersRolesOffices::getOffice)
-        .collect(Collectors.toCollection(LinkedHashSet::new));
+    return pending.size();
   }
 }

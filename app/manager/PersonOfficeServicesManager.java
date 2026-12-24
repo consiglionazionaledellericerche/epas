@@ -202,8 +202,11 @@ public class PersonOfficeServicesManager {
 
   /**
    * Avvisa che i giorni rimossi erano in mesi già approvati. Una nuova approvazione ricalcola le
-   * competenze solo delle persone che hanno ancora giorni nel mese: per le altre le ore già
+   * competenze solo delle persone che hanno ancora giorni nel mese: per le altre le competenze già
    * approvate restano e vanno corrette a mano.
+   *
+   * @param remainingDays i giorni rimasti nei mesi che si possono ricalcolare con una nuova
+   *     approvazione
    */
   private static void approvedMonths(String service, Set<YearMonth> months,
       List<LocalDate> remainingDays, List<String> messages) {
@@ -251,10 +254,10 @@ public class PersonOfficeServicesManager {
         messages.add(String.format("Rimossi %d giorni di reperibilità dal %s nel servizio %s",
             days.size(), date.toString("dd/MM/yyyy"), service));
       }
-      approvedMonths("servizio di reperibilità " + service, approved,
-          pr.getPersonReperibilityDays() == null ? Lists.newArrayList()
-              : pr.getPersonReperibilityDays().stream()
-                  .map(PersonReperibilityDay::getDate).collect(Collectors.toList()), messages);
+      // le competenze di reperibilità sono aggiornate per differenza: riapprovare il mese non
+      // toglie i giorni rimossi
+      approvedMonths("servizio di reperibilità " + service, approved, Lists.newArrayList(),
+          messages);
 
       if (pr.getStartDate() != null && !pr.getStartDate().isBefore(date)) {
         person.getReperibility().remove(pr);

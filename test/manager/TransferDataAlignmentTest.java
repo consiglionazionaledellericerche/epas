@@ -197,8 +197,10 @@ public class TransferDataAlignmentTest extends UnitTest {
     final UsersRolesOffices employee = role(source, Role.EMPLOYEE);
     final UsersRolesOffices admin = role(source, Role.PERSONNEL_ADMIN);
     // come un trasferimento inserito in anticipo e non ancora applicato
-    person.changeOffice(destination, LocalDate.now().minusDays(2));
+    final PersonOffice missed = person.changeOffice(destination, LocalDate.now().minusDays(2));
     person.getPersonOffices().forEach(PersonOffice::save);
+    missed.setApplied(false);
+    missed.save();
     JPA.em().flush();
 
     assertTrue(personOfficeManager.applyStartedTransfers() >= 1);
@@ -216,6 +218,47 @@ public class TransferDataAlignmentTest extends UnitTest {
     personOfficeManager.applyStartedTransfers();
     assertEquals(notifications, Notification.count(notified,
         NotificationSubject.PERSON_HAS_CHANGED_OFFICE, "%" + person.getSurname() + "%"));
+  }
+
+  /**
+   * I ruoli su un'altra sede, anche di dipendente, non fanno pensare a un trasferimento in
+   * sospeso.
+   */
+  @Test
+  public void rolesOnOtherOfficesAreKept() {
+    transfer(destination, LocalDate.now().minusDays(10));
+    final UsersRolesOffices employee = role(source, Role.EMPLOYEE);
+    final UsersRolesOffices admin = role(source, Role.PERSONNEL_ADMIN);
+    JPA.em().flush();
+
+    personOfficeManager.applyStartedTransfers();
+    JPA.em().flush();
+
+    assertNotNull(UsersRolesOffices.findById(employee.id));
+    assertNotNull(UsersRolesOffices.findById(admin.id));
+  }
+
+  /**
+   * Un trasferimento futuro è da applicare; se è anticipato ad oggi è applicato subito.
+   */
+  @Test
+  public void futureTransferMovedToTodayIsApplied() {
+    final UsersRolesOffices admin = role(source, Role.PERSONNEL_ADMIN);
+    final PersonOffice future =
+        transfer(destination, LocalDate.now().plusDays(20)).getPersonOffice();
+    assertFalse(future.isApplied());
+    JPA.em().flush();
+    final PersonOffice first = person.getPersonOffices().stream()
+        .filter(po -> po.getOffice().equals(source)).findFirst().get();
+    final List<String> messages = Lists.newArrayList();
+    assertTrue(personOfficeManager.update(first, source, first.getBeginDate(),
+        LocalDate.now().minusDays(1), messages).isEmpty());
+    assertTrue(personOfficeManager.update(future, destination, LocalDate.now(), null, messages)
+        .isEmpty());
+    JPA.em().flush();
+
+    assertTrue(future.isApplied());
+    assertNull(UsersRolesOffices.findById(admin.id));
   }
 
   private UsersRolesOffices role(Office office, String roleName) {
