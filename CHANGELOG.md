@@ -11,7 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
   - JWT: i token malformati e i token OpenID Connect rinnovati ma non validi sono rifiutati
-    normalmente, invece di causare un errore interno.
+    normalmente, invece di causare un errore interno. Se l'identity provider non è disponibile la
+    sessione dell'utente resta e il rinnovo viene ritentato.
+  - Login OpenID Connect: gestiti gli id token con caratteri accentati e le risposte senza refresh
+    token o, nel rinnovo, senza id token.
 
 ## [2.49.2] 2026-12-22
 ### Fixed

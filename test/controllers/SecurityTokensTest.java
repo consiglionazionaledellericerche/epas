@@ -20,6 +20,7 @@ package controllers;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.io.Files;
 import com.google.gson.Gson;
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import common.oauth2.OpenIdConnectClient;
 import io.jsonwebtoken.Jwts;
@@ -27,13 +28,18 @@ import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 import java.io.File;
 import java.io.IOException;
+import java.math.BigInteger;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.security.Key;
+import java.security.KeyPair;
+import java.security.interfaces.RSAPublicKey;
 import java.time.ZonedDateTime;
 import java.util.Base64;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
 import javax.crypto.SecretKey;
 import models.JwtToken;
 import org.junit.After;
@@ -58,11 +64,17 @@ public class SecurityTokensTest extends FunctionalTest {
   private static final SecretKey KEY = Keys.secretKeyFor(SignatureAlgorithm.HS512);
   private static final SecretKey OTHER_KEY = Keys.secretKeyFor(SignatureAlgorithm.HS512);
 
+  private static final KeyPair IDP_KEYS = Keys.keyPairFor(SignatureAlgorithm.RS256);
+  private static final String KEY_ID = "chiave-idp";
+
   private String savedKey;
   private OpenIdConnectClient savedClient;
   private Session savedSession;
   private HttpServer identityProvider;
+  private String identityProviderUrl;
   private String refreshResponse;
+  private int tokenStatus;
+  private int certsStatus;
 
   /**
    * Un identity provider locale, che al rinnovo risponde con refreshResponse, e una sessione
@@ -78,15 +90,15 @@ public class SecurityTokensTest extends FunctionalTest {
 
     identityProvider = HttpServer.create(
         new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
-    identityProvider.createContext("/token", exchange -> {
-      byte[] body = refreshResponse.getBytes(StandardCharsets.UTF_8);
-      exchange.getResponseHeaders().set("Content-Type", "application/json");
-      exchange.sendResponseHeaders(200, body.length);
-      exchange.getResponseBody().write(body);
-      exchange.close();
-    });
+    refreshResponse = "{}";
+    tokenStatus = 200;
+    certsStatus = 200;
+    identityProvider.createContext("/token",
+        exchange -> respond(exchange, tokenStatus, refreshResponse));
+    identityProvider.createContext("/certs", exchange -> respond(exchange, certsStatus, jwks()));
     identityProvider.start();
-    String url = "http://localhost:" + identityProvider.getAddress().getPort();
+    String url = "http://127.0.0.1:" + identityProvider.getAddress().getPort();
+    identityProviderUrl = url;
     File config = File.createTempFile("idp", ".json");
     try {
       Files.asCharSink(config, StandardCharsets.UTF_8).write(new Gson().toJson(ImmutableMap.of(
@@ -114,7 +126,9 @@ public class SecurityTokensTest extends FunctionalTest {
    */
   @After
   public void restore() {
-    identityProvider.stop(0);
+    if (identityProvider != null) {
+      identityProvider.stop(0);
+    }
     SecurityTokens.jwtTokenDao.deleteByIdToken(OLD_ID_TOKEN);
     SecurityTokens.jwtTokenDao.deleteByIdToken(NEW_ID_TOKEN);
     Session.current.set(savedSession);
@@ -132,9 +146,54 @@ public class SecurityTokensTest extends FunctionalTest {
         .signWith(key, SignatureAlgorithm.HS512).compact();
   }
 
+  /**
+   * Un access token come quelli di Keycloak, firmato con la chiave pubblicata in /certs.
+   */
+  private String oidcAccessToken(String keyId) {
+    return Jwts.builder().setHeaderParam("kid", keyId).setIssuer(identityProviderUrl)
+        .claim("azp", "epas").claim("typ", "Bearer").claim("email", EMAIL)
+        .setExpiration(Date.from(ZonedDateTime.now().plusHours(1).toInstant()))
+        .signWith(IDP_KEYS.getPrivate(), SignatureAlgorithm.RS256).compact();
+  }
+
+  private static String jwks() {
+    RSAPublicKey key = (RSAPublicKey) IDP_KEYS.getPublic();
+    return new Gson().toJson(ImmutableMap.of("keys", new Object[] {ImmutableMap.of(
+        "kty", "RSA", "kid", KEY_ID, "use", "sig",
+        "n", base64(key.getModulus()), "e", base64(key.getPublicExponent()))}));
+  }
+
+  private static String base64(BigInteger value) {
+    return Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray());
+  }
+
+  private static void respond(HttpExchange exchange, int status, String content)
+      throws IOException {
+    byte[] body = content.getBytes(StandardCharsets.UTF_8);
+    exchange.getResponseHeaders().set("Content-Type", "application/json");
+    exchange.sendResponseHeaders(status, body.length);
+    exchange.getResponseBody().write(body);
+    exchange.close();
+  }
+
   private void refreshReturns(String accessToken) {
-    refreshResponse = new Gson().toJson(ImmutableMap.of("access_token", accessToken,
-        "id_token", NEW_ID_TOKEN, "refresh_token", "nuovo-refresh", "expires_in", 300));
+    refreshReturns(accessToken, NEW_ID_TOKEN, "nuovo-refresh");
+  }
+
+  private void refreshReturns(String accessToken, String idToken, String refreshToken) {
+    Map<String, Object> response = new HashMap<>();
+    response.put("access_token", accessToken);
+    response.put("id_token", idToken);
+    response.put("refresh_token", refreshToken);
+    response.put("expires_in", 300);
+    // i valori null non vengono scritti
+    refreshResponse = new Gson().toJson(response);
+  }
+
+  private static void assertNotAuthenticatedButSessionKept(String idToken) throws Exception {
+    assertFalse(SecurityTokens.retrieveAndValidateJwtUsername().isPresent());
+    assertEquals(idToken, Session.current().get(Resecure.ID_TOKEN));
+    assertTrue(SecurityTokens.jwtTokenDao.byIdToken(idToken).isPresent());
   }
 
   private static void assertInvalidAndSessionCleared() {
@@ -192,5 +251,100 @@ public class SecurityTokensTest extends FunctionalTest {
   public void missingRefreshTokenIsRejected() {
     Session.current().remove(Resecure.REFRESH_TOKEN);
     assertInvalidAndSessionCleared();
+  }
+
+  @Test
+  public void refreshRefusedByIdentityProviderIsRejected() {
+    tokenStatus = 400;
+    refreshResponse = "{\"error\":\"invalid_grant\"}";
+    assertInvalidAndSessionCleared();
+  }
+
+  @Test
+  public void refreshedTokenSignedByIdentityProviderIsAccepted() throws Exception {
+    refreshReturns(oidcAccessToken(KEY_ID));
+    assertEquals(EMAIL, SecurityTokens.retrieveAndValidateJwtUsername().orElse(null));
+  }
+
+  @Test
+  public void refreshedTokenWithUnknownKeyIsRejected() {
+    refreshReturns(oidcAccessToken("altra-chiave"));
+    assertInvalidAndSessionCleared();
+  }
+
+  @Test
+  public void sessionSurvivesIdentityProviderErrors() throws Exception {
+    tokenStatus = 503;
+    assertNotAuthenticatedButSessionKept(OLD_ID_TOKEN);
+    tokenStatus = 200;
+    refreshResponse = "<html>manutenzione</html>";
+    assertNotAuthenticatedButSessionKept(OLD_ID_TOKEN);
+    refreshReturns(oidcAccessToken(KEY_ID));
+    assertEquals(EMAIL, SecurityTokens.retrieveAndValidateJwtUsername().orElse(null));
+  }
+
+  @Test
+  public void sessionSurvivesUnreachableIdentityProvider() throws Exception {
+    identityProvider.stop(0);
+    assertNotAuthenticatedButSessionKept(OLD_ID_TOKEN);
+  }
+
+  /**
+   * Il token rinnovato è conservato anche se le chiavi non sono disponibili, perché il refresh
+   * token usato può non valere più.
+   */
+  @Test
+  public void refreshedTokenIsKeptUntilKeysAreAvailable() throws Exception {
+    certsStatus = 503;
+    refreshReturns(oidcAccessToken(KEY_ID));
+    assertNotAuthenticatedButSessionKept(NEW_ID_TOKEN);
+    assertEquals("nuovo-refresh", Session.current().get(Resecure.REFRESH_TOKEN));
+    tokenStatus = 400;
+    assertNotAuthenticatedButSessionKept(NEW_ID_TOKEN);
+    certsStatus = 200;
+    assertEquals(EMAIL, SecurityTokens.retrieveAndValidateJwtUsername().orElse(null));
+  }
+
+  @Test
+  public void refreshWithoutOptionalTokensKeepsTheCurrentOnes() throws Exception {
+    refreshReturns(accessToken(KEY, 1), null, null);
+    assertEquals(EMAIL, SecurityTokens.retrieveAndValidateJwtUsername().orElse(null));
+    assertEquals(OLD_ID_TOKEN, Session.current().get(Resecure.ID_TOKEN));
+    assertEquals("refresh", Session.current().get(Resecure.REFRESH_TOKEN));
+    // il token scaduto è stato sostituito: la lettura successiva non rinnova di nuovo
+    tokenStatus = 400;
+    assertEquals(EMAIL, SecurityTokens.retrieveAndValidateJwtUsername().orElse(null));
+  }
+
+  @Test
+  public void idTokenWithUrlSafeCharactersIsAccepted() {
+    String payload = Base64.getUrlEncoder().withoutPadding()
+        .encodeToString("{\"xa\":\"oà\"}".getBytes(StandardCharsets.UTF_8));
+    assertTrue(payload, payload.contains("_"));
+    refreshReturns(accessToken(KEY, 1), "a." + payload + ".b", null);
+    assertNotNull(SecurityTokens.openIdConnectClient.retrieveRefreshToken("refresh"));
+    assertNotNull(SecurityTokens.openIdConnectClient.retrieveAccessToken("code", "s", "s"));
+  }
+
+  @Test
+  public void loginWithoutIdTokenIsRejected() {
+    refreshReturns(accessToken(KEY, 1), null, "refresh");
+    assertNull(SecurityTokens.openIdConnectClient.retrieveAccessToken("code", "s", "s"));
+  }
+
+  @Test
+  public void loginWithoutRefreshTokenIsStored() {
+    refreshReturns(accessToken(KEY, 1), NEW_ID_TOKEN, null);
+    SecurityTokens.setJwtSession(
+        SecurityTokens.openIdConnectClient.retrieveAccessToken("code", "s", "s"));
+    assertEquals(NEW_ID_TOKEN, Session.current().get(Resecure.ID_TOKEN));
+    assertNull(Session.current().get(Resecure.REFRESH_TOKEN));
+  }
+
+  @Test
+  public void currentJwtSurvivesIdentityProviderErrors() {
+    tokenStatus = 503;
+    refreshResponse = "<html>manutenzione</html>";
+    assertTrue(SecurityTokens.getCurrentJwt().isPresent());
   }
 }
