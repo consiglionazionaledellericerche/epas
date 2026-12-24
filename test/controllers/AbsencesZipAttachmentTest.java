@@ -95,6 +95,39 @@ public class AbsencesZipAttachmentTest extends FunctionalTest {
     assertEquals(1, zipEntries(response));
   }
 
+  /**
+   * Dopo un trasferimento gli allegati restano della sede del giorno dell'assenza.
+   */
+  @Test
+  public void attachmentsStayWithTheOfficeOfTheDay() throws IOException {
+    absenceService.enumInitializator();
+    Person person = h2Examples.activeNormalEmployee(BEGIN_2026);
+    absenceWithAttachment(person);
+    Office source = person.getOffice();
+    Office destination = h2Examples.activeNormalEmployee(BEGIN_2026).getOffice();
+    person.changeOffice(destination, ABSENCE_DATE.plusMonths(1)).save();
+    String sourceAdmin = adminOf(source);
+    String destinationAdmin = adminOf(destination);
+    commit();
+
+    login(sourceAdmin);
+    assertEquals(1, zipEntries(GET(zipUrl(source))));
+    assertTrue(attachmentsPage(source).contains("downloadattachment"));
+    login(destinationAdmin);
+    assertEquals(0, zipEntries(GET(zipUrl(destination))));
+    assertFalse(attachmentsPage(destination).contains("downloadattachment"));
+  }
+
+  private String attachmentsPage(Office office) {
+    Map<String, Object> args = new HashMap<>();
+    args.put("year", ABSENCE_DATE.getYear());
+    args.put("month", ABSENCE_DATE.getMonthOfYear());
+    args.put("officeId", office.id);
+    Response response = GET(Router.reverse("Absences.manageAttachmentsPerCode", args).url);
+    assertIsOk(response);
+    return getContent(response).toLowerCase();
+  }
+
   private String adminOf(Office office) {
     return h2Examples.userWithOfficeRole(office, Role.PERSONNEL_ADMIN).getUsername();
   }

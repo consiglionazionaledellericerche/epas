@@ -222,6 +222,31 @@ public class TransferPermissionsTest extends FunctionalTest {
     assertFalse(text, text.contains("42"));
   }
 
+  /**
+   * Chi ha i permessi su entrambe le sedi vede il mese intero, anche se le due sedi hanno
+   * assegnato lo stesso valore dello stesso codice.
+   */
+  @Test
+  public void restCertificationsOfBothOfficesAreSummed() {
+    for (Object competence : Competence.find("person.id = ?1", person.id).fetch()) {
+      ((Competence) competence).setValueApproved(44);
+      ((Competence) competence).save();
+    }
+    final User client = h2Examples.userWithOfficeRole(source, Role.REST_CLIENT);
+    final UsersRolesOffices uro = new UsersRolesOffices();
+    uro.setUser(client);
+    uro.setOffice(destination);
+    uro.setRole(Role.find("byName", Role.REST_CLIENT).first());
+    uro.save();
+    commit();
+
+    login(client.getUsername());
+    final String text = ok("/rest/v2/certifications/getMonthSituation?email=" + person.getEmail()
+        + "&year=2026&month=3").replace(" ", "");
+    assertTrue(text, text.contains("\"quantity\":88"));
+    assertFalse(text, text.contains("\"quantity\":44"));
+  }
+
   @Test
   public void attestatiFileContainsOnlyTheOfficeData() {
     final String inSource = uploadSituationManager.createFile(source, 2026, 3);

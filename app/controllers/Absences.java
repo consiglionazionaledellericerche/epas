@@ -74,6 +74,7 @@ import org.joda.time.YearMonth;
 import play.data.validation.Required;
 import play.db.jpa.Blob;
 import play.mvc.Controller;
+import play.mvc.Util;
 import play.mvc.With;
 
 /**
@@ -280,10 +281,10 @@ public class Absences extends Controller {
         Optional.<Person>absent(), beginMonth,
         Optional.fromNullable(beginMonth.dayOfMonth().withMaximumValue()), true);
 
-    //Provvisoriamente mangengo solo quelle di persone dell'office
+    // solo le assenze dei giorni in cui la persona afferiva alla sede
     List<Absence> absenceList = Lists.newArrayList();
     for (Absence absence : absenceListAux) {
-      if (absence.getPersonDay().getPerson().getOffice().equals(office)) {
+      if (isInOffice(absence, office)) {
         absenceList.add(absence);
       }
     }
@@ -318,6 +319,15 @@ public class Absences extends Controller {
     }
 
     render(attachmentRecapList, year, month, office);
+  }
+
+  /**
+   * Se nel giorno dell'assenza la persona afferiva alla sede.
+   */
+  @Util
+  private static boolean isInOffice(Absence absence, Office office) {
+    return office.equals(absence.getPersonDay().getPerson()
+        .getOfficeAtOrCurrent(absence.getPersonDay().getDate()));
   }
 
   /**
@@ -373,8 +383,8 @@ public class Absences extends Controller {
     Set<String> entryNames = Sets.newHashSet();
 
     for (Absence abs : absList) {
-      // solo gli allegati delle persone della sede
-      if (!abs.getPersonDay().getPerson().getOffice().equals(office)) {
+      // solo gli allegati dei giorni in cui la persona afferiva alla sede
+      if (!isInOffice(abs, office)) {
         continue;
       }
       // il file è letto per intero prima di aprire la voce: se la lettura fallisce

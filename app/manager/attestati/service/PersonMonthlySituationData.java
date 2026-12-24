@@ -29,6 +29,7 @@ import dao.PersonDayDao;
 import dao.PersonMonthRecapDao;
 import it.cnr.iit.epas.DateInterval;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -44,6 +45,7 @@ import manager.services.mealtickets.MealTicketRecap;
 import manager.services.mealtickets.MealTicketStaticUtility;
 import models.Certification;
 import models.Competence;
+import models.CompetenceCode;
 import models.CompetenceCodeGroup;
 import models.Configuration;
 import models.Contract;
@@ -352,14 +354,20 @@ public class PersonMonthlySituationData {
         .getCompetenceInMonthForUploadSituation(person, year, month, 
             Optional.<CompetenceCodeGroup>absent());
 
+    // senza sede, nel mese di un trasferimento lo stesso codice può essere assegnato da più sedi:
+    // una sola riga con la somma
+    final Map<CompetenceCode, Integer> values = new LinkedHashMap<>();
     for (Competence competence : competences) {
       if (office.isPresent()
           && !office.get().equals(competence.getAttributedOffice())) {
         continue;
       }
-      Certification certification = byCompetence(competence);
-      certifications.put(certification.aMapKey(), certification);
+      values.merge(competence.getCompetenceCode(), competence.getValueApproved(), Integer::sum);
     }
+    values.forEach((code, value) -> {
+      Certification certification = byCompetence(person, year, month, code, value);
+      certifications.put(certification.aMapKey(), certification);
+    });
 
     return certifications;
   }
@@ -375,21 +383,22 @@ public class PersonMonthlySituationData {
       competencesMap.get(person).stream()
           .filter(competence -> office.equals(competence.getAttributedOffice()))
           .forEach(competence -> {
-        Certification certification = byCompetence(competence);
+        Certification certification = byCompetence(person, year, month,
+            competence.getCompetenceCode(), competence.getValueApproved());
         certifications.get(person).put(certification.aMapKey(), certification);
       });
     });
     return certifications;
   }
 
-  private static Certification byCompetence(Competence competence) {
+  private static Certification byCompetence(Person person, int year, int month,
+      CompetenceCode code, int value) {
     Certification certification = new Certification();
-    certification.setPerson(competence.getPerson());
-    certification.setYear(competence.getYear());
-    certification.setMonth(competence.getMonth());
+    certification.setPerson(person);
+    certification.setYear(year);
+    certification.setMonth(month);
     certification.setCertificationType(CertificationType.COMPETENCE);
-    certification.setContent(Certification.serializeCompetences(competence.getCompetenceCode()
-        .getCode(), competence.getValueApproved()));
+    certification.setContent(Certification.serializeCompetences(code.getCode(), value));
     return certification;
   }
 
