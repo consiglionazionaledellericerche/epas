@@ -179,6 +179,7 @@ public class ContractManager {
     }
 
     contract.save();
+    coverWithOffice(contract);
 
     contract.getVacationPeriods().addAll(contractVacationPeriods(contract));
     for (VacationPeriod vacationPeriod : contract.getVacationPeriods()) {
@@ -224,6 +225,21 @@ public class ContractManager {
   }
 
   /**
+   * Anticipa la prima afferenza della persona all'inizio del contratto, se il contratto inizia
+   * prima: altrimenti in quei giorni la persona non sarebbe di nessuna sede.
+   */
+  private void coverWithOffice(Contract contract) {
+    contract.getPerson().extendFirstOffice(contract.getBeginDate()).ifPresent(personOffice -> {
+      if (personOffice.isPersistent()) {
+        personOffice.save();
+      }
+      log.info("Anticipata al {} l'afferenza di {} alla sede {}, per l'inizio del contratto",
+          contract.getBeginDate(), contract.getPerson().getFullname(),
+          personOffice.getOffice().getName());
+    });
+  }
+
+  /**
    * Aggiorna il contratto in modo sicuro ed effettua il ricalcolo.
    *
    * @param contract   contract
@@ -256,6 +272,7 @@ public class ContractManager {
     }
 
     contract.save();
+    coverWithOffice(contract);
     periodManager.updatePropertiesInPeriodOwner(contract);
     personDayInTroubleManager.cleanPersonDayInTrouble(contract.getPerson());
 

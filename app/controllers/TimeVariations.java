@@ -43,6 +43,7 @@ import models.dto.AbsenceToRecoverDto;
 import org.joda.time.LocalDate;
 import org.joda.time.YearMonth;
 import play.mvc.Controller;
+import play.mvc.Util;
 import play.mvc.With;
 
 /**
@@ -80,7 +81,11 @@ public class TimeVariations extends Controller {
   public static void addVariation(long absenceId) {
     final Absence absence = absenceDao.getAbsenceById(absenceId);
     notFoundIfNull(absence);
-    rules.checkIfPermitted(absence.getPersonDay().getPerson());
+    final Person person = absence.getPersonDay().getPerson();
+    // il recupero può essere fatto dopo un trasferimento: è della sede del giorno di recupero
+    if (!rules.check(person, absence.getPersonDay().getDate())) {
+      checkIfPermitted(person, LocalDate.now());
+    }
     int totalTimeRecovered = absence.getTimeVariations().stream()
         .mapToInt(i -> i.getTimeVariation()).sum();
     int difference = absence.getTimeToRecover() - totalTimeRecovered;
@@ -88,6 +93,19 @@ public class TimeVariations extends Controller {
     int minutes = difference % 60;
     LocalDate dateVariation = LocalDate.now();
     render(absence, hours, minutes, dateVariation);
+  }
+
+  /**
+   * Verifica i permessi sulla sede del giorno indicato o, se in quel giorno la persona non ha una
+   * sede, su quella corrente.
+   */
+  @Util
+  private static void checkIfPermitted(Person person, LocalDate date) {
+    if (person.getOfficeAt(date) == null) {
+      rules.checkIfPermitted(person);
+    } else {
+      rules.checkIfPermitted(person, date);
+    }
   }
 
   /**
@@ -103,7 +121,8 @@ public class TimeVariations extends Controller {
       Optional<LocalDate> dateVariation) {
     final Absence absence = absenceDao.getAbsenceById(absenceId);
     notFoundIfNull(absence);
-    rules.checkIfPermitted(absence.getPersonDay().getPerson());
+    // il recupero modifica il giorno in cui è fatto, non quello dell'assenza
+    checkIfPermitted(absence.getPersonDay().getPerson(), dateVariation.or(LocalDate.now()));
     if (absence.getPersonDay().getDate().isAfter(LocalDate.now())) {
       flash.error("Non si può recuperare un'assenza %s - %s prima che questa sia sopraggiunta", 
           absence.getAbsenceType().getCode(), absence.getAbsenceType().getDescription());
@@ -131,7 +150,8 @@ public class TimeVariations extends Controller {
   public static void removeVariation(long timeVariationId) {
     final TimeVariation timeVariation = timeVariationDao.getById(timeVariationId);
     notFoundIfNull(timeVariation);
-    rules.checkIfPermitted(timeVariation.getAbsence().getPersonDay().getPerson());
+    checkIfPermitted(timeVariation.getAbsence().getPersonDay().getPerson(),
+        timeVariation.getDateVariation());
 
     Absence absence = timeVariation.getAbsence();
     timeVariation.delete();

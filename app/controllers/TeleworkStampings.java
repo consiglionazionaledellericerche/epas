@@ -255,7 +255,7 @@ public class TeleworkStampings extends Controller {
     Person person = personDao.getPersonById(personId);
     notFoundIfNull(person);
     Preconditions.checkState(!date.isAfter(LocalDate.now()));
-    rules.checkIfPermitted(person);
+    rules.checkIfPermitted(person, date);
 
     TeleworkDto stamping = TeleworkDto.builder().build();
     render(person, date, stamping);
@@ -345,7 +345,7 @@ public class TeleworkStampings extends Controller {
 
     final Person person = personDao.getPersonById(personId);
     notFoundIfNull(person);
-    rules.checkIfPermitted(person);
+    rules.checkIfPermitted(person, date);
     if (Validation.hasErrors()) {
       response.status = 400;
       render("@insertStamping", stamping, person, date, time);
@@ -373,7 +373,7 @@ public class TeleworkStampings extends Controller {
             .persistStamping(ordinaryStamping, person, person.getUser(), true, true);
         //Inserisco in automatico il codice 103RT se il dipendente
         //è abilitato all'inserimento di questo codice e se non già presente
-        if (absenceService.groupsPermitted(person, false)
+        if (absenceService.groupsPermitted(person, date, false)
               .contains(absenceComponentDao
                 .groupAbsenceTypeByName(DefaultGroup.TELELAVORO_RICERCATORI_TECNOLOGI.name()).get())
               && absenceDao.absenceInPeriod(person, date, date, "103RT").isEmpty()) {
@@ -427,7 +427,7 @@ public class TeleworkStampings extends Controller {
     notFoundIfNull(stamping.getPersonDayId());
     PersonDay pd = personDayDao.getPersonDayById(stamping.getPersonDayId());
     notFoundIfNull(pd);
-    rules.checkIfPermitted(pd.getPerson());
+    rules.checkIfPermitted(pd.getPerson(), pd.getDate());
   }
   
 

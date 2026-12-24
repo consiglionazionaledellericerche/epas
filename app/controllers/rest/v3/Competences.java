@@ -93,7 +93,8 @@ public class Competences extends Controller {
     RestUtils.checkMethod(request, HttpMethod.GET);
     val person = 
         Persons.getPersonFromRequest(id, email, eppn, personPerseoId, fiscalCode, number);
-    rules.checkIfPermitted(person.getOffice());
+    rules.checkIfPermittedOnOfficeAt(person,
+        date == null ? null : JodaConverters.javaToJodaLocalDate(date));
     val pccs = competenceCodeDao.listByPerson(
         person, Optional.fromNullable(JodaConverters.javaToJodaLocalDate(date)));
 
@@ -152,7 +153,12 @@ public class Competences extends Controller {
     log.debug("Chiamata competencesPerPerson, email = {}, eppn = {}, year = {}, month = {}", email, eppn, year, month);
     val person = 
         Persons.getPersonFromRequest(personId, email, eppn, personPerseoId, fiscalCode, number);
-    rules.checkIfPermitted(person.getOffice());
+    if (year == null || month == null) {
+      JsonResponse.badRequest("I parametri year e month sono obbligatori");
+    }
+    final org.joda.time.LocalDate monthBegin = new org.joda.time.LocalDate(year, month, 1);
+    rules.checkIfPermittedOnAnyOffice(
+        person, monthBegin, monthBegin.dayOfMonth().withMaximumValue());
 
     List<PersonCompetenceCodes> pccList = competenceCodeDao
         .listByPerson(person, Optional.fromNullable(org.joda.time.LocalDate.now()
@@ -164,7 +170,8 @@ public class Competences extends Controller {
 
     List<Competence> competenceList = competenceDao.getCompetences(Optional.fromNullable(person), 
         year, Optional.fromNullable(month), codeListIds);
-    renderJSON(gsonBuilder.create().toJson(competenceList.stream().map(
+    renderJSON(gsonBuilder.create().toJson(competenceList.stream()
+        .filter(comp -> rules.check(comp.getAttributedOffice())).map(
         comp -> CompetenceShowDto.build(comp)).collect(Collectors.toList())));
 
   }

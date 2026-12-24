@@ -18,6 +18,7 @@
 package dao;
 
 import com.google.common.base.Optional;
+import com.google.common.collect.ImmutableList;
 import com.google.inject.Provider;
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.group.GroupBy;
@@ -399,6 +400,34 @@ public class CompetenceDao extends DaoBase {
         .orderBy(com.month.desc())
         .limit(1)
         .fetchOne();
+  }
+
+  /**
+   * I minuti residui dell'ultimo mese dell'anno, precedente a quello indicato, in cui la persona
+   * ha la competenza. Se in quel mese la competenza è divisa tra più sedi si sommano i residui.
+   */
+  public int getLastExceededMins(
+      Person person, int year, int month, CompetenceCode competenceCode) {
+    final Competence last = getLastPersonCompetenceInYear(person, year, month, competenceCode);
+    if (last == null) {
+      return 0;
+    }
+    return getCompetences(Optional.of(person), year, Optional.of(last.getMonth()),
+        ImmutableList.of(competenceCode)).stream()
+        .filter(c -> c.getExceededMins() != null)
+        .mapToInt(Competence::getExceededMins).sum();
+  }
+
+  /**
+   * Le competenze della persona a partire dal mese della data indicata.
+   */
+  public List<Competence> getCompetencesSince(Person person, LocalDate date) {
+    final QCompetence competence = QCompetence.competence;
+    return getQueryFactory().selectFrom(competence)
+        .where(competence.person.eq(person),
+            competence.year.gt(date.getYear()).or(competence.year.eq(date.getYear())
+                .and(competence.month.goe(date.getMonthOfYear()))))
+        .orderBy(competence.year.asc(), competence.month.asc(), competence.id.asc()).fetch();
   }
 
   /**

@@ -103,7 +103,7 @@ public class Absences extends Controller {
   @BasicAuth
   public static void absencesInPeriod(Long id, String eppn, String email, Long personPerseoId,
       String fiscalCode, String number, LocalDate begin, LocalDate end) {
-    Person person = 
+    final Person person =
         personDao.byIdOrEppnOrEmailOrPerseoIdOrFiscalCodeOrNumber(
             id, eppn, email, personPerseoId, fiscalCode, number).orNull();
     if (person == null) {
@@ -111,13 +111,14 @@ public class Absences extends Controller {
           + "mail cnr che serve per la ricerca.");
     }
 
-    rules.checkIfPermitted(person.getOffice());
-
     if (begin == null || end == null || begin.isAfter(end)) {
       JsonResponse.badRequest("Date non valide");
     }
+    rules.checkIfPermittedOnAnyOffice(person, begin, end);
+
     List<AbsenceRest> absences = FluentIterable.from(absenceDao.getAbsencesInPeriod(
         Optional.fromNullable(person), begin, Optional.fromNullable(end), false))
+        .filter(absence -> rules.checkOfficeAt(person, absence.getPersonDay().getDate()))
         .transform(new Function<Absence, AbsenceRest>() {
           @Override
           public AbsenceRest apply(Absence absence) {
@@ -157,7 +158,6 @@ public class Absences extends Controller {
           + "mail cnr che serve per la ricerca.");
     }
 
-    rules.checkIfPermitted(person.getOffice());
     log.info("Richiesto inserimento assenza via REST -> eppn = {}, email = {}, absenceCode = {}, "
         + "begin = {}, end = {}, hours = {}, minutes = {}", 
         eppn, email, absenceCode, begin, end, hours, minutes);
@@ -165,6 +165,7 @@ public class Absences extends Controller {
     if (begin == null || end == null || begin.isAfter(end)) {
       JsonResponse.badRequest("Date non valide");
     }
+    rules.checkIfPermittedOnAllOffices(person, begin, end);
     if (Validation.hasErrors()) {
       JsonResponse.badRequest(validation.errorsMap().toString());
     }
@@ -205,7 +206,7 @@ public class Absences extends Controller {
 
     //Controlla anche che l'utente corrente abbia
     //i diritti di gestione delle assenze sull'office della assenza passata.
-    rules.checkIfPermitted(absence.getPersonDay().getPerson().getOffice());
+    checkIfPermitted(absence);
 
     absence.setNote(note);
     absence.save();
@@ -244,11 +245,10 @@ public class Absences extends Controller {
           + "mail cnr che serve per la ricerca.");
     }
 
-    rules.checkIfPermitted(person.get().getOffice());
-
     if (begin == null || end == null || begin.isAfter(end)) {
       JsonResponse.badRequest("Date non valide");
     }
+    rules.checkIfPermittedOnAllOffices(person.get(), begin, end);
     if (Validation.hasErrors()) {
       JsonResponse.badRequest(validation.errorsMap().toString());
     }
@@ -291,7 +291,7 @@ public class Absences extends Controller {
 
     //Controlla anche che l'utente corrente abbia
     //i diritti di gestione delle assenze sull'office dell'assenza passata.
-    rules.checkIfPermitted(absence.getPersonDay().getPerson().getOffice());
+    checkIfPermitted(absence);
 
     absenceManager.removeAbsence(absence);
 
@@ -321,7 +321,7 @@ public class Absences extends Controller {
         personPerseoId, fiscalCode, number);
     //Controlla anche che l'utente corrente abbia
     //i diritti di gestione delle assenze sull'office della persona passata.
-    rules.checkIfPermitted(person.getOffice());
+    rules.checkIfPermittedOnAllOffices(person, begin, end);
 
     val absenceType = absenceTypeDao.getAbsenceTypeByCode(absenceCode);
     
@@ -350,7 +350,7 @@ public class Absences extends Controller {
       JsonResponse.badRequest("Mandatory parameters missing (begin, end)");
     }
 
-    rules.checkIfPermitted(person.getOffice());
+    rules.checkIfPermittedOnAllOffices(person, begin, end);
 
     val groupAbsenceType = 
         absenceComponentDao.groupAbsenceTypeByName(DefaultGroup.FERIE_CNR.name()).get();
@@ -395,7 +395,7 @@ public class Absences extends Controller {
 
     //Controlla anche che l'utente corrente abbia
     //i diritti di gestione delle assenze sull'office della persona passata.
-    rules.checkIfPermitted(absence.getPersonDay().getPerson().getOffice());
+    checkIfPermitted(absence);
 
     if (absence.getAbsenceFile() == null) {
       JsonResponse.notFound();
@@ -423,7 +423,7 @@ public class Absences extends Controller {
 
     //Controlla anche che l'utente corrente abbia
     //i diritti di gestione delle assenze sull'office della persona passata.
-    rules.checkIfPermitted(absence.getPersonDay().getPerson().getOffice());
+    checkIfPermitted(absence);
 
     if (file == null) {
       JsonResponse.badRequest("Null or empty file");
@@ -447,7 +447,7 @@ public class Absences extends Controller {
 
     //Controlla anche che l'utente corrente abbia
     //i diritti di gestione delle assenze sull'office della persona passata.
-    rules.checkIfPermitted(absence.getPersonDay().getPerson().getOffice());
+    checkIfPermitted(absence);
 
     if (absence.getAbsenceFile() == null) {
       JsonResponse.notFound();
@@ -460,6 +460,15 @@ public class Absences extends Controller {
     JsonResponse.ok();
   }
 
+
+  /**
+   * L'utente deve avere i permessi sulla sede a cui la persona afferiva nel giorno dell'assenza.
+   */
+  @Util
+  private static void checkIfPermitted(Absence absence) {
+    rules.checkIfPermittedOnOfficeAt(
+        absence.getPersonDay().getPerson(), absence.getPersonDay().getDate());
+  }
 
   /**
    * Cerca il contratto in funzione del id passato.
@@ -482,7 +491,7 @@ public class Absences extends Controller {
     //Controlla anche che l'utente corrente abbia
     //i diritti di gestione anagrafica sull'office attuale 
     //della persona associata all'assenza
-    rules.checkIfPermitted(absence.getPersonDay().getPerson().getOffice());
+    checkIfPermitted(absence);
     return absence;
   }
 

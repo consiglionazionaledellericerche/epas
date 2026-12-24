@@ -444,7 +444,9 @@ public class Person extends PeriodModel implements IPropertiesInPeriodOwner {
    * Assegna alla persona la sede indicata a partire dalla data specificata.
    * L'eventuale afferenza in corso a quella data viene chiusa il giorno precedente, in modo
    * che non ci siano periodi sovrapposti; se invece esiste già un'afferenza che inizia
-   * esattamente a quella data ne viene solo aggiornata la sede.
+   * esattamente a quella data ne viene solo aggiornata la sede. Se dopo quella data inizia già
+   * un'altra afferenza, la nuova termina il giorno precedente (o, se la sede è la stessa, si
+   * anticipa l'inizio di quella esistente).
    * L'afferenza restituita non viene salvata: è compito del chiamante persisterla dopo aver
    * salvato la persona, perché la relazione non è in cascata sul salvataggio.
    *
@@ -472,12 +474,40 @@ public class Person extends PeriodModel implements IPropertiesInPeriodOwner {
         return personOffice;
       }
     }
+    final Optional<PersonOffice> next = personOffices.stream()
+        .filter(po -> po.getBeginDate().isAfter(date))
+        .min(Comparator.comparing(PersonOffice::getBeginDate));
+    if (next.isPresent() && office.equals(next.get().getOffice())) {
+      next.get().setBeginDate(date);
+      return next.get();
+    }
     PersonOffice personOffice = new PersonOffice();
     personOffice.setPerson(this);
     personOffice.setOffice(office);
     personOffice.setBeginDate(date);
+    if (next.isPresent()) {
+      personOffice.setEndDate(next.get().getBeginDate().minusDays(1));
+    }
     personOffices.add(personOffice);
     return personOffice;
+  }
+
+  /**
+   * Anticipa alla data indicata la prima afferenza della persona, se inizia dopo: i giorni di un
+   * contratto precedenti alla prima afferenza non sarebbero gestiti da nessuna sede. L'afferenza
+   * non viene salvata.
+   *
+   * @return l'afferenza anticipata, vuoto se non serve.
+   */
+  @Transient
+  public Optional<PersonOffice> extendFirstOffice(LocalDate date) {
+    final Optional<PersonOffice> first = personOffices.stream()
+        .min(Comparator.comparing(PersonOffice::getBeginDate));
+    if (!first.isPresent() || !first.get().getBeginDate().isAfter(date)) {
+      return Optional.empty();
+    }
+    first.get().setBeginDate(date);
+    return first;
   }
 
   @Transient

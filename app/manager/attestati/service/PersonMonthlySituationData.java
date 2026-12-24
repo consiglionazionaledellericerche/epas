@@ -134,15 +134,18 @@ public class PersonMonthlySituationData {
     actualCertifications = trainingHours(person, year, month, actualCertifications, officeDays);
     actualCertifications = absences(person, year, month, actualCertifications, officeDays);
     actualCertifications = competences(person, year, month, actualCertifications, office);
-    actualCertifications = mealTicket(person, year, month, actualCertifications, officeDays);
+    actualCertifications = mealTicket(person, year, month, actualCertifications,
+        officeDays.isPresent() ? office : Optional.absent());
     actualCertifications.values().forEach(c -> c.setOffice(office.orNull()));
 
     return actualCertifications;
   }
 
   /**
-   * Crea la mappa con le info mensili per la lista dei dipendenti passati.
+   * Crea la mappa con le info mensili per la lista dei dipendenti passati, limitate ai giorni di
+   * afferenza e alle competenze della sede indicata.
    *
+   * @param office la sede di cui si chiede la situazione
    * @param persons la lista dei dipendenti di cui cercare le informazioni
    * @param year l'anno di riferimento
    * @param month il mese di riferimento
@@ -151,17 +154,17 @@ public class PersonMonthlySituationData {
    *     e nel mese month.
    */
   public Map<Person, Map<String, Certification>> getCertifications(
-      List<Person> persons, int year, int month) {
+      Office office, List<Person> persons, int year, int month) {
     
     Map<Person, Map<String, Certification>> actualCertifications = Maps.newHashMap();
     //Popolare la mappa delle certifications di una persona con una mappa vuota, così
     //se nessuno dei metodi successi trova dati/competence per la persona comunque
     //la persona viene restituita
     populateEmptyCertifications(persons, actualCertifications);
-    actualCertifications = trainingHours(persons, year, month, actualCertifications);
+    actualCertifications = trainingHours(office, persons, year, month, actualCertifications);
     //actualCertifications = absences(persons, year, month, actualCertifications);
-    actualCertifications = competences(persons, year, month, actualCertifications);
-    actualCertifications = mealTickets(persons, year, month, actualCertifications);
+    actualCertifications = competences(office, persons, year, month, actualCertifications);
+    actualCertifications = mealTickets(office, persons, year, month, actualCertifications);
 
     return actualCertifications;
   }
@@ -207,7 +210,7 @@ public class PersonMonthlySituationData {
    * @return certificazioni (sotto forma di mappa)
    */
   private Map<Person, Map<String, Certification>> trainingHours(
-      List<Person> persons, int year, int month,
+      Office office, List<Person> persons, int year, int month,
       Map<Person, Map<String, Certification>> certificationsMap) {
 
     Map<Person, List<PersonMonthRecap>> trainingHoursMap = 
@@ -215,7 +218,8 @@ public class PersonMonthlySituationData {
 
     trainingHoursMap.entrySet().forEach(es -> {
       Map<String, Certification> certificationMap = new HashMap<>();
-      es.getValue().stream().forEach(pmr -> {
+      es.getValue().stream().filter(pmr -> office.equals(
+          pmr.getPerson().getOfficeAtOrCurrent(pmr.getFromDate()))).forEach(pmr -> {
         Certification certification = certificationByPersonMonthRecap(pmr);
         certificationMap.put(certification.aMapKey(), certification);
       });
@@ -348,11 +352,9 @@ public class PersonMonthlySituationData {
         .getCompetenceInMonthForUploadSituation(person, year, month, 
             Optional.<CompetenceCodeGroup>absent());
 
-    final LocalDate end = new LocalDate(year, month, 1).dayOfMonth().withMaximumValue();
     for (Competence competence : competences) {
       if (office.isPresent()
-          && !office.get().equals(competence.getOffice() != null ? competence.getOffice()
-              : person.getOfficeAtOrCurrent(end))) {
+          && !office.get().equals(competence.getAttributedOffice())) {
         continue;
       }
       Certification certification = byCompetence(competence);
@@ -363,14 +365,16 @@ public class PersonMonthlySituationData {
   }
 
   private Map<Person, Map<String, Certification>> competences(
-      List<Person> persons, int year, int month,
+      Office office, List<Person> persons, int year, int month,
       final Map<Person, Map<String, Certification>> certifications) {
 
     Map<Person, List<Competence>> competencesMap = 
         competenceDao.competencesInMonth(persons, year, month);
 
     competencesMap.keySet().stream().forEach(person -> {
-      competencesMap.get(person).forEach(competence -> {
+      competencesMap.get(person).stream()
+          .filter(competence -> office.equals(competence.getAttributedOffice()))
+          .forEach(competence -> {
         Certification certification = byCompetence(competence);
         certifications.get(person).put(certification.aMapKey(), certification);
       });
@@ -398,7 +402,7 @@ public class PersonMonthlySituationData {
    * @return certification (sotto forma di mappa)
    */
   private Map<String, Certification> mealTicket(Person person, int year, int month,
-      Map<String, Certification> certifications, Optional<Set<LocalDate>> officeDays) {
+      Map<String, Certification> certifications, Optional<Office> office) {
 
     Certification certification = new Certification();
     certification.setPerson(person);
@@ -427,22 +431,27 @@ public class PersonMonthlySituationData {
         buoniElettronici = buoniElettronici + composition.electronicMealTicket;
       }
     }
-    if (officeDays.isPresent()) {
+    if (office.isPresent()) {
       // Nel mese del trasferimento la sede invia i buoni maturati nei giorni di sua afferenza:
       // la ripartizione tra cartacei ed elettronici segue quella dell'intero mese.
       final List<PersonDay> personDays =
           personDayDao.getPersonDayInPeriod(person, begin, Optional.of(end));
       final long monthTickets = personDays.stream().filter(PersonDay::isTicketAvailable).count();
-      final long officeTickets = personDays.stream()
-          .filter(pd -> pd.isTicketAvailable() && officeDays.get().contains(pd.getDate()))
-          .count();
-      final int total = buoniCartacei + buoniElettronici;
-      final int officeTotal = monthTickets == 0 ? 0
-          : (int) Math.round((double) total * officeTickets / monthTickets);
-      final int officeElectronic = total == 0 ? 0
-          : (int) Math.round((double) buoniElettronici * officeTotal / total);
-      buoniElettronici = officeElectronic;
-      buoniCartacei = officeTotal - officeElectronic;
+      long before = 0;
+      long officeTickets = 0;
+      for (Office monthOffice : person.getOfficesInPeriod(begin, end)) {
+        final Set<LocalDate> days = person.getDaysInOffice(monthOffice, begin, end);
+        officeTickets = personDays.stream()
+            .filter(pd -> pd.isTicketAvailable() && days.contains(pd.getDate())).count();
+        if (monthOffice.equals(office.get())) {
+          break;
+        }
+        before += officeTickets;
+      }
+      final int[] tickets =
+          officeMealTickets(buoniCartacei, buoniElettronici, before, officeTickets, monthTickets);
+      buoniCartacei = tickets[0];
+      buoniElettronici = tickets[1];
     }
     certification.setContent(
         String.valueOf(buoniCartacei) + ";" + String.valueOf(buoniElettronici));
@@ -452,6 +461,33 @@ public class PersonMonthlySituationData {
     certifications.put(certification.aMapKey(), certification);
 
     return certifications;
+  }
+
+  /**
+   * La parte dei buoni pasto del mese che spetta ad una sede, in base ai buoni maturati nei suoi
+   * giorni. Si arrotonda il totale progressivo delle sedi e non la singola parte, così la somma
+   * delle parti è sempre uguale ai buoni del mese, sia cartacei sia elettronici.
+   *
+   * @param papery i buoni cartacei del mese
+   * @param electronic i buoni elettronici del mese
+   * @param before i buoni maturati nelle sedi precedenti del mese
+   * @param inOffice i buoni maturati nella sede
+   * @param inMonth i buoni maturati nel mese
+   * @return i buoni cartacei e quelli elettronici della sede.
+   */
+  static int[] officeMealTickets(int papery, int electronic, long before, long inOffice,
+      long inMonth) {
+    final int total = papery + electronic;
+    if (inMonth == 0 || total == 0) {
+      return new int[] {0, 0};
+    }
+    final long totalBefore = Math.round((double) total * before / inMonth);
+    final long totalAfter = Math.round((double) total * (before + inOffice) / inMonth);
+    final long electronicBefore = Math.round((double) electronic * totalBefore / total);
+    final long electronicAfter = Math.round((double) electronic * totalAfter / total);
+    final long officeElectronic = electronicAfter - electronicBefore;
+    return new int[] {
+        (int) (totalAfter - totalBefore - officeElectronic), (int) officeElectronic};
   }
 
   /**
@@ -466,11 +502,17 @@ public class PersonMonthlySituationData {
   }
 
   Map<Person, Map<String, Certification>> mealTickets(
-      List<Person> persons, int year, int month,
+      Office office, List<Person> persons, int year, int month,
       final Map<Person, Map<String, Certification>> certifications) {
     LocalDate begin = new LocalDate(year, month, 1);
     LocalDate end = begin.dayOfMonth().withMaximumValue();
     val mealTicketMap = mealTicketDao.getNumberOfMealTicketAccrued(persons, begin, end);
+    // nel mese di un trasferimento solo i buoni maturati nei giorni della sede
+    persons.stream().filter(p -> p.getOfficesInPeriod(begin, end).size() > 1).forEach(p -> {
+      final Set<LocalDate> days = p.getDaysInOffice(office, begin, end);
+      mealTicketMap.put(p, (int) personDayDao.getPersonDayInPeriod(p, begin, Optional.of(end))
+          .stream().filter(pd -> pd.isTicketAvailable() && days.contains(pd.getDate())).count());
+    });
     mealTicketMap.keySet().stream().forEach(person -> {
       Certification certification = new Certification();
       certification.setPerson(person);
@@ -478,7 +520,7 @@ public class PersonMonthlySituationData {
       certification.setMonth(month);
       certification.setCertificationType(CertificationType.MEAL);
       final java.util.Optional<Configuration> conf =
-          person.getOffice().getConfigurations().stream()
+          office.getConfigurations().stream()
           .filter(configuration -> 
           configuration.getEpasParam() == EpasParam.MEAL_TICKET_BLOCK_TYPE).findFirst();
       int buoniCartacei = 0;

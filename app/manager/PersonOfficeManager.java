@@ -24,6 +24,7 @@ import dao.RoleDao;
 import dao.UsersRolesOfficesDao;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import javax.inject.Inject;
 import lombok.Value;
@@ -49,6 +50,7 @@ public class PersonOfficeManager {
   private final RegistryNotificationManager registryNotificationManager;
   private final PersonOfficeDao personOfficeDao;
   private final PersonOfficeServicesManager servicesManager;
+  private final PersonOfficeDataManager dataManager;
 
   /**
    * Default constructor.
@@ -56,19 +58,22 @@ public class PersonOfficeManager {
   @Inject
   public PersonOfficeManager(UsersRolesOfficesDao uroDao, RoleDao roleDao,
       OfficeManager officeManager, RegistryNotificationManager registryNotificationManager,
-      PersonOfficeDao personOfficeDao, PersonOfficeServicesManager servicesManager) {
+      PersonOfficeDao personOfficeDao, PersonOfficeServicesManager servicesManager,
+      PersonOfficeDataManager dataManager) {
     this.uroDao = uroDao;
     this.roleDao = roleDao;
     this.officeManager = officeManager;
     this.registryNotificationManager = registryNotificationManager;
     this.personOfficeDao = personOfficeDao;
     this.servicesManager = servicesManager;
+    this.dataManager = dataManager;
   }
 
   /**
    * Trasferisce la persona nella sede indicata a partire dalla data specificata, chiudendo
    * l'afferenza in corso il giorno precedente. Se il trasferimento è già efficace allinea il
-   * ruolo di dipendente alla nuova sede e notifica il cambio di sede.
+   * ruolo di dipendente alla nuova sede e notifica il cambio di sede. Se la data è passata allinea
+   * anche competenze e giorni già calcolati (vedi {@link PersonOfficeDataManager}).
    *
    * @param person la persona da trasferire
    * @param office la sede di destinazione
@@ -83,18 +88,30 @@ public class PersonOfficeManager {
 
     final Office oldOffice = person.getOffice();
     final Office leavingOffice = person.getOfficeAt(date.minusDays(1));
+    final boolean alreadyInOffice = office.equals(person.getOfficeAt(date));
     final PersonOffice personOffice = person.changeOffice(office, date);
     person.getPersonOffices().forEach(PersonOffice::save);
     log.info("Afferenza di {} alla sede {} dal {}", person.getFullname(), office.getName(), date);
 
     // La presenza nei servizi di reperibilità e turno della sede lasciata termina il giorno
     // precedente il trasferimento
-    final List<String> messages = leavingOffice != null && !leavingOffice.equals(office)
-        ? servicesManager.endServicesInOffice(person, leavingOffice, date)
-        : Lists.newArrayList();
+    final boolean leaves = leavingOffice != null && !leavingOffice.equals(office);
+    // se il periodo inserito è seguito da un ritorno alla stessa sede i servizi continuano
+    final boolean comesBack = leaves && person.getPersonOfficesInPeriod(date, null).stream()
+        .anyMatch(po -> po.getOffice().equals(leavingOffice));
+    final List<String> messages = Lists.newArrayList();
+    if (leaves && !comesBack) {
+      messages.addAll(servicesManager.endServicesInOffice(person, leavingOffice, date));
+    } else if (comesBack) {
+      messages.add(String.format("La persona torna poi alla sede %s: verificare servizi di "
+          + "reperibilità, turni e gruppi del periodo", leavingOffice.getName()));
+    }
+    if (!alreadyInOffice) {
+      messages.addAll(dataManager.officesChangedSince(person, date));
+    }
 
     if (!date.isAfter(LocalDate.now())) {
-      if (leavingOffice != null && !leavingOffice.equals(office)) {
+      if (leaves && !comesBack) {
         messages.addAll(servicesManager.removeRolesInOffice(person, leavingOffice));
       }
       alignEmployeeRole(person);
@@ -118,12 +135,16 @@ public class PersonOfficeManager {
   /**
    * Modifica sede e date di un'afferenza esistente.
    *
+   * @param messages vi aggiunge i messaggi sui dati allineati (vedi
+   *     {@link PersonOfficeDataManager})
    * @return la lista degli errori di validazione, vuota se la modifica è stata salvata.
    */
   public List<String> update(PersonOffice personOffice, Office office, LocalDate beginDate,
-      LocalDate endDate) {
+      LocalDate endDate, List<String> messages) {
     final Person person = personOffice.getPerson();
     final Office oldOffice = person.getOffice();
+    final LocalDate changedFrom =
+        firstChange(personOffice, office, beginDate, endDate);
     personOffice.setOffice(office);
     personOffice.setBeginDate(beginDate);
     personOffice.setEndDate(endDate);
@@ -133,11 +154,33 @@ public class PersonOfficeManager {
       return errors;
     }
     personOffice.save();
+    if (changedFrom != null) {
+      messages.addAll(dataManager.officesChangedSince(person, changedFrom));
+    }
     alignEmployeeRole(person);
     if (oldOffice != null && !oldOffice.equals(person.getOffice())) {
       registryNotificationManager.notifyPersonHasChangedOffice(person, oldOffice);
     }
     return errors;
+  }
+
+  /**
+   * Il primo giorno in cui la modifica dell'afferenza cambia la sede della persona, null se non
+   * cambia niente.
+   */
+  private static LocalDate firstChange(PersonOffice personOffice, Office office,
+      LocalDate beginDate, LocalDate endDate) {
+    final LocalDate oldBegin = personOffice.getBeginDate();
+    final LocalDate oldEnd = personOffice.getEndDate();
+    if (!office.equals(personOffice.getOffice()) || !beginDate.equals(oldBegin)) {
+      return beginDate.isBefore(oldBegin) ? beginDate : oldBegin;
+    }
+    if (Objects.equals(endDate, oldEnd)) {
+      return null;
+    }
+    final LocalDate firstEnd = oldEnd == null || endDate != null && endDate.isBefore(oldEnd)
+        ? endDate : oldEnd;
+    return firstEnd.plusDays(1);
   }
 
   /**

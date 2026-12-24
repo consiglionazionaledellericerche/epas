@@ -387,8 +387,18 @@ public class PersonMonths extends Controller {
       @Required @Valid @Min(0) Integer value, Integer month, Integer year, Person person,
       Long personMonthSituationId) {
 
-    rules.checkIfPermitted(person.getOffice());
+    notFoundIfNull(person);
     checkErrors(begin, end, year, month, value);
+    // ogni sede inserisce le ore di formazione dei giorni di propria afferenza
+    final Office office;
+    if (Validation.hasErrors()) {
+      office = trainingOffice(person, year, month);
+      rules.checkIfPermitted(office);
+    } else {
+      final LocalDate from = new LocalDate(year, month, begin);
+      rules.checkIfPermittedOnAllOffices(person, from, new LocalDate(year, month, end));
+      office = person.getOfficeAtOrCurrent(from);
+    }
     if (personMonthSituationId != null) {
       PersonMonthRecap pm = personMonthRecapDao.getPersonMonthRecapById(personMonthSituationId);
       notFoundIfNull(pm);
@@ -415,7 +425,7 @@ public class PersonMonths extends Controller {
     
     if (Validation.hasErrors()) {
       List<Person> simplePersonList = personDao.listFetched(Optional.<String>absent(),
-          ImmutableSet.of(person.getOffice()), false, null, null, false).list();
+          ImmutableSet.of(office), false, null, null, false).list();
       response.status = 400;
       render("@insertPeopleTrainingHours",
           person, month, year, begin, end, value, simplePersonList);
@@ -423,7 +433,7 @@ public class PersonMonths extends Controller {
 
     personMonthsManager.saveTrainingHours(person, year, month, begin, end, false, value);
     flash.success("Salvate %d ore di formazione per %s", value, person.fullName());
-    PersonMonths.visualizePeopleTrainingHours(year, month, person.getOffice().id);
+    PersonMonths.visualizePeopleTrainingHours(year, month, office.id);
   }
 
   /**
@@ -437,6 +447,19 @@ public class PersonMonths extends Controller {
     if (!pm.getPerson().equals(Security.getUser().get().getPerson())) {
       forbidden();
     }
+  }
+
+  /**
+   * La sede del mese su cui l'operatore ha i permessi, usata quando i giorni non sono validi.
+   */
+  @Util
+  private static Office trainingOffice(Person person, Integer year, Integer month) {
+    if (year == null || month == null || month < 1 || month > 12) {
+      return person.getOffice();
+    }
+    final LocalDate monthBegin = new LocalDate(year, month, 1);
+    return person.getOfficesInPeriod(monthBegin, monthBegin.dayOfMonth().withMaximumValue())
+        .stream().filter(rules::check).findFirst().orElse(person.getOffice());
   }
 
   /**

@@ -82,6 +82,30 @@ public class PersonOfficeSyncManagerTest extends UnitTest {
     assertEquals(2, person.getPersonOffices().size());
   }
 
+  /**
+   * L'afferenza creata dalla migrazione inizia prima di quella comunicata: è la stessa.
+   */
+  @Test
+  public void olderAffiliationToTheSameOfficeIsReused() {
+    Person person = h2Examples.activeNormalEmployee(new LocalDate(2020, 1, 1));
+    final Office office = person.getOffice();
+    person.setNumber("SYNCM" + person.id);
+    person.save();
+    JPA.em().flush();
+
+    final PersonOfficeChange change =
+        change(person.getNumber(), office.getCodeId(), new LocalDate(2021, 1, 1));
+    change.setEndDate("2030-12-31");
+    final SyncResult result = personOfficeSyncManager.apply(Lists.newArrayList(change));
+
+    assertTrue(result.getMessages().toString(), result.isSuccess());
+    assertEquals(1, person.getPersonOffices().size());
+    assertEquals(new LocalDate(2000, 1, 1),
+        person.getPersonOffices().iterator().next().getBeginDate());
+    assertEquals(new LocalDate(2030, 12, 31),
+        person.getPersonOffices().iterator().next().getEndDate());
+  }
+
   @Test
   public void unknownPersonIsReported() {
     SyncResult result = personOfficeSyncManager.apply(Lists.newArrayList(

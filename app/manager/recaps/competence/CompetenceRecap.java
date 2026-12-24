@@ -70,7 +70,7 @@ public class CompetenceRecap {
     List<Person> personList = personDao
         .listForCompetence(Sets.newHashSet(office), new YearMonth(year, month), competenceCode);
     this.compList = competenceManager
-        .createCompetenceList(personList, new LocalDate(year, month, 1), competenceCode);
+        .createCompetenceList(personList, new LocalDate(year, month, 1), competenceCode, office);
 
     List<String> code = competenceManager.populateListWithOvertimeCodes();
 

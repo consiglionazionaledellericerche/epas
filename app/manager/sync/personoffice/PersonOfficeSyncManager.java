@@ -18,6 +18,7 @@
 package manager.sync.personoffice;
 
 import com.google.common.base.Strings;
+import com.google.common.collect.Lists;
 import dao.OfficeDao;
 import dao.PersonDao;
 import java.util.List;
@@ -102,21 +103,25 @@ public class PersonOfficeSyncManager {
     final LocalDate endDate = Strings.isNullOrEmpty(change.getEndDate())
         ? null : LocalDate.parse(change.getEndDate());
 
-    final boolean alreadyPresent = person.getPersonOffices().stream()
-        .anyMatch(po -> po.getOffice().equals(office) && po.getBeginDate().equals(beginDate));
-    if (!alreadyPresent) {
-      personOfficeManager.changeOffice(person, office, beginDate).getMessages()
+    // l'afferenza può essere già presente con un inizio precedente, es. quella della migrazione
+    PersonOffice personOffice = person.getPersonOffices().stream()
+        .filter(po -> po.getOffice().equals(office) && po.contains(beginDate))
+        .findFirst().orElse(null);
+    if (personOffice == null) {
+      final PersonOfficeManager.TransferResult transfer =
+          personOfficeManager.changeOffice(person, office, beginDate);
+      personOffice = transfer.getPersonOffice();
+      transfer.getMessages()
           .forEach(m -> result.add(person.getFullname() + ": " + m));
       result.add(String.format("%s afferisce a %s dal %s", person.getFullname(),
           office.getName(), beginDate.toString("dd/MM/yyyy")));
     }
     if (endDate != null) {
-      final PersonOffice personOffice = person.getPersonOffices().stream()
-          .filter(po -> po.getOffice().equals(office) && po.getBeginDate().equals(beginDate))
-          .findFirst().get();
       if (!endDate.equals(personOffice.getEndDate())) {
-        final List<String> errors =
-            personOfficeManager.update(personOffice, office, beginDate, endDate);
+        final List<String> messages = Lists.newArrayList();
+        final List<String> errors = personOfficeManager.update(personOffice, office,
+            personOffice.getBeginDate(), endDate, messages);
+        messages.forEach(m -> result.add(person.getFullname() + ": " + m));
         result.add(errors.isEmpty()
             ? String.format("Chiusa al %s l'afferenza di %s a %s",
                 endDate.toString("dd/MM/yyyy"), person.getFullname(), office.getName())

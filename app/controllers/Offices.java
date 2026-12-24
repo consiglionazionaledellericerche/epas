@@ -245,6 +245,15 @@ public class Offices extends Controller {
           .forEach(m -> servicesMessages.add(p.getFullname() + ": " + m));
       p.save();
 
+      if (transferDate.isAfter(LocalDate.now())) {
+        // fino alla decorrenza le persone restano nella sede di provenienza, con i loro ruoli
+        if (uroList.stream().anyMatch(uro -> uro.getOffice().equals(sourceOffice)
+            && !Role.EMPLOYEE.equals(uro.getRole().getName()))) {
+          servicesMessages.add(p.getFullname() + ": i ruoli sulla sede di provenienza saranno "
+              + "rimossi alla decorrenza, quelli sulla nuova sede vanno assegnati");
+        }
+        return;
+      }
       for (UsersRolesOffices uro : uroList) {
         officeManager.setUro(p.getUser(), destinationOffice, uro.getRole());
         if (uro.isPersistent()) {

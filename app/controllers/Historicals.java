@@ -60,7 +60,7 @@ public class Historicals extends Controller {
 
       render(found);
     }
-    rules.checkIfPermitted(competence.getPerson().getOffice());
+    rules.checkIfPermitted(competence.getAttributedOffice());
     found = true;
     List<HistoryValue<Competence>> historyCompetence = contractHistoryDao
         .competences(competenceId);

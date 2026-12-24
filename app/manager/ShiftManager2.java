@@ -1023,15 +1023,25 @@ public class ShiftManager2 {
 
     CompetenceCode shiftCode = competenceCodeDao.getCompetenceCodeByCode(codShift);
 
-    Competence lastShiftCompetence = competenceDao.getLastPersonCompetenceInYear(person,
+    return competenceDao.getLastExceededMins(person,
         yearMonth.getYear(), yearMonth.getMonthOfYear(), shiftCode);
+  }
 
-    int residualCompetence = 0;
-
-    if (lastShiftCompetence != null && lastShiftCompetence.getExceededMins() != null) {
-      residualCompetence = lastShiftCompetence.getExceededMins();
+  /**
+   * Il residuo dei turni dei mesi precedenti da sommare alle competenze della sede. Se nel mese la
+   * persona ha turni in più sedi (mese di un trasferimento) il residuo va una volta sola, alla
+   * sede dei primi turni del mese.
+   */
+  private int residualForOffice(Person person, YearMonth yearMonth, Office office) {
+    final LocalDate begin = yearMonth.toLocalDate(1);
+    final java.util.Optional<Office> firstOffice = personShiftDayDao
+        .listByPeriod(person, begin, begin.dayOfMonth().withMaximumValue()).stream()
+        .min(Comparator.comparing(PersonShiftDay::getDate))
+        .map(day -> day.getShiftType().getShiftCategories().getOffice());
+    if (firstOffice.isPresent() && !firstOffice.get().equals(office)) {
+      return 0;
     }
-    return residualCompetence;
+    return getPersonResidualShiftCompetence(person, yearMonth);
   }
 
   /**
@@ -1093,8 +1103,12 @@ public class ShiftManager2 {
     Map<Person, Integer> totalHolidayPeopleCompetences = new HashMap<>();
     Map<Person, Integer> totalNightlyPeopleCompetences = new HashMap<>();
 
-    // Recupero tutte le attività approvate in quel mese
+    // Recupero tutte le attività approvate in quel mese, della stessa sede: nel mese di un
+    // trasferimento ogni sede ha una propria competenza, con i soli turni dei propri servizi
+    final Office office = shiftTypeMonth.getShiftType().getShiftCategories().getOffice();
     shiftTypeMonthDao.approvedInMonthRelatedWith(shiftTypeMonth.getYearMonth(), involvedShiftPeople)
+        .stream()
+        .filter(ms -> office.equals(ms.getShiftType().getShiftCategories().getOffice()))
         .forEach(monthStatus -> {
           // Per ogni attività calcolo le competenze di ogni persona coinvolta
           involvedShiftPeople.forEach(person -> {
@@ -1156,9 +1170,10 @@ public class ShiftManager2 {
    */
   private void saveCompetence(Person person, ShiftTypeMonth shiftTypeMonth, 
       CompetenceCode shiftCode, Integer calculatedCompetences) {
-    int lastShiftCompetence = getPersonResidualShiftCompetence(person, 
-        shiftTypeMonth.getYearMonth());
-    //
+    // le competenze sono attribuite alla sede del servizio di turno
+    final Office shiftOffice = shiftTypeMonth.getShiftType().getShiftCategories().getOffice();
+    int lastShiftCompetence = residualForOffice(person, shiftTypeMonth.getYearMonth(),
+        shiftOffice);
 
     // TODO: 12/06/17 sicuramente andranno differenziate tra T1 e T2
     int totalShiftMinutes;
@@ -1168,8 +1183,6 @@ public class ShiftManager2 {
       totalShiftMinutes = lastShiftCompetence;
     }
 
-    // le competenze sono attribuite alla sede del servizio di turno
-    final Office shiftOffice = shiftTypeMonth.getShiftType().getShiftCategories().getOffice();
     Optional<Competence> shiftCompetence = competenceDao
         .getCompetence(person, shiftTypeMonth.getYearMonth().getYear(), 
             shiftTypeMonth.getYearMonth().getMonthOfYear(), shiftCode, shiftOffice);

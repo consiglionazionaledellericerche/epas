@@ -23,6 +23,7 @@ import javax.persistence.ManyToOne;
 import javax.persistence.PrePersist;
 import javax.persistence.PreUpdate;
 import javax.persistence.Table;
+import javax.persistence.Transient;
 import javax.validation.constraints.NotNull;
 import lombok.Getter;
 import lombok.Setter;
@@ -126,6 +127,16 @@ public class Competence extends BaseModel {
         person, valueApproved);
   }
 
+
+  /**
+   * La sede a cui è attribuita la competenza o, per quelle senza sede, la sede di afferenza della
+   * persona alla fine del mese.
+   */
+  @Transient
+  public Office getAttributedOffice() {
+    return office != null ? office : person.getOfficeAtOrCurrent(
+        new LocalDate(year, month, 1).dayOfMonth().withMaximumValue());
+  }
 
   /**
    * Se non indicata, la competenza è attribuita alla sede di afferenza alla fine del mese.

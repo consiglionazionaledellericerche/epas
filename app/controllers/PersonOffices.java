@@ -17,6 +17,7 @@
 
 package controllers;
 
+import com.google.common.collect.Lists;
 import common.security.SecurityRules;
 import dao.OfficeDao;
 import dao.PersonDao;
@@ -116,13 +117,15 @@ public class PersonOffices extends Controller {
           office.getName(), beginDate.toString("dd/MM/yyyy"),
           messages.isEmpty() ? "" : " " + String.join(". ", messages) + ".");
     } else {
+      final List<String> messages = Lists.newArrayList();
       final List<String> errors =
-          personOfficeManager.update(personOffice, office, beginDate, endDate);
+          personOfficeManager.update(personOffice, office, beginDate, endDate, messages);
       if (!errors.isEmpty()) {
         flash.error(String.join(". ", errors));
         personOffices(person.id);
       }
-      flash.success("Afferenza modificata");
+      flash.success("Afferenza modificata.%s",
+          messages.isEmpty() ? "" : " " + String.join(". ", messages) + ".");
     }
     personOffices(person.id);
   }

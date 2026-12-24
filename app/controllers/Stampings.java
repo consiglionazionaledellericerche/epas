@@ -580,7 +580,7 @@ public class Stampings extends Controller {
       notFound();
     }
 
-    rules.checkIfPermitted(stamp.getPersonDay().getPerson());
+    rules.checkIfPermitted(stamp.getPersonDay().getPerson(), stamp.getPersonDay().getDate());
 
     stamp.setNote(note);
 

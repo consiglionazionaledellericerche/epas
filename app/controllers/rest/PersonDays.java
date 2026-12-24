@@ -34,6 +34,7 @@ import models.Contract;
 import models.ContractMonthRecap;
 import models.Person;
 import models.PersonDay;
+import models.PersonOffice;
 import models.Stamping;
 import models.absences.Absence;
 import org.joda.time.LocalDate;
@@ -72,7 +73,7 @@ public class PersonDays extends Controller {
               + "mail cnr che serve per la ricerca.");
     }
 
-    rules.checkIfPermitted(person.getOffice());
+    rules.checkIfPermittedOnOfficeAt(person, date);
 
     PersonDay pd = personDayDao.getPersonDay(person, date).orNull();
     if (pd == null) {
@@ -93,7 +94,7 @@ public class PersonDays extends Controller {
     if (email == null || month == 0 || year == 0) {
       notFound();
     }
-    Person person = personDao.byEmail(email).orNull();
+    final Person person = personDao.byEmail(email).orNull();
     
     if (person == null) {
       JsonResponse.notFound("Indirizzo email incorretto. Non è presente la "
@@ -105,7 +106,15 @@ public class PersonDays extends Controller {
      * la drools (probabilmente scritta male, da capire meglio).
      * Adesso viene bypassato col controllo sopra...però è veramente orrendo
      */
-    rules.checkIfPermitted(person);
+    // il riepilogo riguarda l'intero contratto: serve il permesso per tutte le sedi del mese
+    final LocalDate monthBegin = new LocalDate(year, month, 1);
+    final List<PersonOffice> monthOffices = person.getPersonOfficesInPeriod(
+        monthBegin, monthBegin.dayOfMonth().withMaximumValue());
+    if (monthOffices.isEmpty()) {
+      rules.checkIfPermitted(person);
+    }
+    monthOffices.forEach(po -> rules.checkIfPermitted(person,
+        po.getBeginDate().isAfter(monthBegin) ? po.getBeginDate() : monthBegin));
     List<Contract> monthContracts = wrapperFactory
             .create(person).orderedMonthContracts(year, month);
     PersonMonthDto pmDto = new PersonMonthDto();

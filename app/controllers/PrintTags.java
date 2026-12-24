@@ -93,10 +93,20 @@ public class PrintTags extends Controller {
 
     //conrtrollo chi ha chiamato questa funzionalità: se la persona per stampare il proprio 
     //cartellino o l'amministratore del personale.
+    final LocalDate date = new LocalDate(year, month, 1);
+    final LocalDate monthEnd = date.dayOfMonth().withMaximumValue();
     Office office = null;
+    // i giorni che l'operatore può vedere, se non è indicata la sede e la persona non è l'operatore
+    Optional<Set<LocalDate>> permittedDays = Optional.absent();
     if (officeId == null) {
-      //office = person.office;
-      rules.checkIfPermitted(person);
+      if (person == null) {
+        badRequest("Sede non indicata");
+      }
+      if (person.equals(Security.getUser().get().getPerson())) {
+        rules.checkIfPermitted(person);
+      } else {
+        permittedDays = Optional.of(rules.checkIfPermittedOnDays(person, date, monthEnd));
+      }
     } else {
       office = officeDao.getOfficeById(officeId);
       rules.checkIfPermitted(office);
@@ -106,7 +116,6 @@ public class PrintTags extends Controller {
     List<PrintTagsInfo> dtoList = Lists.newArrayList();
     List<Person> personList = Lists.newArrayList();
 
-    LocalDate date = new LocalDate(year, month, 1);
     if (!forAll) {
       personList.add(person);
     } else {
@@ -124,10 +133,9 @@ public class PrintTags extends Controller {
       }
     }
 
-    final LocalDate monthEnd = date.dayOfMonth().withMaximumValue();
     for (Person p : personList) {
       // Se stampato da una sede, il cartellino contiene solo i giorni di afferenza a quella sede
-      Optional<Set<LocalDate>> visibleDays = Optional.absent();
+      Optional<Set<LocalDate>> visibleDays = permittedDays;
       if (office != null && !p.getPersonOffices().isEmpty()) {
         final Set<LocalDate> officeDays = p.getDaysInOffice(office, date, monthEnd);
         if (officeDays.isEmpty()) {

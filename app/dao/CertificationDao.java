@@ -28,6 +28,7 @@ import models.Office;
 import models.Person;
 import models.enumerate.CertificationType;
 import models.query.QCertification;
+import org.joda.time.LocalDate;
 
 /**
  * Dao per l'accesso alle informazioni delle Certification.
@@ -59,6 +60,18 @@ public class CertificationDao extends DaoBase {
             .and(certification.year.eq(year))
             .and(certification.month.eq(month)))
         .fetch();
+  }
+
+  /**
+   * Le certificazioni della persona a partire dal mese della data indicata.
+   */
+  public List<Certification> personCertificationsSince(Person person, LocalDate date) {
+    final QCertification certification = QCertification.certification;
+    return getQueryFactory().selectFrom(certification)
+        .where(certification.person.eq(person),
+            certification.year.gt(date.getYear()).or(certification.year.eq(date.getYear())
+                .and(certification.month.goe(date.getMonthOfYear()))))
+        .orderBy(certification.year.asc(), certification.month.asc()).fetch();
   }
 
   /**

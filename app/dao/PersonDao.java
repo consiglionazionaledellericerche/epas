@@ -551,6 +551,15 @@ public final class PersonDao extends DaoBase {
    * @return persone con matricola valida
    */
   public List<Person> getPersonsWithNumber(Optional<Office> office) {
+    final LocalDate today = LocalDate.now();
+    return getPersonsWithNumber(office, today, today);
+  }
+
+  /**
+   * Le persone con matricola che hanno afferito alla sede in almeno un giorno dell'intervallo.
+   */
+  public List<Person> getPersonsWithNumber(Optional<Office> office, LocalDate begin,
+      LocalDate end) {
 
     final QPerson person = QPerson.person;
 
@@ -558,7 +567,7 @@ public final class PersonDao extends DaoBase {
         new BooleanBuilder(person.number.isNotNull().and(person.number.isNotEmpty()));
 
     if (office.isPresent()) {
-      condition.and(person.id.in(PersonOfficeFilter.personIdsInOffices(office.get())));
+      condition.and(person.id.in(PersonOfficeFilter.personIdsInOffices(office.get(), begin, end)));
     }
 
     return getQueryFactory().selectFrom(person)

@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Set;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
+import models.Office;
 import models.Person;
 import models.PersonOffice;
 import models.User;
@@ -135,6 +136,55 @@ public class SecurityRules {
     if (!check(currentAction.get(), person, date)) {
       throw new Forbidden("Access forbidden");
     }
+  }
+
+  /**
+   * Controlla se l'azione corrente è ammessa sulla persona considerando la sede a cui afferiva
+   * alla data indicata.
+   */
+  public boolean check(Person person, LocalDate date) {
+    return check(currentAction.get(), person, date);
+  }
+
+  /**
+   * Controlla se l'azione corrente è ammessa sulla sede a cui la persona afferiva alla data
+   * indicata o, se in quella data non afferiva a nessuna sede, sulla sede corrente. È il controllo
+   * delle azioni REST, che hanno come target la sede.
+   */
+  public boolean checkOfficeAt(Person person, LocalDate date) {
+    return check(person.getOfficeAtOrCurrent(date));
+  }
+
+  /**
+   * Come {@link #checkOfficeAt(Person, LocalDate)}, riportando un accesso negato se non permessa.
+   */
+  public void checkIfPermittedOnOfficeAt(Person person, LocalDate date) {
+    checkIfPermitted(person.getOfficeAtOrCurrent(date));
+  }
+
+  /**
+   * Verifica che l'azione corrente sia ammessa su tutte le sedi a cui la persona afferiva
+   * nell'intervallo [from, to], riportando un accesso negato altrimenti: per le modifiche.
+   */
+  public void checkIfPermittedOnAllOffices(Person person, LocalDate from, LocalDate to) {
+    officesInPeriod(person, from, to).forEach(this::checkIfPermitted);
+  }
+
+  /**
+   * Verifica che l'azione corrente sia ammessa su almeno una delle sedi a cui la persona afferiva
+   * nell'intervallo [from, to], riportando un accesso negato altrimenti: per le letture, che poi
+   * vanno limitate ai giorni per cui vale {@link #checkOfficeAt(Person, LocalDate)}.
+   */
+  public void checkIfPermittedOnAnyOffice(Person person, LocalDate from, LocalDate to) {
+    if (officesInPeriod(person, from, to).stream().noneMatch(this::check)) {
+      throw new Forbidden("Access forbidden");
+    }
+  }
+
+  private List<Office> officesInPeriod(Person person, LocalDate from, LocalDate to) {
+    final List<Office> offices =
+        person.getOfficesInPeriod(from, to != null && to.isBefore(from) ? from : to);
+    return offices.isEmpty() ? Lists.newArrayList(person.getOffice()) : offices;
   }
 
   /**

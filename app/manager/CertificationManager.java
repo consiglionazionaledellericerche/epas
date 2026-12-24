@@ -36,6 +36,7 @@ import manager.attestati.service.PersonCertData;
 import manager.attestati.service.PersonCertDataKey;
 import models.Office;
 import models.Person;
+import org.joda.time.LocalDate;
 import org.joda.time.YearMonth;
 
 
@@ -72,6 +73,10 @@ public class CertificationManager {
    * la situazione mensile in ePAS, non confronta i dati e non scrive sul database:
    * effettua solo la chiamata ad Attestati e legge il flag di validazione.
    * </p>
+   * <p>
+   * Nel mese di un trasferimento la persona ha un attestato per ogni sede: il mese è validato se
+   * lo sono tutti.
+   * </p>
    *
    * @param person la persona
    * @param year l'anno
@@ -82,8 +87,29 @@ public class CertificationManager {
    */
   public Optional<Boolean> getPersonMonthValidated(Person person, int year, int month)
       throws ExecutionException {
+    final LocalDate monthBegin = new LocalDate(year, month, 1);
+    final List<Office> offices =
+        person.getOfficesInPeriod(monthBegin, monthBegin.dayOfMonth().withMaximumValue());
+    if (offices.isEmpty()) {
+      return getPersonMonthValidated(person, person.getOffice(), year, month);
+    }
+    for (Office office : offices) {
+      final Optional<Boolean> validated = getPersonMonthValidated(person, office, year, month);
+      if (!validated.isPresent() || !validated.get()) {
+        return validated;
+      }
+    }
+    return Optional.of(true);
+  }
+
+  /**
+   * Come {@link #getPersonMonthValidated(Person, int, int)}, per l'attestato inviato dalla sede
+   * indicata.
+   */
+  public Optional<Boolean> getPersonMonthValidated(Person person, Office office, int year,
+      int month) throws ExecutionException {
     val seatCertification =
-        certificationsComunication.getPersonSeatCertification(person, month, year);
+        certificationsComunication.getPersonSeatCertification(person, office, month, year);
     if (!seatCertification.isPresent()) {
       return Optional.absent();
     }

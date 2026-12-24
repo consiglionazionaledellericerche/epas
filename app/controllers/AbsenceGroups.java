@@ -718,17 +718,16 @@ public class AbsenceGroups extends Controller {
     notFoundIfNull(absenceType);
     notFoundIfNull(justifiedType);
 
-    rules.checkIfPermitted(person);
+    // ogni sede inserisce le assenze nei giorni di propria afferenza
+    rules.checkIfPermitted(person, from, to);
     // stessi gruppi proposti dalla form di inserimento (insert) per l'utente corrente
-    if (!absenceService.groupsPermitted(person, false).contains(groupAbsenceType)) {
+    if (!absenceService.groupsPermitted(person, from, false).contains(groupAbsenceType)) {
       forbidden();
     }
 
     if (!absenceType.isPersistent()) {
       absenceType = null;
     }
-
-    rules.checkIfPermitted(person, from, to);
 
     InsertReport insertReport = absenceService.insert(person, groupAbsenceType, from, to,
         absenceType, justifiedType, hours, minutes, forceInsert, absenceManager);

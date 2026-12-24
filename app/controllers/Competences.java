@@ -625,11 +625,18 @@ public class Competences extends Controller {
    * @param competenceCodeId l'id del codice di competenza
    * @param year l'anno
    * @param month il mese
+   * @param officeId la sede a cui attribuire la competenza, tra quelle del mese (se non indicata
+   *     l'ultima su cui l'operatore ha i permessi)
    */
-  public static void editCompetence(long personId, long competenceCodeId, int year, int month) {
+  public static void editCompetence(long personId, long competenceCodeId, int year, int month,
+      Long officeId) {
     Person person = personDao.getPersonById(personId);
     notFoundIfNull(person);
     Office office = editableCompetenceOffice(person, year, month);
+    if (officeId != null && month >= 1 && month <= 12 && year >= 1900 && year <= 9999) {
+      office = competenceOffices(person, year, month).stream()
+          .filter(o -> o.id.equals(officeId)).findFirst().orElse(null);
+    }
     notFoundIfNull(office);
     rules.checkIfPermitted(office);
     showEditCompetence(person, office, competenceCodeId, year, month);
@@ -874,7 +881,7 @@ public class Competences extends Controller {
             new LocalDate(year, month, 1).dayOfMonth().withMaximumValue(), temporary);
 
     FileInputStream inputStream = competenceManager
-        .getCompetenceGroupInYearMonth(year, month, personList, group);
+        .getCompetenceGroupInYearMonth(year, month, personList, group, office);
     renderBinary(inputStream, "competenze_per_gruppo_" + group.getLabel() 
         + DateUtility.fromIntToStringMonth(month) + year + ".csv");
   }
