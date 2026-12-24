@@ -119,6 +119,24 @@ public class ShiftOfficeCompetencesTest extends UnitTest {
     assertEquals(secondMinutes, minutes(second));
   }
 
+  /**
+   * Se la prima sede non approva il mese il residuo va all'altra; se poi lo approva passa a lei.
+   */
+  @Test
+  public void residualFollowsTheApprovedOffice() {
+    final Competence february = new Competence(person, shiftCode(), 2026, 2);
+    february.setOffice(officeOf(first));
+    february.setExceededMins(20);
+    february.save();
+
+    shiftManager2.assignShiftCompetences(approve(second));
+    final int withResidual = minutes(second);
+
+    shiftManager2.assignShiftCompetences(approve(first));
+    assertEquals(withResidual - 20, minutes(second));
+    assertEquals(2 * (withResidual - 20) + 20, minutes(first));
+  }
+
   private int minutes(ShiftType activity) {
     JPA.em().flush();
     final Competence competence = competenceDao.getCompetence(person, 2026, 3, shiftCode(),

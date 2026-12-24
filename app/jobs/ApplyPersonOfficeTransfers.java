@@ -20,14 +20,14 @@ package jobs;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import manager.PersonOfficeManager;
-import org.joda.time.LocalDate;
 import play.Play;
 import play.jobs.Job;
 import play.jobs.On;
 
 /**
  * Rende efficaci i trasferimenti di sede inseriti con data di decorrenza futura: allinea il ruolo
- * di dipendente alla nuova sede e notifica il cambio di sede.
+ * di dipendente alla nuova sede e notifica il cambio di sede. Recupera anche quelli dei giorni in
+ * cui il server era spento.
  */
 @Slf4j
 @On("0 5 0 * * ?")
@@ -42,7 +42,7 @@ public class ApplyPersonOfficeTransfers extends Job<Void> {
       log.info("{} interrotto. Disattivato dalla configurazione.", getClass().getName());
       return;
     }
-    final int applied = personOfficeManager.applyTransfersStartingAt(LocalDate.now());
-    log.info("Applicati {} trasferimenti di sede con decorrenza odierna", applied);
+    final int applied = personOfficeManager.applyStartedTransfers();
+    log.info("Applicati {} trasferimenti di sede", applied);
   }
 }

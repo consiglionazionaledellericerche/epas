@@ -23,7 +23,11 @@ import helpers.JodaConverters;
 import dao.GroupDao;
 import dao.ReperibilityTypeMonthDao;
 import dao.ShiftTypeMonthDao;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
@@ -39,10 +43,12 @@ import models.PersonShiftShiftType;
 import models.ReperibilityTypeMonth;
 import models.Role;
 import models.ShiftCategories;
+import models.ShiftType;
 import models.ShiftTypeMonth;
 import models.UsersRolesOffices;
 import models.flows.Affiliation;
 import org.joda.time.LocalDate;
+import org.joda.time.YearMonth;
 
 /**
  * Gestisce gli effetti del trasferimento di una persona su ciò che la lega alla sede lasciata:
@@ -194,6 +200,29 @@ public class PersonOfficeServicesManager {
             + "è stata rilasciata dalla sede %s", card.getNumber(), office.getName())));
   }
 
+  /**
+   * Avvisa che i giorni rimossi erano in mesi già approvati. Una nuova approvazione ricalcola le
+   * competenze solo delle persone che hanno ancora giorni nel mese: per le altre le ore già
+   * approvate restano e vanno corrette a mano.
+   */
+  private static void approvedMonths(String service, Set<YearMonth> months,
+      List<LocalDate> remainingDays, List<String> messages) {
+    final Set<YearMonth> remaining =
+        remainingDays.stream().map(YearMonth::new).collect(Collectors.toSet());
+    final List<String> toApprove = Lists.newArrayList();
+    final List<String> toCheck = Lists.newArrayList();
+    months.forEach(m -> (remaining.contains(m) ? toApprove : toCheck).add(m.toString("MM/yyyy")));
+    if (!toApprove.isEmpty()) {
+      messages.add(String.format("Per %s i mesi %s erano già approvati: vanno riapprovati per "
+          + "ricalcolare le competenze", service, String.join(", ", toApprove)));
+    }
+    if (!toCheck.isEmpty()) {
+      messages.add(String.format("Per %s i mesi %s erano già approvati: le competenze restano "
+          + "assegnate, vanno corrette a mano se non dovute", service,
+          String.join(", ", toCheck)));
+    }
+  }
+
   private void endReperibilities(Person person, Office office, LocalDate date,
       List<String> messages) {
     final LocalDate lastDay = date.minusDays(1);
@@ -208,13 +237,12 @@ public class PersonOfficeServicesManager {
           ? Lists.newArrayList()
           : pr.getPersonReperibilityDays().stream()
               .filter(d -> !d.getDate().isBefore(date)).collect(Collectors.toList());
+      final Set<YearMonth> approved = new TreeSet<>();
       for (PersonReperibilityDay day : days) {
         final Optional<ReperibilityTypeMonth> month = reperibilityTypeMonthDao
             .byReperibilityTypeAndDate(pr.getPersonReperibilityType(), day.getDate());
         if (month.isPresent() && month.get().isApproved()) {
-          messages.add(String.format("Rimossa la reperibilità del %s nel servizio %s: il mese "
-              + "era già approvato, le competenze vanno riapprovate",
-              day.getDate().toString("dd/MM/yyyy"), service));
+          approved.add(new YearMonth(day.getDate()));
         }
         pr.getPersonReperibilityDays().remove(day);
         day.delete();
@@ -223,6 +251,10 @@ public class PersonOfficeServicesManager {
         messages.add(String.format("Rimossi %d giorni di reperibilità dal %s nel servizio %s",
             days.size(), date.toString("dd/MM/yyyy"), service));
       }
+      approvedMonths("servizio di reperibilità " + service, approved,
+          pr.getPersonReperibilityDays() == null ? Lists.newArrayList()
+              : pr.getPersonReperibilityDays().stream()
+                  .map(PersonReperibilityDay::getDate).collect(Collectors.toList()), messages);
 
       if (pr.getStartDate() != null && !pr.getStartDate().isBefore(date)) {
         person.getReperibility().remove(pr);
@@ -245,13 +277,13 @@ public class PersonOfficeServicesManager {
           .filter(d -> !d.getDate().isBefore(date) && d.getShiftType() != null
               && office.equals(d.getShiftType().getShiftCategories().getOffice()))
           .collect(Collectors.toList());
+      final Map<ShiftType, Set<YearMonth>> approved = new LinkedHashMap<>();
       for (PersonShiftDay day : days) {
         final Optional<ShiftTypeMonth> month =
             shiftTypeMonthDao.byShiftTypeAndDate(day.getShiftType(), day.getDate());
         if (month.isPresent() && month.get().isApproved()) {
-          messages.add(String.format("Rimosso il turno del %s nell'attività %s: il mese era già "
-              + "approvato, le competenze vanno riapprovate",
-              day.getDate().toString("dd/MM/yyyy"), day.getShiftType().getDescription()));
+          approved.computeIfAbsent(day.getShiftType(), t -> new TreeSet<>())
+              .add(new YearMonth(day.getDate()));
         }
         personShift.getPersonShiftDays().remove(day);
         day.delete();
@@ -260,6 +292,10 @@ public class PersonOfficeServicesManager {
         messages.add(String.format("Rimossi %d giorni di turno dal %s",
             days.size(), date.toString("dd/MM/yyyy")));
       }
+      approved.forEach((type, months) -> approvedMonths(
+          "attività di turno " + type.getDescription(), months,
+          personShift.getPersonShiftDays().stream().filter(d -> type.equals(d.getShiftType()))
+              .map(PersonShiftDay::getDate).collect(Collectors.toList()), messages));
 
       if (personShift.getPersonShiftShiftTypes() == null) {
         continue;

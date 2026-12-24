@@ -55,10 +55,11 @@ public class PersonOfficeDao extends DaoBase {
   }
 
   /**
-   * Le afferenze che iniziano alla data indicata.
+   * Le afferenze che iniziano nell'intervallo indicato, estremi compresi.
    */
-  public List<PersonOffice> startingAt(LocalDate date) {
+  public List<PersonOffice> startingBetween(LocalDate begin, LocalDate end) {
     final QPersonOffice po = QPersonOffice.personOffice;
-    return getQueryFactory().selectFrom(po).where(po.beginDate.eq(date)).fetch();
+    return getQueryFactory().selectFrom(po).where(po.beginDate.between(begin, end))
+        .orderBy(po.beginDate.asc()).fetch();
   }
 }

@@ -35,11 +35,13 @@ import models.PersonShiftShiftType;
 import models.Role;
 import models.ShiftCategories;
 import models.ShiftType;
+import models.ShiftTypeMonth;
 import models.UsersRolesOffices;
 import models.flows.Affiliation;
 import models.flows.Group;
 import models.enumerate.LimitType;
 import org.joda.time.LocalDate;
+import org.joda.time.YearMonth;
 import org.junit.Test;
 import play.db.jpa.JPA;
 import play.test.UnitTest;
@@ -93,6 +95,10 @@ public class PersonOfficeServicesTest extends UnitTest {
     personShift.getPersonShiftShiftTypes().add(psst);
     final PersonShiftDay shiftBefore = shiftDay(personShift, shiftType, new LocalDate(2026, 3, 12));
     final PersonShiftDay shiftAfter = shiftDay(personShift, shiftType, new LocalDate(2026, 3, 16));
+    // marzo resta con un turno, aprile no: entrambi già approvati
+    shiftDay(personShift, shiftType, new LocalDate(2026, 4, 2));
+    approve(shiftType, new YearMonth(2026, 3));
+    approve(shiftType, new YearMonth(2026, 4));
 
     // gestore del servizio di reperibilità (ne è anche il responsabile)
     reperibilityType.getManagers().add(person);
@@ -133,6 +139,11 @@ public class PersonOfficeServicesTest extends UnitTest {
     assertNull(PersonShiftDay.findById(shiftAfter.id));
 
     assertEquals(java.time.LocalDate.of(2026, 3, 14), affiliation.getEndDate());
+
+    assertTrue(messages.toString(), messages.stream()
+        .anyMatch(m -> m.contains("03/2026") && m.contains("vanno riapprovati")));
+    assertTrue(messages.toString(), messages.stream()
+        .anyMatch(m -> m.contains("04/2026") && m.contains("corrette a mano")));
 
     // il trasferimento è nel passato, quindi già effettivo: ruoli e incarichi su A rimossi
     assertNull(UsersRolesOffices.findById(adminRole.id));
@@ -225,5 +236,13 @@ public class PersonOfficeServicesTest extends UnitTest {
     day.save();
     personShift.getPersonShiftDays().add(day);
     return day;
+  }
+
+  private static void approve(ShiftType shiftType, YearMonth yearMonth) {
+    final ShiftTypeMonth month = new ShiftTypeMonth();
+    month.setShiftType(shiftType);
+    month.setYearMonth(yearMonth);
+    month.setApproved(true);
+    month.save();
   }
 }

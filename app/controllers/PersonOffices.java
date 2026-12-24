@@ -22,6 +22,7 @@ import common.security.SecurityRules;
 import dao.OfficeDao;
 import dao.PersonDao;
 import dao.PersonOfficeDao;
+import helpers.FlashMessages;
 import java.util.List;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
@@ -115,7 +116,7 @@ public class PersonOffices extends Controller {
           personOfficeManager.changeOffice(person, office, beginDate).getMessages();
       flash.success("Trasferimento di %s nella sede %s dal %s inserito.%s", person.getFullname(),
           office.getName(), beginDate.toString("dd/MM/yyyy"),
-          messages.isEmpty() ? "" : " " + String.join(". ", messages) + ".");
+          messages.isEmpty() ? "" : " " + FlashMessages.join(messages) + ".");
     } else {
       final List<String> messages = Lists.newArrayList();
       final List<String> errors =
@@ -125,7 +126,7 @@ public class PersonOffices extends Controller {
         personOffices(person.id);
       }
       flash.success("Afferenza modificata.%s",
-          messages.isEmpty() ? "" : " " + String.join(". ", messages) + ".");
+          messages.isEmpty() ? "" : " " + FlashMessages.join(messages) + ".");
     }
     personOffices(person.id);
   }

@@ -19,9 +19,11 @@ package manager;
 
 import com.google.common.base.Optional;
 import com.google.common.base.Verify;
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Range;
 import com.google.common.collect.RangeSet;
+import com.google.common.collect.Sets;
 import com.google.common.collect.TreeRangeSet;
 import controllers.Calendar.ShiftPeriod;
 import controllers.Security;
@@ -45,6 +47,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -1027,18 +1030,28 @@ public class ShiftManager2 {
         yearMonth.getYear(), yearMonth.getMonthOfYear(), shiftCode);
   }
 
+  private static Office officeOf(PersonShiftDay day) {
+    return day.getShiftType().getShiftCategories().getOffice();
+  }
+
   /**
    * Il residuo dei turni dei mesi precedenti da sommare alle competenze della sede. Se nel mese la
    * persona ha turni in più sedi (mese di un trasferimento) il residuo va una volta sola, alla
-   * sede dei primi turni del mese.
+   * sede dei primi turni in un'attività approvata (dei primi turni se nessuna è approvata).
    */
   private int residualForOffice(Person person, YearMonth yearMonth, Office office) {
     final LocalDate begin = yearMonth.toLocalDate(1);
-    final java.util.Optional<Office> firstOffice = personShiftDayDao
-        .listByPeriod(person, begin, begin.dayOfMonth().withMaximumValue()).stream()
-        .min(Comparator.comparing(PersonShiftDay::getDate))
-        .map(day -> day.getShiftType().getShiftCategories().getOffice());
-    if (firstOffice.isPresent() && !firstOffice.get().equals(office)) {
+    final List<PersonShiftDay> days = personShiftDayDao
+        .listByPeriod(person, begin, begin.dayOfMonth().withMaximumValue());
+    if (days.stream().allMatch(day -> office.equals(officeOf(day)))) {
+      return getPersonResidualShiftCompetence(person, yearMonth);
+    }
+    final Office firstOffice = days.stream().filter(day -> {
+      final Optional<ShiftTypeMonth> month =
+          shiftTypeMonthDao.byShiftTypeAndDate(day.getShiftType(), day.getDate());
+      return month.isPresent() && month.get().isApproved();
+    }).findFirst().map(ShiftManager2::officeOf).orElse(officeOf(days.get(0)));
+    if (!firstOffice.equals(office)) {
       return 0;
     }
     return getPersonResidualShiftCompetence(person, yearMonth);
@@ -1098,6 +1111,27 @@ public class ShiftManager2 {
 
     final List<Person> involvedShiftPeople = involvedShiftWorkers(shiftTypeMonth.getShiftType(),
         monthBegin, monthEnd);
+    assignShiftCompetences(shiftTypeMonth, involvedShiftPeople, monthBegin, lastDay);
+
+    // Nel mese di un trasferimento questa approvazione può cambiare la sede a cui spetta il
+    // residuo dei mesi precedenti: si aggiornano anche le competenze delle altre sedi
+    final Office office = shiftTypeMonth.getShiftType().getShiftCategories().getOffice();
+    for (Person person : involvedShiftPeople) {
+      if (getPersonResidualShiftCompetence(person, shiftTypeMonth.getYearMonth()) == 0) {
+        continue;
+      }
+      final Set<Office> updated = Sets.newHashSet(office);
+      for (ShiftTypeMonth other : shiftTypeMonthDao.approvedInMonthRelatedWith(
+          shiftTypeMonth.getYearMonth(), ImmutableList.of(person))) {
+        if (updated.add(other.getShiftType().getShiftCategories().getOffice())) {
+          assignShiftCompetences(other, ImmutableList.of(person), monthBegin, lastDay);
+        }
+      }
+    }
+  }
+
+  private void assignShiftCompetences(ShiftTypeMonth shiftTypeMonth,
+      List<Person> involvedShiftPeople, LocalDate monthBegin, LocalDate lastDay) {
 
     Map<Person, Integer> totalPeopleCompetences = new HashMap<>();
     Map<Person, Integer> totalHolidayPeopleCompetences = new HashMap<>();

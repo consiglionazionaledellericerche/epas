@@ -33,6 +33,7 @@ import dao.wrapper.IWrapperFactory;
 import dao.wrapper.IWrapperOffice;
 import dao.wrapper.IWrapperPerson;
 import dao.wrapper.function.WrapperModelFunctionFactory;
+import helpers.FlashMessages;
 import helpers.Web;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -262,9 +263,10 @@ public class Offices extends Controller {
       }
     });
 
+    servicesMessages.forEach(m -> log.info("Trasferimento massivo, {}", m));
     flash.success("Spostate %s persone da %s a %s.%s", people.size(), sourceOffice,
         destinationOffice, servicesMessages.isEmpty() ? ""
-            : " Effetti sulla sede di provenienza: " + String.join("; ", servicesMessages));
+            : " Effetti sulla sede di provenienza: " + FlashMessages.join(servicesMessages));
     Administration.utilities();
   }
 

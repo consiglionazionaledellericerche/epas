@@ -21,8 +21,10 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Lists;
 import dao.CertificationDao;
 import dao.CompetenceDao;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
@@ -62,7 +64,8 @@ public class PersonOfficeDataManager {
    * @return i messaggi sulle competenze spostate e su quanto va verificato a mano.
    */
   public List<String> officesChangedSince(Person person, LocalDate from) {
-    final Set<String> messages = new LinkedHashSet<>();
+    // un solo messaggio per tipo di avviso, con l'elenco dei mesi
+    final Map<String, Set<String>> messages = new LinkedHashMap<>();
     for (Competence competence : competenceDao.getCompetencesSince(person, from)) {
       alignCompetence(competence, from, messages);
     }
@@ -70,25 +73,31 @@ public class PersonOfficeDataManager {
       final List<Office> offices =
           monthOffices(person, certification.getYear(), certification.getMonth());
       if (!offices.isEmpty() && !offices.contains(certification.getSendingOffice())) {
-        messages.add(String.format("I dati di %s sono già stati inviati ad Attestati dalla sede "
-            + "%s: vanno corretti su Attestati",
-            month(certification.getYear(), certification.getMonth()),
-            certification.getSendingOffice().getName()));
+        add(messages, String.format("Dati già inviati ad Attestati dalla sede %s, da correggere "
+            + "su Attestati", certification.getSendingOffice().getName()),
+            month(certification.getYear(), certification.getMonth()));
       }
     }
     if (!from.isAfter(LocalDate.now())) {
       personRecomputations.recomputePersons(person, ImmutableList.of(RecomputationType.DAYS),
           from);
     }
-    messages.forEach(m -> log.info("{}: {}", person.getFullname(), m));
-    return Lists.newArrayList(messages);
+    final List<String> result = Lists.newArrayList();
+    messages.forEach((text, months) -> result.add(text + ": " + String.join(", ", months)));
+    result.forEach(m -> log.info("{}: {}", person.getFullname(), m));
+    return result;
+  }
+
+  private static void add(Map<String, Set<String>> messages, String text, String month) {
+    messages.computeIfAbsent(text, t -> new LinkedHashSet<>()).add(month);
   }
 
   /**
    * Una competenza di una sede a cui la persona non afferiva in quel mese non sarebbe gestita né
    * inviata da nessuno: passa alla sede del mese (l'ultima, se sono più di una).
    */
-  private void alignCompetence(Competence competence, LocalDate from, Set<String> messages) {
+  private void alignCompetence(Competence competence, LocalDate from,
+      Map<String, Set<String>> messages) {
     final Person person = competence.getPerson();
     final String month = month(competence.getYear(), competence.getMonth());
     final List<Office> offices =
@@ -99,9 +108,8 @@ public class PersonOfficeDataManager {
     if (offices.contains(competence.getOffice())) {
       if (offices.size() > 1 && competence.getYear() == from.getYear()
           && competence.getMonth() == from.getMonthOfYear()) {
-        messages.add(String.format("In %s la persona afferisce a più sedi: verificare le "
-            + "competenze già inserite, restano alla sede %s", month,
-            competence.getOffice().getName()));
+        add(messages, String.format("Mese con più sedi, verificare le competenze già inserite "
+            + "che restano alla sede %s", competence.getOffice().getName()), month);
       }
       return;
     }
@@ -125,10 +133,11 @@ public class PersonOfficeDataManager {
       existing.save();
       competence.delete();
     }
-    messages.add(String.format("Competenza %s di %s passata dalla sede %s alla sede %s%s",
-        competence.getCompetenceCode().getCode(), month, source.getName(), target.getName(),
-        existing != null ? ", sommata a quella già presente: da verificare"
-            : offices.size() > 1 ? ": da verificare, nel mese le sedi sono più di una" : ""));
+    add(messages, String.format("Competenza %s passata dalla sede %s alla sede %s%s",
+        competence.getCompetenceCode().getCode(), source.getName(), target.getName(),
+        existing != null ? " e sommata a quella già presente, da verificare"
+            : offices.size() > 1 ? ", da verificare perché nel mese le sedi sono più di una"
+                : ""), month);
   }
 
   private static List<Office> monthOffices(Person person, int year, int month) {

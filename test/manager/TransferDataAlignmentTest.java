@@ -31,12 +31,16 @@ import models.Competence;
 import models.CompetenceCode;
 import models.CompetenceCodeGroup;
 import models.Contract;
+import models.Notification;
 import models.Office;
 import models.Person;
 import models.PersonCompetenceCodes;
 import models.PersonOffice;
+import models.Role;
+import models.UsersRolesOffices;
 import models.enumerate.LimitType;
 import models.enumerate.LimitUnit;
+import models.enumerate.NotificationSubject;
 import org.apache.commons.io.IOUtils;
 import org.joda.time.LocalDate;
 import org.junit.Before;
@@ -149,6 +153,85 @@ public class TransferDataAlignmentTest extends UnitTest {
         messages.stream().anyMatch(m -> m.contains("03/2026") && m.contains("verificare")));
     assertTrue(messages.toString(),
         messages.stream().anyMatch(m -> m.contains("04/2026") && m.contains("passata")));
+  }
+
+  /**
+   * Gli avvisi sono raggruppati: uno per codice, con l'elenco dei mesi.
+   */
+  @Test
+  public void messagesAreGroupedByMonth() {
+    for (int month = 4; month <= 9; month++) {
+      competence(source, month, "S1", 1);
+      competence(source, month, "S2", 1);
+    }
+
+    final List<String> moved = transfer(destination, new LocalDate(2026, 4, 1)).getMessages()
+        .stream().filter(m -> m.contains("passata")).collect(Collectors.toList());
+
+    assertEquals(2, moved.size());
+    assertTrue(moved.toString(), moved.get(0).contains("04/2026") && moved.get(0).contains("09/2026"));
+  }
+
+  /**
+   * Se la persona torna poi alla stessa sede i ruoli restano e l'avviso lo dice.
+   */
+  @Test
+  public void keptRolesAreReported() {
+    transfer(destination, new LocalDate(2026, 3, 1));
+    transfer(source, new LocalDate(2026, 9, 1));
+
+    // un nuovo periodo in un'altra sede prima del rientro
+    final Office third =
+        rename(h2Examples.normalEmployee(BEGIN, Optional.absent()).getOffice(), "C");
+    final List<String> messages = transfer(third, new LocalDate(2026, 2, 1)).getMessages();
+
+    assertTrue(messages.toString(), messages.stream()
+        .anyMatch(m -> m.contains("torna poi alla sede") && m.contains("restano attivi")));
+  }
+
+  /**
+   * Un trasferimento non applicato la notte della decorrenza è recuperato, una volta sola.
+   */
+  @Test
+  public void missedTransferIsAppliedOnce() {
+    final UsersRolesOffices employee = role(source, Role.EMPLOYEE);
+    final UsersRolesOffices admin = role(source, Role.PERSONNEL_ADMIN);
+    // come un trasferimento inserito in anticipo e non ancora applicato
+    person.changeOffice(destination, LocalDate.now().minusDays(2));
+    person.getPersonOffices().forEach(PersonOffice::save);
+    JPA.em().flush();
+
+    assertTrue(personOfficeManager.applyStartedTransfers() >= 1);
+    JPA.em().flush();
+    JPA.em().clear();
+
+    assertNull(UsersRolesOffices.findById(employee.id));
+    assertNull(UsersRolesOffices.findById(admin.id));
+    assertEquals(1, UsersRolesOffices.count("user.id = ?1 and office.id = ?2 and role.name = ?3",
+        person.getUser().id, destination.id, Role.EMPLOYEE));
+    final String notified = "subject = ?1 and message like ?2";
+    final long notifications = Notification.count(notified,
+        NotificationSubject.PERSON_HAS_CHANGED_OFFICE, "%" + person.getSurname() + "%");
+
+    personOfficeManager.applyStartedTransfers();
+    assertEquals(notifications, Notification.count(notified,
+        NotificationSubject.PERSON_HAS_CHANGED_OFFICE, "%" + person.getSurname() + "%"));
+  }
+
+  private UsersRolesOffices role(Office office, String roleName) {
+    Role role = Role.find("byName", roleName).first();
+    if (role == null) {
+      role = new Role();
+      role.setName(roleName);
+      role.save();
+    }
+    final UsersRolesOffices uro = new UsersRolesOffices();
+    uro.setUser(person.getUser());
+    uro.setOffice(office);
+    uro.setRole(role);
+    uro.save();
+    person.getUser().getUsersRolesOffices().add(uro);
+    return uro;
   }
 
   /**
