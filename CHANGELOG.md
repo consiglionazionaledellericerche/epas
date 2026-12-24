@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [UNRELEASED]
 ### Added
   - Legge 104 in ore e minuti: nuovi codici a intera giornata 18G, 182G, 183G, 184G e 19G, che
     giustificano l'intera giornata e scalano sempre 6 ore dal limite mensile, anche nel part time
@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
   - 661G: le ore scalate si calcolano sul tipo orario in vigore alla data dell'assenza e non sul
     primo tipo orario dell'anno (#591).
+### Security
+  - JWT: i token compressi sono rifiutati prima di decomprimerli, perché jjwt li decomprime senza
+    limiti di dimensione (CVE-2026-142242, nessuna versione corretta della libreria).
 
 ## [2.49.2] 2026-12-22
 ### Fixed
