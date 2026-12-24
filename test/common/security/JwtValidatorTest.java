@@ -18,6 +18,8 @@
 package common.security;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.CompressionCodec;
+import io.jsonwebtoken.CompressionCodecs;
 import io.jsonwebtoken.IncorrectClaimException;
 import io.jsonwebtoken.JwsHeader;
 import io.jsonwebtoken.JwtBuilder;
@@ -30,9 +32,11 @@ import io.jsonwebtoken.SigningKeyResolverAdapter;
 import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.security.Keys;
 import io.jsonwebtoken.security.SignatureException;
+import java.nio.charset.StandardCharsets;
 import java.security.Key;
 import java.security.KeyPair;
 import java.time.ZonedDateTime;
+import java.util.Base64;
 import java.util.Date;
 import javax.crypto.SecretKey;
 import org.junit.Test;
@@ -145,5 +149,44 @@ public class JwtValidatorTest extends UnitTest {
     String jwt = Jwts.builder().setSubject("admin").setIssuer("https://altro.example.org/")
         .signWith(LOCAL_KEY, SignatureAlgorithm.HS512).compact();
     JwtValidator.validateLocal(jwt, LOCAL_KEY, LOCAL_ISSUER);
+  }
+
+  /**
+   * I token compressi sono rifiutati prima di decomprimerli, con qualsiasi metodo di lettura e
+   * anche se la firma è valida (CVE-2026-142242).
+   */
+  @Test
+  public void compressedTokensAreRejected() {
+    for (CompressionCodec codec
+        : new CompressionCodec[] {CompressionCodecs.DEFLATE, CompressionCodecs.GZIP}) {
+      String oidc = accessToken().compressWith(codec).signWith(IDP_KEYS.getPrivate()).compact();
+      assertCompressedRejected(() -> JwtValidator.untrustedIssuer(oidc));
+      assertCompressedRejected(() -> validateOidc(oidc));
+      String local = Jwts.builder().setSubject("mario.rossi").setIssuer(LOCAL_ISSUER)
+          .compressWith(codec).signWith(LOCAL_KEY, SignatureAlgorithm.HS512).compact();
+      assertCompressedRejected(() -> JwtValidator.validateLocal(local, LOCAL_KEY, LOCAL_ISSUER));
+    }
+  }
+
+  /**
+   * Il contenuto non viene decompresso: qui non è nemmeno compresso, e l'errore resta quello
+   * del token compresso.
+   */
+  @Test
+  public void compressedPayloadIsNotRead() {
+    String header = Base64.getUrlEncoder().withoutPadding().encodeToString(
+        "{\"alg\":\"HS512\",\"zip\":\"DEF\"}".getBytes(StandardCharsets.UTF_8));
+    assertCompressedRejected(
+        () -> JwtValidator.validateLocal(header + ".AAAA.AAAA", LOCAL_KEY, LOCAL_ISSUER));
+  }
+
+  private static void assertCompressedRejected(Runnable validation) {
+    try {
+      validation.run();
+    } catch (UnsupportedJwtException e) {
+      assertTrue(e.getMessage(), e.getMessage().contains("compresso"));
+      return;
+    }
+    fail("Il token compresso è stato accettato");
   }
 }
