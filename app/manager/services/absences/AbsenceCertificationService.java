@@ -751,14 +751,17 @@ public class AbsenceCertificationService {
    * <ul>
    * <li>L-AGILE e 39LA corrispondono in ePAS a più codici distinti solo dal buono pasto: si usa
    * il primo valido alla data fra LAGILEBP, LAGILE e fra 39LABP, 39LA.</li>
-   * <li>Altrimenti si usa il tipo con lo stesso codice.</li>
-   * <li>Se non c'è, si cerca per codice attestati (es. 245 → 245PROV, VAC-19 → VAC19) fra i
-   * tipi validi alla data: si usa il tipo trovato solo se è uno solo.</li>
+   * <li>Altrimenti si usa il tipo con lo stesso codice, se valido alla data.</li>
+   * <li>Se non c'è o è scaduto, si cerca per codice attestati (es. 245 → 245PROV, VAC-19 →
+   * VAC19, dal 2027 18 → 18G) fra i tipi validi alla data: si usa il tipo trovato solo se è
+   * uno solo. Se non c'è un unico tipo valido si usa il tipo con lo stesso codice, anche se
+   * scaduto.</li>
    * </ul>
    *
    * @param code il codice di Attestati
    * @param date la data dell'assenza
-   * @return il tipo di assenza ePAS, absent se non c'è, non è valido alla data o non è univoco.
+   * @return il tipo di assenza ePAS, absent se non c'è un tipo con lo stesso codice né un unico
+   *     tipo valido alla data con quel codice attestati.
    */
   public Optional<AbsenceType> absenceTypeForCertificationCode(String code, LocalDate date) {
     ImmutableList<DefaultAbsenceType> preferred = PREFERRED_TYPES.get(code.toUpperCase());
@@ -773,13 +776,18 @@ public class AbsenceCertificationService {
       return Optional.absent();
     }
     Optional<AbsenceType> type = absenceComponentDao.absenceTypeByCode(code);
-    if (type.isPresent()) {
+    if (type.isPresent() && !type.get().isExpired(date)) {
       return type;
     }
     List<AbsenceType> candidates = absenceComponentDao.absenceTypesByCertificationCode(code)
         .stream().filter(candidate -> !candidate.isExpired(date)).collect(Collectors.toList());
     if (candidates.size() == 1) {
       return Optional.of(candidates.get(0));
+    }
+    if (type.isPresent()) {
+      // Scaduto alla data e senza un unico sostituto valido: si usa come prima il tipo con lo
+      // stesso codice
+      return type;
     }
     log.debug("Il codice attestati {} non corrisponde il {} a un unico codice ePAS valido: {}",
         code, date, candidates.stream().map(AbsenceType::getCode).collect(Collectors.toList()));

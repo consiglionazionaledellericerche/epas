@@ -48,6 +48,7 @@ import models.absences.GroupAbsenceType.PeriodType;
 import models.absences.InitializationGroup;
 import models.absences.JustifiedType.JustifiedTypeName;
 import models.absences.TakableAbsenceBehaviour;
+import models.absences.TakableAbsenceBehaviour.TakeAmountAdjustment;
 import models.absences.TakableAbsenceBehaviour.TakeCountBehaviour;
 import models.absences.definitions.DefaultAbsenceType;
 import models.absences.definitions.DefaultGroup;
@@ -407,10 +408,12 @@ public class ServiceFactories {
       absencePeriod.takeAmountType = takableBehaviour.getAmountType();
 
       absencePeriod.setFixedPeriodTakableAmount(takableBehaviour.getFixedLimit());
-      if (takableBehaviour.getTakableAmountAdjustment() != null) {
+      TakeAmountAdjustment amountAdjustment = absenceEngineUtility
+          .takableAmountAdjustmentInForce(takableBehaviour, absencePeriod.periodInterval());
+      if (amountAdjustment != null) {
         
         Integer adjustment = absenceEngineUtility.takableAmountAdjustment(absencePeriod, date,
-            takableBehaviour.getFixedLimit(), takableBehaviour.getTakableAmountAdjustment(), 
+            takableBehaviour.getFixedLimit(), amountAdjustment, 
             absencePeriod.periodInterval(), person.getContracts());
         
         if (absencePeriod.containsCriticalErrors()) {
@@ -535,8 +538,8 @@ public class ServiceFactories {
       }
       
       takenAmount = absenceEngineUtility.takenBehaviouralFixes(absence, takenAmount, 
-          fetchedContracts, absencePeriod.periodInterval(), 
-          takableBehaviour.getTakableAmountAdjustment());
+          fetchedContracts, absenceEngineUtility.takableAmountAdjustmentInForce(
+              takableBehaviour, absencePeriod.periodInterval()));
       
       TakenAbsence takenAbsence = absencePeriod.buildTakenAbsence(absence, takenAmount);
       if (!takenAbsence.canAddTakenAbsence()) {
@@ -740,6 +743,11 @@ public class ServiceFactories {
       if (absence.violateMaximumTime()) {
         genericErrors.addAbsenceError(absence, AbsenceProblem.MaximumTimeExceed, absence);
       }
+    }
+
+    // Legge 104: la giornata intera si inserisce con i codici a intera giornata (18G, ...)
+    if (absenceEngineUtility.isHourly104FullDay(person, absence)) {
+      genericErrors.addAbsenceError(absence, AbsenceProblem.Hourly104FullDay, absence);
     }
     
     if (absence.getAbsenceType().getCode().equals(DefaultAbsenceType.A_661MO.getCode())
