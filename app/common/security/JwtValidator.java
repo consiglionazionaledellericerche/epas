@@ -19,9 +19,11 @@ package common.security;
 
 import com.google.common.base.Strings;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtParserBuilder;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.SigningKeyResolver;
+import io.jsonwebtoken.UnsupportedJwtException;
 import java.security.Key;
 
 /**
@@ -47,6 +49,21 @@ public final class JwtValidator {
   }
 
   /**
+   * Il parser da cui partire per leggere qualsiasi token: rifiuta quelli compressi (header zip).
+   * jjwt decomprime il contenuto prima di verificare la firma e senza limiti di dimensione,
+   * quindi un token piccolo e non autenticato può esaurire la memoria (CVE-2026-142242). ePAS e
+   * l'identity provider non comprimono i token.
+   */
+  private static JwtParserBuilder parser() {
+    return Jwts.parserBuilder().setCompressionCodecResolver(header -> {
+      if (header.getCompressionAlgorithm() != null) {
+        throw new UnsupportedJwtException("JWT compresso non ammesso");
+      }
+      return null;
+    });
+  }
+
+  /**
    * L'issuer del token letto senza verificarne la firma, da utilizzare solo per scegliere
    * con quale chiave validare il token.
    *
@@ -57,7 +74,7 @@ public final class JwtValidator {
   public static String untrustedIssuer(String jwt) {
     int i = jwt.lastIndexOf('.');
     String withoutSignature = jwt.substring(0, i + 1);
-    String issuer = Jwts.parserBuilder().build()
+    String issuer = parser().build()
         .parseClaimsJwt(withoutSignature).getBody().getIssuer();
     if (Strings.isNullOrEmpty(issuer)) {
       throw new MalformedJwtException("JWT privo di issuer");
@@ -74,7 +91,7 @@ public final class JwtValidator {
    * @return i claims del token validato
    */
   public static Claims validateLocal(String jwt, Key key, String issuer) {
-    return Jwts.parserBuilder()
+    return parser()
         .setSigningKey(key)
         .requireIssuer(issuer)
         .setAllowedClockSkewSeconds(ALLOWED_CLOCK_SKEW_SECONDS)
@@ -94,7 +111,7 @@ public final class JwtValidator {
    */
   public static Claims validateOidc(
       String jwt, SigningKeyResolver resolver, String issuer, String clientId) {
-    return Jwts.parserBuilder()
+    return parser()
         .setSigningKeyResolver(resolver)
         .requireIssuer(issuer)
         .require(AUTHORIZED_PARTY, clientId)
