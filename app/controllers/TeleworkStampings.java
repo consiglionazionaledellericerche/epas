@@ -36,6 +36,7 @@ import helpers.Web;
 import helpers.validators.StringIsTime;
 import it.cnr.iit.epas.DateUtility;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
@@ -202,7 +203,10 @@ public class TeleworkStampings extends Controller {
 
     Preconditions.checkNotNull(person);
 
-    rules.checkIfPermitted(person.getOffice());
+    // Ogni sede vede solo i giorni di afferenza della persona
+    final LocalDate monthBegin = new LocalDate(year, month, 1);
+    final Set<LocalDate> visibleDays = rules.checkIfPermittedOnDays(person, monthBegin,
+        monthBegin.dayOfMonth().withMaximumValue());
 
     IWrapperPerson wrPerson = wrapperFactory.create(person);
 
@@ -218,7 +222,7 @@ public class TeleworkStampings extends Controller {
     List<TeleworkPersonDayDto> list = Lists.newArrayList();
 
     PersonStampingRecap psDto = stampingsRecapFactory
-        .create(wrPerson.getValue(), year, month, true);
+        .create(wrPerson.getValue(), year, month, true, Optional.of(visibleDays));
 
     log.debug("Chiedo la lista delle timbrature in telelavoro ad applicazione esterna.");
     list = manager.getMonthlyStampings(psDto);
@@ -251,7 +255,7 @@ public class TeleworkStampings extends Controller {
     Person person = personDao.getPersonById(personId);
     notFoundIfNull(person);
     Preconditions.checkState(!date.isAfter(LocalDate.now()));
-    rules.checkIfPermitted(person);
+    rules.checkIfPermitted(person, date);
 
     TeleworkDto stamping = TeleworkDto.builder().build();
     render(person, date, stamping);
@@ -341,7 +345,7 @@ public class TeleworkStampings extends Controller {
 
     final Person person = personDao.getPersonById(personId);
     notFoundIfNull(person);
-    rules.checkIfPermitted(person);
+    rules.checkIfPermitted(person, date);
     if (Validation.hasErrors()) {
       response.status = 400;
       render("@insertStamping", stamping, person, date, time);
@@ -369,7 +373,7 @@ public class TeleworkStampings extends Controller {
             .persistStamping(ordinaryStamping, person, person.getUser(), true, true);
         //Inserisco in automatico il codice 103RT se il dipendente
         //è abilitato all'inserimento di questo codice e se non già presente
-        if (absenceService.groupsPermitted(person, false)
+        if (absenceService.groupsPermitted(person, date, false)
               .contains(absenceComponentDao
                 .groupAbsenceTypeByName(DefaultGroup.TELELAVORO_RICERCATORI_TECNOLOGI.name()).get())
               && absenceDao.absenceInPeriod(person, date, date, "103RT").isEmpty()) {
@@ -423,7 +427,7 @@ public class TeleworkStampings extends Controller {
     notFoundIfNull(stamping.getPersonDayId());
     PersonDay pd = personDayDao.getPersonDayById(stamping.getPersonDayId());
     notFoundIfNull(pd);
-    rules.checkIfPermitted(pd.getPerson());
+    rules.checkIfPermitted(pd.getPerson(), pd.getDate());
   }
   
 

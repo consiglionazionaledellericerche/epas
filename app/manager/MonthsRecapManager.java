@@ -18,6 +18,12 @@
 package manager;
 
 import com.google.common.base.Optional;
+import com.google.common.collect.Lists;
+import dao.AbsenceDao;
+import dao.CompetenceDao;
+import dao.PersonDayDao;
+import dao.wrapper.IWrapperFactory;
+import it.cnr.iit.epas.DateInterval;
 import it.cnr.iit.epas.DateUtility;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -27,18 +33,25 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import manager.configurations.ConfigurationManager;
 import manager.configurations.EpasParam;
+import manager.recaps.OfficeMonthRecap;
 import manager.recaps.personstamping.PersonStampingDayRecap;
 import manager.recaps.personstamping.PersonStampingRecap;
 import manager.recaps.personstamping.PersonStampingRecapFactory;
+import models.Competence;
+import models.Contract;
+import models.ContractMonthRecap;
 import models.Office;
 import models.Person;
+import models.PersonDay;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
@@ -62,14 +75,144 @@ import org.joda.time.YearMonth;
 @Slf4j
 public class MonthsRecapManager {
 
+  private static final String COMPENSATORY_REST = "91";
+
   private final PersonStampingRecapFactory stampingsRecapFactory;
   private final ConfigurationManager configurationManager;
+  private final IWrapperFactory wrapperFactory;
+  private final PersonDayDao personDayDao;
+  private final AbsenceDao absenceDao;
+  private final CompetenceDao competenceDao;
 
+  /**
+   * Costruttore per l'injection.
+   */
   @Inject
   public MonthsRecapManager(PersonStampingRecapFactory stampingsRecapFactory,
-      ConfigurationManager configurationManager) {
+      ConfigurationManager configurationManager, IWrapperFactory wrapperFactory,
+      PersonDayDao personDayDao, AbsenceDao absenceDao, CompetenceDao competenceDao) {
     this.stampingsRecapFactory = stampingsRecapFactory;
     this.configurationManager = configurationManager;
+    this.wrapperFactory = wrapperFactory;
+    this.personDayDao = personDayDao;
+    this.absenceDao = absenceDao;
+    this.competenceDao = competenceDao;
+  }
+
+  /**
+   * I riepiloghi del mese dei contratti della persona visti dalla sede: uno per ogni contratto
+   * con il riepilogo del mese e con almeno un giorno di afferenza alla sede.
+   *
+   * @param person la persona
+   * @param yearMonth il mese
+   * @param office la sede che consulta il riepilogo
+   * @return i riepiloghi, ordinati per data di inizio del contratto.
+   */
+  public List<OfficeMonthRecap> officeRecaps(Person person, YearMonth yearMonth, Office office) {
+    final LocalDate monthBegin = yearMonth.toLocalDate(1);
+    final LocalDate monthEnd = monthBegin.dayOfMonth().withMaximumValue();
+    final List<Contract> contracts = Lists.newArrayList(person.getContracts());
+    contracts.sort(Comparator.comparing(Contract::getBeginDate));
+
+    final Set<LocalDate> officeDays = person.getDaysInOffice(office, monthBegin, monthEnd);
+    // senza afferenze o con tutti i giorni nella sede valgono i totali del mese già calcolati
+    final boolean allInOffice = person.getPersonOffices().isEmpty() || contracts.stream()
+        .allMatch(c -> officeDays.containsAll(contractDays(c, monthBegin, monthEnd)));
+
+    final List<OfficeMonthRecap> recaps = Lists.newArrayList();
+    // gli straordinari vanno solo all'ultimo contratto del mese, come nel riepilogo intero
+    boolean overtimeAssigned = false;
+    for (Contract contract : Lists.reverse(contracts)) {
+      final Optional<ContractMonthRecap> cmr =
+          wrapperFactory.create(contract).getContractMonthRecap(yearMonth);
+      if (!cmr.isPresent()) {
+        continue;
+      }
+      if (allInOffice) {
+        recaps.add(wholeMonthRecap(person, cmr.get()));
+        continue;
+      }
+      final List<LocalDate> contractDays = contractDays(contract, monthBegin, monthEnd);
+      if (contractDays.stream().noneMatch(officeDays::contains)) {
+        continue;
+      }
+      recaps.add(officeDaysRecap(person, contract, cmr.get(), office, officeDays,
+          !officeDays.containsAll(contractDays), !overtimeAssigned));
+      overtimeAssigned = true;
+    }
+    return Lists.reverse(recaps);
+  }
+
+  private OfficeMonthRecap wholeMonthRecap(Person person, ContractMonthRecap cmr) {
+    return OfficeMonthRecap.builder().person(person).contractRecap(cmr).partial(false)
+        .progressivo(cmr.getProgressivoFinaleMese())
+        .oreLavorate(cmr.getOreLavorate())
+        .recoveryDayUsed(cmr.getRecoveryDayUsed())
+        .straordinariMinutiS1(cmr.getStraordinariMinutiS1Print())
+        .straordinariMinutiS2(cmr.getStraordinariMinutiS2Print())
+        .straordinariMinutiS3(cmr.getStraordinariMinutiS3Print())
+        .build();
+  }
+
+  private OfficeMonthRecap officeDaysRecap(Person person, Contract contract,
+      ContractMonthRecap cmr, Office office, Set<LocalDate> officeDays, boolean partial,
+      boolean withOvertime) {
+    final LocalDate monthBegin = new LocalDate(cmr.getYear(), cmr.getMonth(), 1);
+    final LocalDate monthEnd = monthBegin.dayOfMonth().withMaximumValue();
+    int progressivo = 0;
+    int oreLavorate = 0;
+    int riposi = 0;
+    final DateInterval interval = DateUtility.intervalIntersection(
+        new DateInterval(monthBegin, monthEnd),
+        wrapperFactory.create(contract).getContractDatabaseInterval());
+    if (interval != null) {
+      // come nel riepilogo del contratto il giorno di oggi, non concluso, non è considerato
+      final LocalDate today = LocalDate.now();
+      for (PersonDay pd : personDayDao.getPersonDayInPeriod(person, interval.getBegin(),
+          Optional.of(interval.getEnd()))) {
+        if (officeDays.contains(pd.getDate()) && pd.getDate().isBefore(today)) {
+          progressivo += pd.getDifference();
+          oreLavorate += pd.getTimeAtWork();
+        }
+      }
+      riposi = (int) absenceDao.absenceInPeriod(person, interval.getBegin(), interval.getEnd(),
+          COMPENSATORY_REST).stream().filter(a -> officeDays.contains(a.getAbsenceDate()))
+          .count();
+    }
+    return OfficeMonthRecap.builder().person(person).contractRecap(cmr).partial(partial)
+        .progressivo(progressivo).oreLavorate(oreLavorate).recoveryDayUsed(riposi)
+        .straordinariMinutiS1(withOvertime ? overtime(person, cmr, office, "S1") : 0)
+        .straordinariMinutiS2(withOvertime ? overtime(person, cmr, office, "S2") : 0)
+        .straordinariMinutiS3(withOvertime ? overtime(person, cmr, office, "S3") : 0)
+        .build();
+  }
+
+  /**
+   * I minuti di straordinario approvati nel mese dalla sede.
+   */
+  private int overtime(Person person, ContractMonthRecap cmr, Office office, String code) {
+    return competenceDao.competenceInMonth(person, cmr.getYear(), cmr.getMonth(),
+        Optional.<List<String>>of(Lists.newArrayList(code))).stream()
+        .filter(c -> office.equals(c.getOffice()))
+        .mapToInt(Competence::getValueApproved).sum() * DateTimeConstants.MINUTES_PER_HOUR;
+  }
+
+  /**
+   * I giorni del mese compresi nel contratto.
+   */
+  private List<LocalDate> contractDays(Contract contract, LocalDate monthBegin,
+      LocalDate monthEnd) {
+    final DateInterval interval = DateUtility.intervalIntersection(
+        new DateInterval(monthBegin, monthEnd),
+        wrapperFactory.create(contract).getContractDateInterval());
+    final List<LocalDate> days = Lists.newArrayList();
+    if (interval != null) {
+      for (LocalDate day = interval.getBegin(); !day.isAfter(interval.getEnd());
+          day = day.plusDays(1)) {
+        days.add(day);
+      }
+    }
+    return days;
   }
 
   private final String covid19 = "COVID19";
@@ -123,8 +266,11 @@ public class MonthsRecapManager {
       //log.debug("Mi occupo di: {}", person.fullName());
       row = sheet.createRow(rownum);
       row.setHeightInPoints(30);
+      // solo i giorni di afferenza alla sede
+      final Optional<Set<LocalDate>> visibleDays = person.getPersonOffices().isEmpty()
+          ? Optional.absent() : Optional.of(person.getDaysInOffice(office, beginDate, endDate));
       PersonStampingRecap psDto = stampingsRecapFactory.create(person, beginDate.getYear(),
-          beginDate.getMonthOfYear(), false);
+          beginDate.getMonthOfYear(), false, visibleDays);
       // aggiorno il file aggiungendo un nuovo foglio per ogni persona...
       file = createFileXlsToExport(psDto, file, wb, row);
 

@@ -133,7 +133,9 @@ public class Certifications extends Controller {
     if (year == null || month == null) {
       JsonResponse.badRequest("I parametri year e month sono entrambi obbligatori");
     }
-    rules.checkIfPermitted(person.getOffice());
+    final LocalDate monthBegin = new LocalDate(year, month, 1);
+    rules.checkIfPermittedOnAnyOffice(
+        person, monthBegin, monthBegin.dayOfMonth().withMaximumValue());
     val validated = isMonthValidated(person, year, month);
     val gson = gsonBuilder.create();
     renderJSON(gson.toJson(validated));
@@ -207,10 +209,22 @@ public class Certifications extends Controller {
           + "mail che serve per la ricerca.");
     }
 
-    rules.checkIfPermitted(person.get().getOffice());
+    final LocalDate monthBegin = new LocalDate(year, month, 1);
+    final LocalDate monthEnd = monthBegin.dayOfMonth().withMaximumValue();
+    rules.checkIfPermittedOnAnyOffice(person.get(), monthBegin, monthEnd);
 
-    Map<String, Certification> map = monthData.getCertification(person.get(), year, month);
-    CertificationDto dto = generateCertDto(map, year, month, person.get());
+    // nel mese di un trasferimento solo i dati della sede su cui il client ha i permessi
+    final List<Office> monthOffices = person.get().getOfficesInPeriod(monthBegin, monthEnd);
+    final Optional<Office> office = monthOffices.stream().allMatch(o -> rules.check(o))
+        ? Optional.absent() : Optional.of(
+            monthOffices.stream().filter(o -> rules.check(o)).findFirst().get());
+    Map<String, Certification> map =
+        monthData.getCertification(person.get(), year, month, office);
+    CertificationDto dto = generateCertDto(map, year, month, person.get(), office);
+    if (office.isPresent()) {
+      // i buoni pasto residui sono del contratto, non della sede
+      renderJSON(gsonBuilder.create().toJson(dto));
+    }
 
     val wrapperPerson = wrapperFactory.create(person.get());
     List<IWrapperContractMonthRecap> contractMonthRecaps = 
@@ -255,7 +269,7 @@ public class Certifications extends Controller {
     List<CertificationDto> list = Lists.newArrayList();
     List<Person> personList = personDao
         .listFetched(Optional.<String>absent(), offices, false, start, end, true).list();
-    val personCertificationsMap = monthData.getCertifications(personList, year, month);
+    val personCertificationsMap = monthData.getCertifications(office.get(), personList, year, month);
 
     val people = personCertificationsMap.keySet().stream()
         .sorted((p1, p2) -> p1.getFullname().compareTo(p2.getFullname()))
@@ -263,7 +277,12 @@ public class Certifications extends Controller {
     for (Person person : people) {
       log.debug("analizzo la situazione mensile di {}...", person.getFullname());
       Map<String, Certification> map = personCertificationsMap.get(person);
-      CertificationDto dto = generateCertDto(map, year, month, person);
+      CertificationDto dto = generateCertDto(map, year, month, person, office);
+      if (person.getOfficesInPeriod(start, end).size() > 1) {
+        // mese di un trasferimento: i buoni pasto residui sono del contratto, non della sede
+        list.add(dto);
+        continue;
+      }
       val wrapperPerson = wrapperFactory.create(person);
       List<IWrapperContractMonthRecap> contractMonthRecaps = 
           wrapperPerson.getWrapperContractMonthRecaps(new YearMonth(year, month));
@@ -288,10 +307,11 @@ public class Certifications extends Controller {
    * @param year l'anno di riferimento
    * @param month il mese di riferimento
    * @param person la persona per cui cercare le informazioni
+   * @param office la sede a cui limitare le assenze, se presente
    * @return il dto contenente le informazioni da inviare al chiamante del servizio rest.
    */   
   private static CertificationDto generateCertDto(Map<String, Certification> map, 
-      int year, int month, Person person) {
+      int year, int month, Person person, Optional<Office> office) {
     
     List<CertificationCompetencesDto> competences = Lists.newArrayList();
     List<CertificationMealTicketDto> mealTickets = Lists.newArrayList();
@@ -300,7 +320,7 @@ public class Certifications extends Controller {
     LocalDate from;
     LocalDate to;
     String[] places;
-    List<CertificationAbsenceDto> absences = searchAbsences(person, year, month);
+    List<CertificationAbsenceDto> absences = searchAbsences(person, year, month, office);
 
     for (Map.Entry<String, Certification> entry : map.entrySet()) {
       switch (entry.getValue().getCertificationType()) {
@@ -360,13 +380,17 @@ public class Certifications extends Controller {
    * @return la lista di dto contenente la informazioni sulle assenze nell'anno/mese fatte 
    *     dalla persona.
    */
-  private static List<CertificationAbsenceDto> searchAbsences(Person person, int year, int month) {
+  private static List<CertificationAbsenceDto> searchAbsences(Person person, int year, int month,
+      Optional<Office> office) {
     List<CertificationAbsenceDto> absences = Lists.newArrayList();
     LocalDate begin = new LocalDate(year, month, 1);
     LocalDate end = begin.dayOfMonth().withMaximumValue();
 
     List<Absence> absencesPlus = absenceDao
-        .getAbsenceWithNoHInMonth(person, begin, end);
+        .getAbsenceWithNoHInMonth(person, begin, end).stream()
+        .filter(a -> !office.isPresent() || office.get().equals(
+            person.getOfficeAtOrCurrent(a.getPersonDay().getDate())))
+        .collect(Collectors.toList());
     LocalDate previousDate = null;
     String previousAbsenceCode = null;
     Integer dayBegin = null;

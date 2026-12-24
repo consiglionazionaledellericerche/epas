@@ -24,6 +24,14 @@
   		#{/alert}
 </blockquote>
 
+	#{if partial}
+	#{alert color:'info'}
+	* Persone che nel mese hanno afferito alla sede solo in alcuni giorni: progressivo, ore
+	lavorate, riposi e straordinari riguardano solo quei giorni. Residui e buoni pasto del
+	contratto dipendono dall'intero mese e non sono mostrati.
+	#{/alert}
+	#{/if}
+
 	<table class="table table-striped table-hover" width="100%" datatable>
    <thead>
       <tr>
@@ -43,14 +51,18 @@
    		#{list items:recaps, as:'recap'}
 		
 		   <tr>
-		     <td>${recap.contract.person.fullname}</td>
-		     
-		     <td data-order="${recap.remainingMinutesLastYear}" #{if recap.remainingMinutesLastYear < 0} class="danger"#{/if}>${recap.remainingMinutesLastYear.toHourTime()}</td>
-		     
-		     <td data-order="${recap.remainingMinutesCurrentYear}" #{if recap.remainingMinutesCurrentYear < 0} class="danger"#{/if}>${recap.remainingMinutesCurrentYear.toHourTime()}</td>
-		     <td #{if recap.remainingMealTickets < 0} class="danger"#{/if}>${recap.remainingMealTickets}</td>
-		     
-		     <td data-order="${recap.progressivoFinaleMese}" #{if recap.progressivoFinaleMese < 0} class="danger"#{/if}>${recap.progressivoFinaleMese.toHourTime()}</td>
+		     <td>${recap.person.fullname}#{if recap.partial} *#{/if}</td>
+		     #{if recap.partial}
+		     <td data-order="">-</td>
+		     <td data-order="">-</td>
+		     <td data-order="">-</td>
+		     #{/if}
+		     #{else}
+		     <td data-order="${recap.contractRecap.remainingMinutesLastYear}" #{if recap.contractRecap.remainingMinutesLastYear < 0} class="danger"#{/if}>${recap.contractRecap.remainingMinutesLastYear.toHourTime()}</td>
+		     <td data-order="${recap.contractRecap.remainingMinutesCurrentYear}" #{if recap.contractRecap.remainingMinutesCurrentYear < 0} class="danger"#{/if}>${recap.contractRecap.remainingMinutesCurrentYear.toHourTime()}</td>
+		     <td #{if recap.contractRecap.remainingMealTickets < 0} class="danger"#{/if}>${recap.contractRecap.remainingMealTickets}</td>
+		     #{/else}
+		     <td data-order="${recap.progressivo}" #{if recap.progressivo < 0} class="danger"#{/if}>${recap.progressivo.toHourTime()}</td>
 		     <td data-order="${recap.oreLavorate}">${recap.oreLavorate.toHourTime()}</td>
 		     <td>${recap.recoveryDayUsed}</td>
 		     <td #{if recap.straordinarioMinuti > 0} class="warning"#{/if}>${recap.straordinarioMinuti.toHourTime()}</td>

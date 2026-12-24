@@ -30,6 +30,7 @@ import dao.CompetenceCodeDao;
 import dao.GeneralSettingDao;
 import dao.ShiftDao;
 import dao.ShiftTypeMonthDao;
+import helpers.FlashMessages;
 import helpers.Web;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -771,7 +772,10 @@ public class Calendar extends Controller {
     // FIXME: 12/06/17 converrebbe automatizzare il ricalcolo in seguito ad ogni cambio di stato
     // del ShiftTypeMonth (approved false->true e viceversa)
     // effettua il ricalcolo delle competenze
-    shiftManager2.assignShiftCompetences(shiftTypeMonth);
+    final List<String> messages = shiftManager2.assignShiftCompetences(shiftTypeMonth);
+    if (!messages.isEmpty()) {
+      flash.success("%s", FlashMessages.join(messages));
+    }
 
     args.put("date", shiftTypeMonth.getYearMonth().toLocalDate(1).toString());
     args.put("activity.id", shiftTypeMonth.getShiftType().id);
@@ -795,7 +799,10 @@ public class Calendar extends Controller {
     shiftTypeMonth.save();
 
     // effettua il ricalcolo delle competenze
-    shiftManager2.assignShiftCompetences(shiftTypeMonth);
+    final List<String> messages = shiftManager2.assignShiftCompetences(shiftTypeMonth);
+    if (!messages.isEmpty()) {
+      flash.success("%s", FlashMessages.join(messages));
+    }
 
     // FIXME: 12/06/17 un modo più bellino?
     Map<String, Object> args = new HashMap<>();

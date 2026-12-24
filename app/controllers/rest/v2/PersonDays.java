@@ -83,7 +83,7 @@ public class PersonDays extends Controller {
     if (date == null) {
       JsonResponse.badRequest("Il parametro date è obbligatorio");
     }
-    rules.checkIfPermitted(person.getOffice());
+    rules.checkIfPermittedOnOfficeAt(person, date);
 
     PersonDay pd = personDayDao.getPersonDay(person, date).orNull();
     if (pd == null) {

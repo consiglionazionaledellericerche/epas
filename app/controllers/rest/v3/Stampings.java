@@ -36,9 +36,11 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import manager.ConsistencyManager;
 import manager.StampingManager;
+import models.Stamping;
 import models.User;
 import models.exports.StampingFromClient;
 import play.mvc.Controller;
+import play.mvc.Util;
 import play.mvc.With;
 
 /**
@@ -74,7 +76,7 @@ public class Stampings extends Controller {
     if (stamping == null) {
       JsonResponse.notFound();
     }
-    rules.checkIfPermitted(stamping.getPersonDay().getPerson().getOffice());
+    checkIfPermitted(stamping);
     renderJSON(gsonBuilder.create().toJson(StampingShowDto.build(stamping)));
   }
 
@@ -107,13 +109,14 @@ public class Stampings extends Controller {
       JsonResponse.notFound();
     }
 
-    //Controlla anche che l'utente corrente abbia
-    //i diritti corretti sull'office associato alla persona
-    //a cui si riferisce la timbratura
-    rules.checkIfPermitted(person.get().getOffice());
-
     warnIgnoredProvenance(stampingCreateDto);
     val stampingFromClient = StampingFromClient.build(stampingCreateDto);
+
+    //Controlla anche che l'utente corrente abbia
+    //i diritti corretti sull'office a cui la persona
+    //afferiva nel giorno della timbratura
+    rules.checkIfPermittedOnOfficeAt(person.get(), stampingFromClient.dateTime.toLocalDate());
+
     // Controlla che la timbratura non sia troppo nel passato o nel futuro.
     val dateTimeError = stampingManager.clientDateTimeError(stampingFromClient.dateTime,
         stampingCreateDto.getBadgeNumber());
@@ -155,9 +158,9 @@ public class Stampings extends Controller {
     }
     
     //Controlla anche che l'utente corrente abbia
-    //i diritti corretti sull'office attuale 
-    //della persona
-    rules.checkIfPermitted(stamping.getOwner().getOffice());
+    //i diritti corretti sull'office della persona
+    //nel giorno della timbratura
+    checkIfPermitted(stamping);
 
     val gson = gsonBuilder.create();
     val stampingDto = gson.fromJson(body, StampingUpdateDto.class); 
@@ -171,11 +174,6 @@ public class Stampings extends Controller {
 
     val person = stamping.getPersonDay().getPerson();
     
-    //Controlla anche che l'utente corrente abbia
-    //i diritti corretti sull'office della persona associata 
-    //alla timbratura
-    rules.checkIfPermitted(person.getOffice());
-
     if (!validation.valid(stamping).ok) {
       JsonResponse.badRequest(validation.errorsMap().toString());
     }
@@ -204,7 +202,7 @@ public class Stampings extends Controller {
     }
 
     val person = stamping.getPersonDay().getPerson();
-    rules.checkIfPermitted(person.getOffice());
+    checkIfPermitted(stamping);
 
     stampingManager.deleteStamping(stamping);
     consistencyManager.updatePersonSituationAfterStampings(
@@ -214,6 +212,16 @@ public class Stampings extends Controller {
     JsonResponse.ok();
   }
   
+
+  /**
+   * L'utente deve avere i permessi sulla sede a cui la persona afferiva nel giorno della
+   * timbratura.
+   */
+  @Util
+  private static void checkIfPermitted(Stamping stamping) {
+    rules.checkIfPermittedOnOfficeAt(
+        stamping.getPersonDay().getPerson(), stamping.getPersonDay().getDate());
+  }
 
   /**
    * Segnala nel log i flag markedByAdmin e markedByEmployee inviati dal client, che sono

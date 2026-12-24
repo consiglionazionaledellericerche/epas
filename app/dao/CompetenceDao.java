@@ -18,10 +18,12 @@
 package dao;
 
 import com.google.common.base.Optional;
+import com.google.common.collect.ImmutableList;
 import com.google.inject.Provider;
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.group.GroupBy;
 import com.querydsl.jpa.JPQLQueryFactory;
+import dao.filter.PersonOfficeFilter;
 import dao.wrapper.IWrapperFactory;
 import lombok.val;
 
@@ -83,7 +85,8 @@ public class CompetenceDao extends DaoBase {
 
     return getQueryFactory().selectFrom(competenceCode)
         .leftJoin(competenceCode.personCompetenceCodes, pcc).fetchJoin()
-        .where(pcc.person.office.eq(office)
+        .where(pcc.person.id.in(
+                PersonOfficeFilter.personIdsInOffices(office, date, date))
             .and(pcc.beginDate.loe(date)
                 .andAnyOf(pcc.endDate.isNull(), pcc.endDate.goe(date))))
         .orderBy(competenceCode.code.asc())
@@ -123,6 +126,16 @@ public class CompetenceDao extends DaoBase {
    */
   public Optional<Competence> getCompetence(
       Person person, Integer year, Integer month, CompetenceCode code) {
+    return getCompetence(person, year, month, code, person.getOfficeAtOrCurrent(
+        new LocalDate(year, month, 1).dayOfMonth().withMaximumValue()));
+  }
+
+  /**
+   * La competenza della persona nel mese attribuita alla sede indicata: nel mese di un
+   * trasferimento la stessa competenza può essere presente per entrambe le sedi.
+   */
+  public Optional<Competence> getCompetence(
+      Person person, Integer year, Integer month, CompetenceCode code, Office office) {
 
     final QCompetence competence = QCompetence.competence;
 
@@ -130,7 +143,9 @@ public class CompetenceDao extends DaoBase {
         .where(competence.person.eq(person)
             .and(competence.year.eq(year)
                 .and(competence.month.eq(month)
-                    .and(competence.competenceCode.eq(code))))).fetchOne();
+                    .and(competence.competenceCode.eq(code))))
+            .and(competence.office.eq(office).or(competence.office.isNull())))
+        .orderBy(competence.office.id.desc().nullsLast()).fetchFirst();
 
     return Optional.fromNullable(result);
 
@@ -155,7 +170,7 @@ public class CompetenceDao extends DaoBase {
 
     condition.and(competence.year.eq(year))
         .and(competence.competenceCode.code.in(codes))
-        .and(competence.person.office.eq(office));
+        .and(competence.office.eq(office));
 
     if (untilThisMonth) {
       condition.and(competence.month.loe(month));
@@ -179,7 +194,7 @@ public class CompetenceDao extends DaoBase {
     condition.and(competence.year.eq(year));
 
     if (office.isPresent()) {
-      condition.and(competence.person.office.eq(office.get()));
+      condition.and(competence.office.eq(office.get()));
     }
 
     return getQueryFactory().selectFrom(competence)
@@ -208,7 +223,7 @@ public class CompetenceDao extends DaoBase {
       condition.and(competence.person.eq(person.get()));
     }
     if (office.isPresent()) {
-    	condition.and(competence.person.office.eq(office.get()));
+      condition.and(competence.office.eq(office.get()));
     }
     final Integer result =
         getQueryFactory().select(competence.valueApproved.sum())
@@ -385,6 +400,34 @@ public class CompetenceDao extends DaoBase {
         .orderBy(com.month.desc())
         .limit(1)
         .fetchOne();
+  }
+
+  /**
+   * I minuti residui dell'ultimo mese dell'anno, precedente a quello indicato, in cui la persona
+   * ha la competenza. Se in quel mese la competenza è divisa tra più sedi si sommano i residui.
+   */
+  public int getLastExceededMins(
+      Person person, int year, int month, CompetenceCode competenceCode) {
+    final Competence last = getLastPersonCompetenceInYear(person, year, month, competenceCode);
+    if (last == null) {
+      return 0;
+    }
+    return getCompetences(Optional.of(person), year, Optional.of(last.getMonth()),
+        ImmutableList.of(competenceCode)).stream()
+        .filter(c -> c.getExceededMins() != null)
+        .mapToInt(Competence::getExceededMins).sum();
+  }
+
+  /**
+   * Le competenze della persona a partire dal mese della data indicata.
+   */
+  public List<Competence> getCompetencesSince(Person person, LocalDate date) {
+    final QCompetence competence = QCompetence.competence;
+    return getQueryFactory().selectFrom(competence)
+        .where(competence.person.eq(person),
+            competence.year.gt(date.getYear()).or(competence.year.eq(date.getYear())
+                .and(competence.month.goe(date.getMonthOfYear()))))
+        .orderBy(competence.year.asc(), competence.month.asc(), competence.id.asc()).fetch();
   }
 
   /**

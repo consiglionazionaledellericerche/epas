@@ -91,7 +91,7 @@ public class PersonDays extends Controller {
     Preconditions.checkNotNull(personDay);
     Preconditions.checkNotNull(personDay.isPersistent());
 
-    rules.checkIfPermitted(personDay.getPerson().getOffice());
+    rules.checkIfPermitted(personDay.getPerson().getOfficeAtOrCurrent(personDay.getDate()));
 
     Integer hours = 0;
     Integer minutes = 0;
@@ -115,7 +115,7 @@ public class PersonDays extends Controller {
     Preconditions.checkNotNull(hours);
     Preconditions.checkNotNull(minutes);
 
-    rules.checkIfPermitted(personDay.getPerson().getOffice());
+    rules.checkIfPermitted(personDay.getPerson().getOfficeAtOrCurrent(personDay.getDate()));
 
     Integer approvedMinutes = (hours * 60) + minutes;
     if (approvedMinutes < 0 || approvedMinutes > personDay.getOnHoliday()) {
@@ -145,7 +145,7 @@ public class PersonDays extends Controller {
     Preconditions.checkNotNull(personDay);
     Preconditions.checkNotNull(personDay.isPersistent());
 
-    rules.checkIfPermitted(personDay.getPerson().getOffice());
+    rules.checkIfPermitted(personDay.getPerson().getOfficeAtOrCurrent(personDay.getDate()));
 
     Integer hours = 0;
     Integer minutes = 0;
@@ -169,7 +169,7 @@ public class PersonDays extends Controller {
     Preconditions.checkNotNull(hours);
     Preconditions.checkNotNull(minutes);
 
-    rules.checkIfPermitted(personDay.getPerson().getOffice());
+    rules.checkIfPermitted(personDay.getPerson().getOfficeAtOrCurrent(personDay.getDate()));
 
     Integer approvedMinutes = (hours * 60) + minutes;
     if (approvedMinutes < 0 || approvedMinutes > personDay.getOutOpening()) {
@@ -199,7 +199,7 @@ public class PersonDays extends Controller {
     Preconditions.checkNotNull(personDay);
     Preconditions.checkNotNull(personDay.isPersistent());
 
-    rules.checkIfPermitted(personDay.getPerson().getOffice());
+    rules.checkIfPermitted(personDay.getPerson().getOfficeAtOrCurrent(personDay.getDate()));
     Integer hours = 0;
     Integer minutes = 0;
     if (personDay.getApprovedOutOpening() > 0) {
@@ -224,7 +224,7 @@ public class PersonDays extends Controller {
     Preconditions.checkNotNull(hours);
     Preconditions.checkNotNull(minutes);
 
-    rules.checkIfPermitted(personDay.getPerson().getOffice());
+    rules.checkIfPermitted(personDay.getPerson().getOfficeAtOrCurrent(personDay.getDate()));
     
     Integer approvedMinutes = (hours * 60) + minutes;
     if (approvedMinutes < 0 || approvedMinutes > personDay.getOutPartTime()) {
@@ -251,7 +251,7 @@ public class PersonDays extends Controller {
     Preconditions.checkNotNull(personDay);
     Preconditions.checkNotNull(personDay.isPersistent());
 
-    rules.checkIfPermitted(personDay.getPerson().getOffice());
+    rules.checkIfPermitted(personDay.getPerson().getOfficeAtOrCurrent(personDay.getDate()));
 
     if (!confirmed) {
       confirmed = true;
@@ -279,7 +279,7 @@ public class PersonDays extends Controller {
     Preconditions.checkNotNull(personDay);
     Preconditions.checkNotNull(personDay.isPersistent());
 
-    rules.checkIfPermitted(personDay.getPerson().getOffice());
+    rules.checkIfPermitted(personDay.getPerson().getOfficeAtOrCurrent(personDay.getDate()));
 
     if (!confirmed) {
       confirmed = true;
@@ -339,7 +339,7 @@ public class PersonDays extends Controller {
 
       render(found);
     }
-    rules.checkIfPermitted(personDay.getPerson().getOffice());
+    rules.checkIfPermitted(personDay.getPerson().getOfficeAtOrCurrent(personDay.getDate()));
     found = true;
     List<HistoryValue<Absence>> allAbsences = personDayHistoryDao
         .absences(personDayId);
@@ -410,7 +410,7 @@ public class PersonDays extends Controller {
     Preconditions.checkNotNull(personDay);
     Preconditions.checkNotNull(personDay.isPersistent());
 
-    rules.checkIfPermitted(personDay.getPerson().getOffice());
+    rules.checkIfPermitted(personDay.getPerson().getOfficeAtOrCurrent(personDay.getDate()));
 
     if (!confirmed) {
       confirmed = true;
