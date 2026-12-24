@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - JWT: i token compressi sono rifiutati prima di decomprimerli, perché jjwt li decomprime senza
     limiti di dimensione (CVE-2026-142242, nessuna versione corretta della libreria).
 
+### Fixed
+  - JWT: i token malformati e i token OpenID Connect rinnovati ma non validi sono rifiutati
+    normalmente, invece di causare un errore interno. Se l'identity provider non è disponibile la
+    sessione dell'utente resta e il rinnovo viene ritentato.
+  - Login OpenID Connect: se l'identity provider non risponde (entro 10 secondi) la pagina di login
+    lo spiega. Il token rinnovato per i servizi esterni è salvato con la scadenza e il nuovo
+    refresh token, senza ripetere il rinnovo a ogni chiamata.
+  - Login OpenID Connect: gestiti gli id token con caratteri accentati e le risposte senza refresh
+    token o, nel rinnovo, senza id token.
+
 ## [2.49.2] 2026-12-22
 ### Fixed
   - Smartworking: i dipendenti con il solo parametro SMARTWORKING attivo ricevevano "L'utente non

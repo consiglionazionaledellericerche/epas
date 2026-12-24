@@ -22,6 +22,7 @@ import dao.GeneralSettingDao;
 import feign.RequestInterceptor;
 import feign.RequestTemplate;
 import javax.inject.Inject;
+import lombok.val;
 
 /**
  * Inserirsce l'autenticazione Bearer Token tramite l'apposito header http, prelevando
@@ -34,9 +35,9 @@ public class AuthRequestInterceptor implements RequestInterceptor {
 
   @Override
   public void apply(RequestTemplate template) {
-    if (SecurityTokens.getCurrentJwt().isPresent()) {
-      template.header(
-          "Authorization", String.format("Bearer %s", SecurityTokens.getCurrentJwt().get()));
+    val currentJwt = SecurityTokens.getCurrentJwt();
+    if (currentJwt.isPresent()) {
+      template.header("Authorization", String.format("Bearer %s", currentJwt.get()));
     }
   }
 }
