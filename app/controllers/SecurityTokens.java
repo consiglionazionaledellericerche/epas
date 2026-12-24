@@ -45,6 +45,7 @@ import play.Play;
 import play.cache.Cache;
 import play.libs.OAuth2;
 import play.mvc.Controller;
+import play.mvc.Http.Request;
 import play.mvc.Router;
 import play.mvc.Scope;
 import play.mvc.Scope.Session;
@@ -64,6 +65,7 @@ public class SecurityTokens extends Controller {
 
   public static final String BEARER = "Bearer ";
   public static final String AUTHORIZATION = "authorization";
+  private static final String IDENTITY_PROVIDER_UNAVAILABLE = "identityProviderUnavailable";
   private static final int DEFAULT_REFRESHED_TOKEN_EXPIRES_IN_SECONDS = 300;
 
   @Inject
@@ -209,9 +211,9 @@ public class SecurityTokens extends Controller {
     }
     if (jwtToken.getIdToken() == null) {
       jwtToken.setIdToken(getCurrentIdToken().orNull());
-      // il token scaduto ha lo stesso id token: va sostituito, altrimenti verrebbe riletto
-      jwtTokenDao.deleteByIdToken(jwtToken.getIdToken());
     }
+    // se l'id token non è cambiato il token scaduto va sostituito, altrimenti verrebbe riletto
+    jwtTokenDao.deleteByIdToken(jwtToken.getIdToken());
     if (jwtToken.getExpiresIn() == 0) {
       jwtToken.setExpiresIn(DEFAULT_REFRESHED_TOKEN_EXPIRES_IN_SECONDS);
     }
@@ -291,14 +293,20 @@ public class SecurityTokens extends Controller {
   }
 
   /**
-   * Il token rinnovato, null se l'identity provider rifiuta il rinnovo o non è disponibile.
+   * Il token rinnovato, null se l'identity provider rifiuta il rinnovo o non è disponibile. Se
+   * non è disponibile non si riprova nella stessa richiesta http, per non sommare le attese.
    */
   @Util
   private static OAuth2.Response refreshIfAvailable() {
+    val requestArgs = Request.current().args;
+    if (requestArgs.containsKey(IDENTITY_PROVIDER_UNAVAILABLE)) {
+      return null;
+    }
     try {
       return openIdConnectClient.retrieveRefreshToken(getCurrentRefreshToken().get());
     } catch (IdentityProviderUnavailableException e) {
       log.warn("Identity provider non disponibile, JWT non rinnovato: {}", e.getMessage());
+      requestArgs.put(IDENTITY_PROVIDER_UNAVAILABLE, true);
       return null;
     }
   }

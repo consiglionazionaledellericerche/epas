@@ -280,6 +280,8 @@ public class Resecure extends Controller {
     log.warn("Login OAuth non riuscito, identity provider non disponibile", e);
     flash.error("L'authentication server non è al momento disponibile: riprovare tra qualche "
         + "minuto");
+    // al nuovo tentativo si torna alla pagina richiesta
+    flash.keep(URL);
     Secure.login();
   }
 

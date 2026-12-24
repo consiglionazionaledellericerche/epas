@@ -49,6 +49,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import play.Play;
+import play.mvc.Http.Request;
 import play.mvc.Http.Response;
 import play.mvc.Router;
 import play.mvc.Scope.Session;
@@ -73,10 +74,12 @@ public class SecurityTokensTest extends FunctionalTest {
   private String savedKey;
   private OpenIdConnectClient savedClient;
   private Session savedSession;
+  private Request savedRequest;
   private HttpServer identityProvider;
   private String identityProviderUrl;
   private String refreshResponse;
   private int tokenStatus;
+  private int tokenRequests;
   private int certsStatus;
 
   /**
@@ -95,9 +98,15 @@ public class SecurityTokensTest extends FunctionalTest {
         new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
     refreshResponse = "{}";
     tokenStatus = 200;
+    tokenRequests = 0;
     certsStatus = 200;
+    savedRequest = Request.current();
+    Request.current.set(newRequest());
     identityProvider.createContext("/token",
-        exchange -> respond(exchange, tokenStatus, refreshResponse));
+        exchange -> {
+          tokenRequests++;
+          respond(exchange, tokenStatus, refreshResponse);
+        });
     identityProvider.createContext("/certs", exchange -> respond(exchange, certsStatus, jwks()));
     identityProvider.start();
     String url = "http://127.0.0.1:" + identityProvider.getAddress().getPort();
@@ -137,6 +146,7 @@ public class SecurityTokensTest extends FunctionalTest {
     SecurityTokens.jwtTokenDao.deleteByIdToken(OLD_ID_TOKEN);
     SecurityTokens.jwtTokenDao.deleteByIdToken(NEW_ID_TOKEN);
     Session.current.set(savedSession);
+    Request.current.set(savedRequest);
     SecurityTokens.openIdConnectClient = savedClient;
     Resecure.openIdConnectClient = savedClient;
     if (savedKey == null) {
@@ -357,6 +367,12 @@ public class SecurityTokensTest extends FunctionalTest {
     tokenStatus = 503;
     refreshResponse = "<html>manutenzione</html>";
     assertTrue(SecurityTokens.getCurrentJwt().isPresent());
+    // nella stessa richiesta non si riprova, nella successiva sì
+    assertTrue(SecurityTokens.getCurrentJwt().isPresent());
+    assertEquals(1, tokenRequests);
+    Request.current.set(newRequest());
+    assertTrue(SecurityTokens.getCurrentJwt().isPresent());
+    assertEquals(2, tokenRequests);
   }
 
   /**
@@ -390,8 +406,15 @@ public class SecurityTokensTest extends FunctionalTest {
 
   @Test
   public void loginExplainsThatIdentityProviderIsUnavailable() {
+    // senza utente si va al login, che conserva la pagina richiesta
+    assertStatus(302, GET("/stampings/stampings"));
     tokenStatus = 503;
     assertTemporaryProblem(loginCallback());
+    // al secondo tentativo l'errore è lo stesso e la pagina richiesta è ancora conservata
+    Response retry = loginCallback();
+    assertStatus(302, retry);
+    assertTrue(retry.cookies.get("PLAY_FLASH").value,
+        retry.cookies.get("PLAY_FLASH").value.contains("stampings"));
   }
 
   @Test
@@ -406,5 +429,15 @@ public class SecurityTokensTest extends FunctionalTest {
     refreshReturns(oidcAccessToken(KEY_ID));
     assertStatus(302, loginCallback());
     assertContentMatch("non associato", GET("/login"));
+  }
+
+  /**
+   * Un id token invariato non lascia nel db il token scaduto, che potrebbe essere riletto.
+   */
+  @Test
+  public void refreshWithSameIdTokenReplacesTheExpiredToken() throws Exception {
+    refreshReturns(accessToken(KEY, 1), OLD_ID_TOKEN, "nuovo-refresh");
+    assertEquals(EMAIL, SecurityTokens.retrieveAndValidateJwtUsername().orElse(null));
+    assertEquals(1, SecurityTokens.jwtTokenDao.deleteByIdToken(OLD_ID_TOKEN));
   }
 }
