@@ -159,19 +159,36 @@ public class SecurityTokens extends Controller {
       val username = extractSubjectFromJwt(token);
       return java.util.Optional.ofNullable(username);
     } catch (ExpiredJwtException ex) {
-      val refreshed = openIdConnectClient.retrieveRefreshToken(getCurrentRefreshToken().get());
-      if (refreshed != null) {
-        setJwtSession(refreshed);
-        val username = extractSubjectFromJwt(refreshed.accessToken);
-        return java.util.Optional.ofNullable(username);
-      } else {
-        clearJwtSession();
-        throw new InvalidUsername(ex);
-      }
+      return java.util.Optional.ofNullable(refreshUsername(ex));
     } catch (JwtException | IllegalArgumentException e) {
       log.warn("Error validating JWT: {}", e.getMessage());
       throw new InvalidUsername(e);
     }
+  }
+
+  /**
+   * Rinnova l'access token scaduto e ne ritorna l'username. Il nuovo token è salvato solo dopo
+   * averlo validato; se manca o non è valido la sessione jwt viene rimossa.
+   */
+  @Util
+  private static String refreshUsername(ExpiredJwtException expired) throws InvalidUsername {
+    val refreshToken = getCurrentRefreshToken();
+    val refreshed = refreshToken.isPresent()
+        ? openIdConnectClient.retrieveRefreshToken(refreshToken.get()) : null;
+    if (refreshed == null) {
+      clearJwtSession();
+      throw new InvalidUsername(expired);
+    }
+    String username;
+    try {
+      username = extractSubjectFromJwt(refreshed.accessToken);
+    } catch (JwtException | IllegalArgumentException e) {
+      log.warn("Error validating refreshed JWT: {}", e.getMessage());
+      clearJwtSession();
+      throw new InvalidUsername(e);
+    }
+    setJwtSession(refreshed);
+    return username;
   }
 
   /**

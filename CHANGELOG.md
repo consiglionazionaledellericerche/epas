@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - JWT: i token compressi sono rifiutati prima di decomprimerli, perché jjwt li decomprime senza
     limiti di dimensione (CVE-2026-142242, nessuna versione corretta della libreria).
 
+### Fixed
+  - JWT: i token malformati e i token OpenID Connect rinnovati ma non validi sono rifiutati
+    normalmente, invece di causare un errore interno.
+
 ## [2.49.2] 2026-12-22
 ### Fixed
   - Smartworking: i dipendenti con il solo parametro SMARTWORKING attivo ricevevano "L'utente non
