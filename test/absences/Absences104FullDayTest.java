@@ -94,17 +94,18 @@ public class Absences104FullDayTest extends UnitTest {
   }
 
   /**
-   * Da Attestati il 18 si importa come 18 fino al 2026 e come 18G dal 2027.
+   * Da Attestati il 18H6 resta il completamento di 6 ore (importato come 18M) anche dal 2027,
+   * benché sia anche il codice inviato per il 18G: Attestati non distingue i due casi.
    */
   @Test
-  public void certificationImportUsesFullDayCodeFrom2027() {
+  public void certificationImportKeepsCompletionCode() {
     absenceService.enumInitializator();
     assertEquals("18", absenceCertificationService
         .absenceTypeForCertificationCode("18", MONDAY_2026).get().getCode());
-    assertEquals("18G", absenceCertificationService
-        .absenceTypeForCertificationCode("18", MONDAY).get().getCode());
-    assertEquals("19G", absenceCertificationService
-        .absenceTypeForCertificationCode("19", MONDAY).get().getCode());
+    assertEquals("18H6", absenceCertificationService
+        .absenceTypeForCertificationCode("18H6", MONDAY).get().getCode());
+    assertEquals("19H6", absenceCertificationService
+        .absenceTypeForCertificationCode("19H6", MONDAY).get().getCode());
   }
 
   /**
@@ -141,16 +142,16 @@ public class Absences104FullDayTest extends UnitTest {
   }
 
   /**
-   * Ad Attestati la giornata intera in ore si invia con il codice giornaliero.
+   * Ad Attestati la giornata intera in ore si invia con il completamento di 6 ore.
    */
   @Test
-  public void certificationCodesAreDailyCodes() {
+  public void certificationCodesAreSixHoursCodes() {
     absenceService.enumInitializator();
-    assertEquals("18", certificateCode(DefaultAbsenceType.A_18G));
-    assertEquals("182", certificateCode(DefaultAbsenceType.A_182G));
-    assertEquals("183", certificateCode(DefaultAbsenceType.A_183G));
-    assertEquals("184", certificateCode(DefaultAbsenceType.A_184G));
-    assertEquals("19", certificateCode(DefaultAbsenceType.A_19G));
+    assertEquals("18H6", certificateCode(DefaultAbsenceType.A_18G));
+    assertEquals("182H6", certificateCode(DefaultAbsenceType.A_182G));
+    assertEquals("183H6", certificateCode(DefaultAbsenceType.A_183G));
+    assertEquals("184H6", certificateCode(DefaultAbsenceType.A_184G));
+    assertEquals("19H6", certificateCode(DefaultAbsenceType.A_19G));
   }
 
   private String certificateCode(DefaultAbsenceType type) {

@@ -753,9 +753,8 @@ public class AbsenceCertificationService {
    * il primo valido alla data fra LAGILEBP, LAGILE e fra 39LABP, 39LA.</li>
    * <li>Altrimenti si usa il tipo con lo stesso codice, se valido alla data.</li>
    * <li>Se non c'è o è scaduto, si cerca per codice attestati (es. 245 → 245PROV, VAC-19 →
-   * VAC19, dal 2027 18 → 18G) fra i tipi validi alla data: si usa il tipo trovato solo se è
-   * uno solo. Se non c'è un unico tipo valido si usa il tipo con lo stesso codice, anche se
-   * scaduto.</li>
+   * VAC19) fra i tipi validi alla data: si usa il tipo trovato solo se è uno solo. Se non c'è
+   * un unico tipo valido si usa il tipo con lo stesso codice, anche se scaduto.</li>
    * </ul>
    *
    * @param code il codice di Attestati
