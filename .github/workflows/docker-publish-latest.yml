@@ -30,22 +30,22 @@ jobs:
     steps:
       -
         name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
       -
         name: Set up QEMU
-        uses: docker/setup-qemu-action@v2
+        uses: docker/setup-qemu-action@v4
       -
         name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v2
+        uses: docker/setup-buildx-action@v4
       -
         name: Login to Docker Hub
-        uses: docker/login-action@v2
+        uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       -
         name: Login to GitHub Container Registry
-        uses: docker/login-action@v2
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -54,7 +54,10 @@ jobs:
         # Prima build caricata nel docker locale per i test: il push successivo
         # riusa la cache del builder e pubblica gli stessi layer testati.
         name: Build
-        uses: docker/build-push-action@v4
+        uses: docker/build-push-action@v7
+        env:
+          # niente artifact .dockerbuild con il record della build
+          DOCKER_BUILD_RECORD_UPLOAD: false
         with:
           context: .
           platforms: linux/amd64
@@ -78,7 +81,7 @@ jobs:
           cat packages.diff
       -
         name: Archivia la lista dei pacchetti
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: packages
           path: |
@@ -139,7 +142,10 @@ jobs:
       -
         name: Build and push
         if: steps.check.outputs.publish == 'true'
-        uses: docker/build-push-action@v4
+        uses: docker/build-push-action@v7
+        env:
+          # niente artifact .dockerbuild con il record della build
+          DOCKER_BUILD_RECORD_UPLOAD: false
         with:
           context: .
           platforms: linux/amd64

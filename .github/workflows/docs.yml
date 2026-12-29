@@ -39,7 +39,7 @@ jobs:
     steps:
       -
         name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       -
         # La build gira con docker run e non con "container:": le action JavaScript
         # (checkout, upload-artifact) restano sul runner e non dipendono dalla glibc
@@ -61,7 +61,7 @@ jobs:
           '
       -
         name: Archivio del sito
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: docs-html
           path: _build/html
@@ -83,13 +83,13 @@ jobs:
     steps:
       -
         name: Checkout di gh-pages
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: gh-pages
           path: site
       -
         name: Download del sito
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: docs-html
           path: html

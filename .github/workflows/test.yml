@@ -34,7 +34,7 @@ jobs:
         # differenza dal suo primo genitore, la base. Basta la profondità 2.
         name: Checkout
         if: github.event_name == 'pull_request'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
       -
@@ -71,13 +71,13 @@ jobs:
     steps:
       -
         name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       -
         # Le dipendenze di conf/dependencies.yml (e i jar locali in jars/) sono gestite
         # da ivy: la cache evita di riscaricarle a ogni esecuzione. Niente restore-keys,
         # altrimenti la cache accumulerebbe all'infinito le versioni vecchie.
         name: Cache delle dipendenze
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.ivy2
           key: ivy-${{ hashFiles('conf/dependencies.yml', 'jars/**') }}
@@ -107,7 +107,7 @@ jobs:
       -
         name: Archivia i risultati dei test
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-result
           path: |
@@ -127,10 +127,10 @@ jobs:
     steps:
       -
         name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       -
         name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
       -
         # I pacchetti di sistema dell'immagine (layer APT_REFRESH del Dockerfile) sono
         # aggiornati una volta a settimana: per i test non serve di più.
@@ -143,7 +143,7 @@ jobs:
         # La cache è scritta solo dai push su main, così le PR non la riempiono con i
         # layer del loro codice; le PR la leggono. Trivy usa la stessa cache (scope).
         name: Build dell'immagine docker
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         env:
           # niente artifact .dockerbuild con il record della build
           DOCKER_BUILD_RECORD_UPLOAD: false
@@ -159,7 +159,7 @@ jobs:
         run: e2e/stack.sh up epas:e2e
       -
         name: Setup di Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -175,7 +175,7 @@ jobs:
         # Il browser scaricato da Playwright dipende solo dalla sua versione.
         name: Cache del browser di Playwright
         id: browsers
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.npm.outputs.playwright }}
@@ -204,7 +204,7 @@ jobs:
       -
         name: Archivia il report di Playwright
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report
           path: |
