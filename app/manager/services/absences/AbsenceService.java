@@ -193,7 +193,7 @@ public class AbsenceService {
       groupsPermitted = groupsPermittedFlow();
     } else {
       // iter normale di inserimento assenze
-      groupsPermitted = groupsPermitted(person, readOnly);
+      groupsPermitted = groupsPermitted(person, from, readOnly);
     }
 
     if (groupAbsenceType != null) {
@@ -645,10 +645,12 @@ public class AbsenceService {
    * richista avvenga in lettura. o in scrittura.
    *
    * @param person persona
+   * @param date il giorno delle assenze: contano i diritti sulla sede di afferenza in quel giorno
    * @param readOnly sola lettura
    * @return list la lista dei gruppi di assenza abilitati per la persona.
    */
-  public List<GroupAbsenceType> groupsPermitted(Person person, boolean readOnly) {
+  public List<GroupAbsenceType> groupsPermitted(Person person, LocalDate date,
+      boolean readOnly) {
     List<GroupAbsenceType> groupsPermitted = absenceComponentDao.allGroupAbsenceType(false);
     log.debug("Configurazione groupsPermitted, readOnly = {}, groupsPermitted = {}", readOnly,
         groupsPermitted);
@@ -715,9 +717,11 @@ public class AbsenceService {
         specialGroup(specialGroups, DefaultGroup.G_633);
 
     final User currentUser = Security.getUser().get();
+    // dopo un trasferimento ogni sede gestisce i giorni di propria afferenza
+    final Office office = person.getOfficeAtOrCurrent(date);
 
     final Set<Office> officesWriteAllowed = secureManager.officesWriteAllowed(currentUser);
-    final boolean officeWriteAdmin = officesWriteAllowed.contains(person.getOffice());
+    final boolean officeWriteAdmin = officesWriteAllowed.contains(office);
 
     log.debug("officeWriteAdmin = {}, officeWriteAllowed = {}", officeWriteAdmin,
         officesWriteAllowed);
@@ -764,12 +768,12 @@ public class AbsenceService {
       // vedere le configurazioni
       groupsPermitted = Lists.newArrayList();
       
-      if (enabled(person.getOffice(), 
+      if (enabled(office,
           EpasParam.PEOPLE_ALLOWED_INSERT_MEDICAL_EXAM)) {
         groupsPermitted.add(medicalExams);
       }
 
-      if (enabled(person.getOffice(), EpasParam.WORKING_OFF_SITE)
+      if (enabled(office, EpasParam.WORKING_OFF_SITE)
           && enabled(person,
               EpasParam.OFF_SITE_ABSENCE_WITH_CONVENTION)) {
         groupsPermitted.add(employeeOffseat);

@@ -1342,16 +1342,9 @@ public class ShiftManager {
 
     log.debug("month={}", month);
 
-    Competence myCompetence =
-        competenceDao.getLastPersonCompetenceInYear(person, year, month, competenceCode);
-
-    int oldExceedMins = 0;
-
     // get the old exceede mins in the DB
-    oldExceedMins =
-        ((myCompetence == null)
-            || ((myCompetence != null) && myCompetence.getExceededMins() == null))
-            ? 0 : myCompetence.getExceededMins();
+    final int oldExceedMins =
+        competenceDao.getLastExceededMins(person, year, month, competenceCode);
 
     log.debug("oldExceedMins in the DB={}", oldExceedMins);
 

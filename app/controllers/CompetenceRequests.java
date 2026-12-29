@@ -337,7 +337,10 @@ public class CompetenceRequests extends Controller {
            */
           boolean validated = false;
           try {
-            validated = certificationManager.getPersonMonthValidated(person, year, month)
+            validated = certificationManager.getPersonMonthValidated(person,
+                // la sede a cui sarà attribuita la competenza
+                person.getOfficeAtOrCurrent(new LocalDate(year, month, 1)
+                    .dayOfMonth().withMaximumValue()), year, month)
                 .or(false);
           } catch (Exception e) {
             log.warn("Impossibile effettuare il controllo di validazione dell'attestato " +

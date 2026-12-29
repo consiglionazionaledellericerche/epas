@@ -28,7 +28,9 @@ import manager.configurations.ConfigurationManager;
 import manager.configurations.EpasParam;
 import models.Competence;
 import models.CompetenceCode;
+import models.Office;
 import models.Person;
+import models.PersonOffice;
 import models.Role;
 import org.joda.time.LocalDate;
 import org.junit.Test;
@@ -104,6 +106,157 @@ public class CompetencesSaveTest extends FunctionalTest {
     assertStatus(400, saveNotEnabledCompetence("S1", MONTH.getYear(), 13));
   }
 
+  /**
+   * L'operatore di una sede non può attribuire alla propria sede la competenza di una persona
+   * che nel mese non vi afferiva, indicando la propria sede nella form.
+   */
+  @Test
+  public void competenceOfForeignPersonCannotBeAssignedToOwnOffice() {
+    CompetenceCode competenceCode = competenceCodeDao.getCompetenceCodeByCode("S1");
+    Person foreign = h2Examples.activeNormalEmployee(BEGIN_2026);
+    Office own = h2Examples.activeNormalEmployee(BEGIN_2026).getOffice();
+    String username = h2Examples.userWithOfficeRole(own, Role.PERSONNEL_ADMIN).getUsername();
+    commit();
+
+    login(username);
+    Map<String, String> params = new HashMap<>();
+    params.put("valueApproved", "5");
+    params.put("competence.month", String.valueOf(MONTH.getMonthOfYear()));
+    params.put("competence.year", String.valueOf(MONTH.getYear()));
+    params.put("competence.person.id", foreign.id.toString());
+    params.put("competence.office.id", own.id.toString());
+    params.put("competence.competenceCode.id", competenceCode.id.toString());
+    assertStatus(403, POST(Router.reverse("Competences.saveCompetence").url, params));
+    JPA.em().clear();
+    assertEquals(0, Competence.count("person.id = ?1", foreign.id));
+  }
+
+  /**
+   * Una competenza esistente di un'altra sede non si modifica indicando la propria sede nella
+   * form.
+   */
+  @Test
+  public void existingCompetenceOfOtherOfficeCannotBeTaken() {
+    CompetenceCode competenceCode = competenceCodeDao.getCompetenceCodeByCode("S1");
+    Person foreign = h2Examples.activeNormalEmployee(BEGIN_2026);
+    Competence competence = new Competence(foreign, competenceCode,
+        MONTH.getYear(), MONTH.getMonthOfYear());
+    competence.setOffice(foreign.getOffice());
+    competence.setValueApproved(3);
+    competence.save();
+    Office own = h2Examples.activeNormalEmployee(BEGIN_2026).getOffice();
+    String username = h2Examples.userWithOfficeRole(own, Role.PERSONNEL_ADMIN).getUsername();
+    commit();
+
+    login(username);
+    Map<String, String> params = new HashMap<>();
+    params.put("valueApproved", "50");
+    params.put("competence.id", competence.id.toString());
+    params.put("competence.office.id", own.id.toString());
+    assertStatus(403, POST(Router.reverse("Competences.saveCompetence").url, params));
+    JPA.em().clear();
+    Competence reloaded = Competence.findById(competence.id);
+    assertEquals(3, reloaded.getValueApproved());
+    assertEquals(foreign.getOffice().id, reloaded.getOffice().id);
+  }
+
+  /**
+   * Nei mesi in cui la persona non ha afferenze (es. contratto iniziato prima della prima
+   * afferenza) la competenza si salva sulla sede dell'afferenza più vicina, quella proposta
+   * dalla form: si arriva alla validazione della competenza (400) e non a un rifiuto per la
+   * sede (403).
+   */
+  @Test
+  public void monthWithoutAffiliationUsesNearestAffiliation() {
+    CompetenceCode competenceCode = competenceCodeDao.getCompetenceCodeByCode("S1");
+    Person person = h2Examples.activeNormalEmployee(BEGIN_2026);
+    configurationManager.updateBoolean(EpasParam.DISABLE_OVERTIME_LIMIT, person, true,
+        Optional.absent(), Optional.absent(), true);
+    for (PersonOffice personOffice : person.getPersonOffices()) {
+      personOffice.setBeginDate(MONTH.plusMonths(3));
+      personOffice.save();
+    }
+    Office office = person.getOffice();
+    String username = h2Examples.userWithOfficeRole(office, Role.PERSONNEL_ADMIN).getUsername();
+    commit();
+
+    login(username);
+    Map<String, String> params = new HashMap<>();
+    params.put("valueApproved", "5");
+    params.put("competence.month", String.valueOf(MONTH.getMonthOfYear()));
+    params.put("competence.year", String.valueOf(MONTH.getYear()));
+    params.put("competence.person.id", person.id.toString());
+    params.put("competence.office.id", office.id.toString());
+    params.put("competence.competenceCode.id", competenceCode.id.toString());
+    assertStatus(400, POST(Router.reverse("Competences.saveCompetence").url, params));
+  }
+
+  /**
+   * Dopo un trasferimento le competenze di un mese passato senza afferenze restano della sede
+   * dell'afferenza più vicina a quel mese, non passano alla sede corrente.
+   */
+  @Test
+  public void pastMonthWithoutAffiliationStaysWithNearestOffice() {
+    CompetenceCode competenceCode = competenceCodeDao.getCompetenceCodeByCode("S1");
+    Person person = h2Examples.activeNormalEmployee(BEGIN_2026);
+    configurationManager.updateBoolean(EpasParam.DISABLE_OVERTIME_LIMIT, person, true,
+        Optional.absent(), Optional.absent(), true);
+    Office first = person.getOffice();
+    for (PersonOffice personOffice : person.getPersonOffices()) {
+      personOffice.setBeginDate(MONTH.plusMonths(3));
+      personOffice.setEndDate(MONTH.plusMonths(6).minusDays(1));
+      personOffice.save();
+    }
+    Office current = h2Examples.activeNormalEmployee(BEGIN_2026).getOffice();
+    person.changeOffice(current, MONTH.plusMonths(6)).save();
+    String firstAdmin =
+        h2Examples.userWithOfficeRole(first, Role.PERSONNEL_ADMIN).getUsername();
+    String currentAdmin =
+        h2Examples.userWithOfficeRole(current, Role.PERSONNEL_ADMIN).getUsername();
+    commit();
+
+    Map<String, String> params = new HashMap<>();
+    params.put("valueApproved", "5");
+    params.put("competence.month", String.valueOf(MONTH.getMonthOfYear()));
+    params.put("competence.year", String.valueOf(MONTH.getYear()));
+    params.put("competence.person.id", person.id.toString());
+    params.put("competence.competenceCode.id", competenceCode.id.toString());
+
+    login(currentAdmin);
+    params.put("competence.office.id", current.id.toString());
+    assertStatus(403, POST(Router.reverse("Competences.saveCompetence").url, params));
+
+    login(firstAdmin);
+    params.put("competence.office.id", first.id.toString());
+    assertStatus(400, POST(Router.reverse("Competences.saveCompetence").url, params));
+  }
+
+  /**
+   * A una persona senza afferenze non si attribuiscono competenze indicando una sede nella
+   * form.
+   */
+  @Test
+  public void personWithoutAffiliationsIsForbidden() {
+    CompetenceCode competenceCode = competenceCodeDao.getCompetenceCodeByCode("S1");
+    Person person = h2Examples.activeNormalEmployee(BEGIN_2026);
+    Office office = person.getOffice();
+    PersonOffice.delete("person = ?1", person);
+    String username = h2Examples.userWithOfficeRole(office, Role.PERSONNEL_ADMIN).getUsername();
+    commit();
+
+    login(username);
+    Map<String, String> params = new HashMap<>();
+    params.put("valueApproved", "5");
+    params.put("competence.month", String.valueOf(MONTH.getMonthOfYear()));
+    params.put("competence.year", String.valueOf(MONTH.getYear()));
+    params.put("competence.person.id", person.id.toString());
+    params.put("competence.office.id", office.id.toString());
+    params.put("competence.competenceCode.id", competenceCode.id.toString());
+    assertStatus(403, POST(Router.reverse("Competences.saveCompetence").url, params));
+    JPA.em().clear();
+    assertEquals(0, Competence.count("person.id = ?1", person.id));
+  }
+
   private Response saveNotEnabledCompetence(String code, LocalDate month) {
     return saveNotEnabledCompetence(code, month.getYear(), month.getMonthOfYear());
   }
@@ -140,6 +293,7 @@ public class CompetencesSaveTest extends FunctionalTest {
   }
 
   private void login(String username) {
+    clearCookies();
     POST("/login?username=" + username + "&password=" + H2Examples.DEFAULT_PASSWORD);
   }
 }

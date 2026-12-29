@@ -285,10 +285,10 @@ public class CompetenceManager {
    * Metodo per la creazione del file per l'esportazione degli straordinari.
    *
    * @return il file contenente tutti gli straordinari effettuati dalle persone presenti nella lista
-   *     personList nell'anno year.
+   *     personList nell'anno year, limitati a quelli attribuiti alla sede office.
    */
   public FileInputStream getCompetenceGroupInYearMonth(int year, int month,
-      List<Person> personList, CompetenceCodeGroup group) throws IOException {
+      List<Person> personList, CompetenceCodeGroup group, Office office) throws IOException {
     FileInputStream inputStream = null;
     File tempFile = File.createTempFile(group.getLabel() + '_' 
         + DateUtility.fromIntToStringMonth(month) 
@@ -305,6 +305,9 @@ public class CompetenceManager {
       List<Competence> competenceList = competenceDao
           .getCompetenceInMonthForUploadSituation(p, year, month, Optional.fromNullable(group));
       for (Competence comp : competenceList) {
+        if (!office.equals(comp.getAttributedOffice())) {
+          continue;
+        }
         out.write(p.getSurname() + ' ' + p.getName() + ',' + comp.getCompetenceCode() 
             + ',' + comp.getValueApproved());        
         out.newLine();
@@ -396,10 +399,13 @@ public class CompetenceManager {
             .getCompetences(Optional.fromNullable(comp.getPerson()), comp.getYear(),
                 Optional.fromNullable(comp.getMonth()), group);
         sum = compList.stream().mapToInt(i -> i.getValueApproved()).sum();
+        // nel mese di un trasferimento la stessa competenza può essere assegnata anche dall'altra
+        // sede: i limiti valgono per la persona, quindi per la somma
+        final int otherOffices = approvedInOtherOffices(comp);
         //Caso Reperibilità:
         if (StringUtils.containsIgnoreCase(comp.getCompetenceCode()
             .getCompetenceCodeGroup().getLabel(), "reperibili")) {
-          if (!servicesActivated(comp.getPerson().getOffice())) {
+          if (!servicesActivated(comp.getAttributedOffice())) {
             result = Messages.get("CompManager.notConfigured");
             return result;
           }
@@ -411,12 +417,12 @@ public class CompetenceManager {
             return result;
           }
         }
-        if (sum - comp.getValueApproved() + value > comp.getCompetenceCode()
+        if (sum + otherOffices - comp.getValueApproved() + value > comp.getCompetenceCode()
             .getCompetenceCodeGroup().getLimitValue()) {
           result = Messages.get("CompManager.overGroupLimit");
           return result;
         }
-        if (value > comp.getCompetenceCode().getLimitValue()) {
+        if (otherOffices + value > comp.getCompetenceCode().getLimitValue()) {
           result = Messages.get("CompManager.overMonthLimit");
           return result;
         }
@@ -460,6 +466,16 @@ public class CompetenceManager {
     return result;
   }
 
+
+  /**
+   * Il valore della stessa competenza assegnato alla persona nel mese da altre sedi.
+   */
+  private int approvedInOtherOffices(Competence comp) {
+    return competenceDao.getCompetences(Optional.of(comp.getPerson()), comp.getYear(),
+        Optional.of(comp.getMonth()), Lists.newArrayList(comp.getCompetenceCode())).stream()
+        .filter(c -> !c.getAttributedOffice().equals(comp.getAttributedOffice()))
+        .mapToInt(Competence::getValueApproved).sum();
+  }
 
   /**
    * persiste la competenza aggiornando il valore approvato per essa.
@@ -522,7 +538,7 @@ public class CompetenceManager {
   private boolean handlerReperibility(Competence comp, Integer value, List<CompetenceCode> group) {
 
     int maxDays = countDaysForReperibility(new YearMonth(comp.getYear(), comp.getMonth()),
-        comp.getPerson().getOffice());
+        comp.getAttributedOffice());
 
     List<String> groupCodes = group.stream().map(objA -> {
       String objB = new String();
@@ -530,7 +546,7 @@ public class CompetenceManager {
       return objB;
     }).collect(Collectors.toList());
     List<Competence> peopleMonthList = competenceDao.getCompetencesInOffice(comp.getYear(),
-        comp.getMonth(), groupCodes, comp.getPerson().getOffice(), false);
+        comp.getMonth(), groupCodes, comp.getAttributedOffice(), false);
     int peopleSum = peopleMonthList.stream()
         .filter(competence -> competence.id != comp.id).mapToInt(i -> i.getValueApproved()).sum();
     if (peopleSum - comp.getValueApproved() + value > maxDays) {
@@ -795,19 +811,21 @@ public class CompetenceManager {
    *
    * @param personList la lista di persone attive
    * @param date       la data in cui si richiedono le competenze
+   * @param office     la sede a cui sono attribuite le competenze
    * @return la creazione della lista di competenze per il mese/anno.
    */
   public List<Competence> createCompetenceList(List<Person> personList, LocalDate date,
-      CompetenceCode code) {
+      CompetenceCode code, Office office) {
     List<Competence> compList = Lists.newArrayList();
     for (Person person : personList) {
       Optional<Competence> comp = competenceDao.getCompetence(person, date.getYear(),
-          date.getMonthOfYear(), code);
+          date.getMonthOfYear(), code, office);
       if (comp.isPresent()) {
         compList.add(comp.get());
       } else {
         Competence competence = new Competence();
         competence.setPerson(person);
+        competence.setOffice(office);
         competence.setCompetenceCode(code);
         competence.setMonth(date.getMonthOfYear());
         competence.setYear(date.getYear());
@@ -826,16 +844,13 @@ public class CompetenceManager {
    *     della singola persona.
    */
   public Map<CompetenceCode, String> createMapForCompetences(List<Competence> competenceList) {
+    // nel mese di un trasferimento lo stesso codice può essere assegnato da più sedi
+    Map<CompetenceCode, Integer> values = Maps.newHashMap();
+    competenceList.forEach(item ->
+        values.merge(item.getCompetenceCode(), item.getValueApproved(), Integer::sum));
     Map<CompetenceCode, String> map = Maps.newHashMap();
-    competenceList.forEach(item -> {
-      if (item.getCompetenceCode().getLimitUnit() != null) {
-        map.put(item.getCompetenceCode(), item.getValueApproved() + " " 
-            + item.getCompetenceCode().getLimitUnit().getDescription());
-      } else {
-        map.put(item.getCompetenceCode(), item.getValueApproved() + "");
-      }
-
-    });
+    values.forEach((code, value) -> map.put(code, code.getLimitUnit() != null
+        ? value + " " + code.getLimitUnit().getDescription() : value + ""));
     return map;
 
   }

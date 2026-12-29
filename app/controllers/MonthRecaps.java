@@ -18,7 +18,6 @@
 package controllers;
 
 import com.google.common.base.Optional;
-import com.google.common.collect.FluentIterable;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
@@ -27,10 +26,6 @@ import dao.OfficeDao;
 import dao.PersonDao;
 import dao.PersonDayDao;
 import dao.absences.AbsenceComponentDao;
-import dao.wrapper.IWrapperContract;
-import dao.wrapper.IWrapperFactory;
-import dao.wrapper.IWrapperPerson;
-import dao.wrapper.function.WrapperModelFunctionFactory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
@@ -41,10 +36,10 @@ import lombok.Data;
 import manager.MonthsRecapManager;
 import manager.PersonManager;
 import manager.SecureManager;
+import manager.recaps.OfficeMonthRecap;
 import manager.services.absences.AbsenceService;
 import manager.services.absences.model.VacationSituation;
 import models.Contract;
-import models.ContractMonthRecap;
 import models.Office;
 import models.Person;
 import models.PersonDay;
@@ -65,10 +60,6 @@ public class MonthRecaps extends Controller {
   private static SecureManager secureManager;
   @Inject
   private static PersonDao personDao;
-  @Inject
-  private static WrapperModelFunctionFactory wrapperFunctionFactory;
-  @Inject
-  private static IWrapperFactory wrapperFactory;
   @Inject
   private static OfficeDao officeDao;
   @Inject
@@ -100,30 +91,14 @@ public class MonthRecaps extends Controller {
         Optional.<String>absent(), Sets.newHashSet(office),
         false, monthBegin, monthEnd, false).list();
 
-    List<IWrapperPerson> personList = FluentIterable
-        .from(simplePersonList)
-        .transform(wrapperFunctionFactory.person()).toList();
-
-    List<ContractMonthRecap> recaps = Lists.newArrayList();
-
-    for (IWrapperPerson person : personList) {
-
-      for (Contract c : person.getValue().getContracts()) {
-        IWrapperContract contract = wrapperFactory.create(c);
-
-        YearMonth yearMonth = new YearMonth(year, month);
-
-        Optional<ContractMonthRecap> recap = contract.getContractMonthRecap(yearMonth);
-        if (recap.isPresent()) {
-          recaps.add(recap.get());
-        } else {
-          //System.out.println(person.getValue().fullName());
-        }
-      }
+    final YearMonth yearMonth = new YearMonth(year, month);
+    List<OfficeMonthRecap> recaps = Lists.newArrayList();
+    for (Person person : simplePersonList) {
+      recaps.addAll(monthsRecapManager.officeRecaps(person, yearMonth, office));
     }
+    boolean partial = recaps.stream().anyMatch(OfficeMonthRecap::isPartial);
 
-
-    render(recaps, year, month, office);
+    render(recaps, partial, year, month, office);
   }
   
   /**
@@ -192,9 +167,10 @@ public class MonthRecaps extends Controller {
     
     for (Person person : activePersons) {
 
-      IWrapperPerson wrPerson = wrapperFactory.create(person);
+      for (OfficeMonthRecap recap : monthsRecapManager.officeRecaps(person,
+          new YearMonth(year, month), office)) {
 
-      for (Contract contract : wrPerson.orderedMonthContracts(year, month)) {
+        Contract contract = recap.getContractRecap().getContract();
 
         VacationSituation situation = absenceService
             .buildVacationSituation(contract, year, vacationGroup, Optional.of(monthEnd), false);
@@ -211,22 +187,17 @@ public class MonthRecaps extends Controller {
 
         danilaDto.permessi = situation.permissions.usableTotal();
 
-        Optional<ContractMonthRecap> recap =
-            wrapperFactory.create(contract).getContractMonthRecap(
-                new YearMonth(year, month));
-
-        danilaDto.monteOreAnnoPassato = recap.get()
-            .getRemainingMinutesLastYear();
-        danilaDto.monteOreAnnoCorrente = recap.get()
-            .getRemainingMinutesCurrentYear();
+        // i residui del contratto dipendono dall'intero mese: vuoti se la sede ne vede una parte
+        danilaDto.monteOreAnnoPassato = recap.isPartial() ? null
+            : recap.getContractRecap().getRemainingMinutesLastYear();
+        danilaDto.monteOreAnnoCorrente = recap.isPartial() ? null
+            : recap.getContractRecap().getRemainingMinutesCurrentYear();
         danilaDto.giorni = 22 - personManager
             .numberOfCompensatoryRestUntilToday(person,
                 year, month);
 
-        danilaDto.straordinariFeriali = recap.get()
-            .getStraordinariMinutiS1Print();
-        danilaDto.straordinariFestivi = recap.get()
-            .getStraordinariMinutiS2Print();
+        danilaDto.straordinariFeriali = recap.getStraordinariMinutiS1();
+        danilaDto.straordinariFestivi = recap.getStraordinariMinutiS2();
         danilaDto.person = person;
         customRecapList.add(danilaDto);
       }
@@ -246,8 +217,8 @@ public class MonthRecaps extends Controller {
     public int ferieAnnoPassato;
     public int ferieAnnoCorrente;
     public int permessi;
-    public int monteOreAnnoPassato;
-    public int monteOreAnnoCorrente;
+    public Integer monteOreAnnoPassato;
+    public Integer monteOreAnnoCorrente;
     public int giorni;
     public int straordinariFeriali;
     public int straordinariFestivi;

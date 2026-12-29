@@ -20,12 +20,15 @@ package dao;
 import com.google.inject.Provider;
 import com.querydsl.jpa.JPQLQueryFactory;
 import java.util.List;
+import java.util.stream.Collectors;
 import javax.inject.Inject;
 import javax.persistence.EntityManager;
 import models.Certification;
+import models.Office;
 import models.Person;
 import models.enumerate.CertificationType;
 import models.query.QCertification;
+import org.joda.time.LocalDate;
 
 /**
  * Dao per l'accesso alle informazioni delle Certification.
@@ -57,6 +60,29 @@ public class CertificationDao extends DaoBase {
             .and(certification.year.eq(year))
             .and(certification.month.eq(month)))
         .fetch();
+  }
+
+  /**
+   * Le certificazioni della persona a partire dal mese della data indicata.
+   */
+  public List<Certification> personCertificationsSince(Person person, LocalDate date) {
+    final QCertification certification = QCertification.certification;
+    return getQueryFactory().selectFrom(certification)
+        .where(certification.person.eq(person),
+            certification.year.gt(date.getYear()).or(certification.year.eq(date.getYear())
+                .and(certification.month.goe(date.getMonthOfYear()))))
+        .orderBy(certification.year.asc(), certification.month.asc()).fetch();
+  }
+
+  /**
+   * Le certificazioni della persona nell'anno/mese inviate dalla sede indicata (incluse quelle
+   * senza sede, precedenti alla periodicizzazione, se attribuibili alla sede).
+   */
+  public List<Certification> personCertifications(Person person, int year, int month,
+      Office office) {
+    return personCertifications(person, year, month).stream()
+        .filter(c -> office.equals(c.getSendingOffice()))
+        .collect(Collectors.toList());
   }
 
   /**

@@ -234,7 +234,7 @@ public class PersonMonths extends Controller {
 
     PersonMonthRecap pm = personMonthRecapDao.getPersonMonthRecapById(personMonthSituationId);
     notFoundIfNull(pm);
-    rules.checkIfPermitted(pm.getPerson().getOffice());
+    rules.checkIfPermitted(officeOf(pm));
 
     int year = pm.getYear();
     int month = pm.getMonth();
@@ -387,12 +387,22 @@ public class PersonMonths extends Controller {
       @Required @Valid @Min(0) Integer value, Integer month, Integer year, Person person,
       Long personMonthSituationId) {
 
-    rules.checkIfPermitted(person.getOffice());
+    notFoundIfNull(person);
     checkErrors(begin, end, year, month, value);
+    // ogni sede inserisce le ore di formazione dei giorni di propria afferenza
+    final Office office;
+    if (Validation.hasErrors()) {
+      office = trainingOffice(person, year, month);
+      rules.checkIfPermitted(office);
+    } else {
+      final LocalDate from = new LocalDate(year, month, begin);
+      rules.checkIfPermittedOnAllOffices(person, from, new LocalDate(year, month, end));
+      office = person.getOfficeAtOrCurrent(from);
+    }
     if (personMonthSituationId != null) {
       PersonMonthRecap pm = personMonthRecapDao.getPersonMonthRecapById(personMonthSituationId);
       notFoundIfNull(pm);
-      rules.checkIfPermitted(pm.getPerson().getOffice());
+      rules.checkIfPermitted(officeOf(pm));
 
       Verify.verify(pm.isEditable());
       checkErrorsInUpdate(value, pm);
@@ -407,7 +417,7 @@ public class PersonMonths extends Controller {
       pm.setTrainingHours(value);
       pm.save();
       flash.success("Ore di formazione aggiornate.", value);
-      visualizePeopleTrainingHours(year, month, pm.getPerson().getOffice().id);
+      visualizePeopleTrainingHours(year, month, officeOf(pm).id);
       
     } else {
       checkPerson(person);
@@ -415,7 +425,7 @@ public class PersonMonths extends Controller {
     
     if (Validation.hasErrors()) {
       List<Person> simplePersonList = personDao.listFetched(Optional.<String>absent(),
-          ImmutableSet.of(person.getOffice()), false, null, null, false).list();
+          ImmutableSet.of(office), false, null, null, false).list();
       response.status = 400;
       render("@insertPeopleTrainingHours",
           person, month, year, begin, end, value, simplePersonList);
@@ -423,7 +433,7 @@ public class PersonMonths extends Controller {
 
     personMonthsManager.saveTrainingHours(person, year, month, begin, end, false, value);
     flash.success("Salvate %d ore di formazione per %s", value, person.fullName());
-    PersonMonths.visualizePeopleTrainingHours(year, month, person.getOffice().id);
+    PersonMonths.visualizePeopleTrainingHours(year, month, office.id);
   }
 
   /**
@@ -440,6 +450,28 @@ public class PersonMonths extends Controller {
   }
 
   /**
+   * La sede del mese su cui l'operatore ha i permessi, usata quando i giorni non sono validi.
+   */
+  @Util
+  private static Office trainingOffice(Person person, Integer year, Integer month) {
+    if (year == null || month == null || month < 1 || month > 12) {
+      return person.getOffice();
+    }
+    final LocalDate monthBegin = new LocalDate(year, month, 1);
+    return person.getOfficesInPeriod(monthBegin, monthBegin.dayOfMonth().withMaximumValue())
+        .stream().filter(rules::check).findFirst().orElse(person.getOffice());
+  }
+
+  /**
+   * La sede a cui appartengono le ore di formazione: nel mese di un trasferimento è quella del
+   * giorno di inizio delle ore, come nell'invio ad Attestati.
+   */
+  @Util
+  private static Office officeOf(PersonMonthRecap pm) {
+    return pm.getPerson().getOfficeAtOrCurrent(pm.getFromDate());
+  }
+
+  /**
    * Le ore di formazione devono essere di una persona della sede.
    *
    * @param pm le ore di formazione
@@ -447,7 +479,7 @@ public class PersonMonths extends Controller {
    */
   @Util
   private static void checkOffice(PersonMonthRecap pm, Office office) {
-    if (!pm.getPerson().getOffice().equals(office)) {
+    if (!officeOf(pm).equals(office)) {
       forbidden();
     }
   }

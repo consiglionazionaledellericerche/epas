@@ -87,7 +87,7 @@ public class PersonDays extends Controller {
     if (date == null) {
       JsonResponse.badRequest("Il parametro date è obbligatorio");
     }
-    rules.checkIfPermitted(person.getOffice());
+    rules.checkIfPermittedOnOfficeAt(person, JodaConverters.javaToJodaLocalDate(date));
 
     PersonDay pd = 
         personDayDao.getPersonDay(person, JodaConverters.javaToJodaLocalDate(date)).orNull();
@@ -192,8 +192,12 @@ public class PersonDays extends Controller {
     if (year == null || month == null) {
       JsonResponse.badRequest("I parametri year e month sono tutti obbligatori");
     }
-    rules.checkIfPermitted(person.getOffice());
-    val personDays = personDayDao.getPersonDayInMonth(person, new YearMonth(year, month));
+    val monthBegin = new org.joda.time.LocalDate(year, month, 1);
+    rules.checkIfPermittedOnAnyOffice(
+        person, monthBegin, monthBegin.dayOfMonth().withMaximumValue());
+    // nel mese di un trasferimento solo i giorni della sede
+    val personDays = personDayDao.getPersonDayInMonth(person, new YearMonth(year, month)).stream()
+        .filter(pd -> rules.checkOfficeAt(person, pd.getDate())).collect(Collectors.toList());
     val monthRecap = 
         PersonMonthRecapDto.builder().year(year).month(month)
         .basedWorkingDays(
@@ -217,14 +221,16 @@ public class PersonDays extends Controller {
     if (year == null || month == null) {
       JsonResponse.badRequest("I parametri year e month sono tutti obbligatori");
     }
-    rules.checkIfPermitted(person.getOffice());
     val gson = gsonBuilder.create();
     val yearMonth = new YearMonth(year, month);
+    rules.checkIfPermittedOnAnyOffice(person, yearMonth.toLocalDate(1),
+        yearMonth.toLocalDate(1).dayOfMonth().withMaximumValue());
     val personDays = personDayDao.getOffSitePersonDaysByPersonInPeriod(
         person, yearMonth.toLocalDate(1), 
         yearMonth.toLocalDate(1).dayOfMonth().withMaximumValue());
 
-    renderJSON(gson.toJson(personDays.stream().map(
+    renderJSON(gson.toJson(personDays.stream()
+        .filter(pd -> rules.checkOfficeAt(person, pd.getDate())).map(
         pd -> PersonDayShowTerseDto.build(pd)).collect(Collectors.toList())));
   }
   
@@ -280,7 +286,7 @@ public class PersonDays extends Controller {
     if (date == null || mealTicketDecision == null) {
       JsonResponse.badRequest("Il parametro date e mealTicketDecision sono obbligatori");
     }
-    rules.checkIfPermitted(person.getOffice());
+    rules.checkIfPermittedOnOfficeAt(person, JodaConverters.javaToJodaLocalDate(date));
 
     PersonDay pd = 
         personDayDao.getPersonDay(person, JodaConverters.javaToJodaLocalDate(date)).orNull();

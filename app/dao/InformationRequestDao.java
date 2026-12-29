@@ -16,6 +16,7 @@
  */
 package dao;
 
+import dao.filter.PersonOfficeFilter;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Arrays;
@@ -502,7 +503,8 @@ public class InformationRequestDao extends DaoBase {
     // solo le sedi su cui ha il ruolo: InformationRequestManager.checkInformationRequestEvent
     // non gli permette di approvare le richieste delle altre sedi, nemmeno le proprie
     return new BooleanBuilder(condition)
-        .and(informationRequest.person.office.in(officeList))
+        .and(informationRequest.person.id.in(
+            PersonOfficeFilter.personIdsInOffices(officeList)))
         .and(informationRequest.officeHeadApprovalRequired.isTrue()
             .and(informationRequest.officeHeadApproved.isNull())).andNot(isGroupManagerStaff);
   }
@@ -522,7 +524,8 @@ public class InformationRequestDao extends DaoBase {
 
     final QInformationRequest informationRequest = QInformationRequest.informationRequest;
     return new BooleanBuilder(condition)
-        .and(informationRequest.person.office.in(officeList))
+        .and(informationRequest.person.id.in(
+            PersonOfficeFilter.personIdsInOffices(officeList)))
         .and(informationRequest.administrativeApprovalRequired.isTrue()
             .and(informationRequest.administrativeApproved.isNull()));
   }
@@ -541,7 +544,8 @@ public class InformationRequestDao extends DaoBase {
       BooleanBuilder condition, Person signer) {
     final QInformationRequest informationRequest = QInformationRequest.informationRequest;
     val groupCondition = new BooleanBuilder(condition);
-    return groupCondition.and(informationRequest.person.office.in(officeList))
+    return groupCondition.and(informationRequest.person.id.in(
+            PersonOfficeFilter.personIdsInOffices(officeList)))
         .and(informationRequest.managerApprovalRequired.isTrue()
         .and(informationRequest.managerApproved.isNull()));
   }
@@ -577,7 +581,8 @@ public class InformationRequestDao extends DaoBase {
     if (!officeList.isEmpty()) {
       results.addAll(getQueryFactory().selectFrom(informationRequest)
           .where(new BooleanBuilder(conditions)
-              .and(informationRequest.person.office.in(officeList)))
+              .and(informationRequest.person.id.in(
+                  PersonOfficeFilter.personIdsInOffices(officeList))))
           .fetch());
     }
     if (uros.stream().anyMatch(uro -> uro.getRole().getName().equals(Role.GROUP_MANAGER))) {

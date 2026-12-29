@@ -18,17 +18,16 @@
 package manager.recaps.competence;
 
 import com.google.common.base.Optional;
+import com.google.common.collect.Lists;
 import com.google.gdata.util.common.base.Preconditions;
 import dao.CompetenceCodeDao;
 import dao.CompetenceDao;
 import dao.wrapper.IWrapperFactory;
-import models.Competence;
 import models.CompetenceCode;
 import models.Contract;
 import models.ContractMonthRecap;
 import models.Person;
 import org.joda.time.YearMonth;
-import play.data.validation.Valid;
 
 /**
  * Riepilogo che popola la vista competenze del dipendente.
@@ -94,34 +93,14 @@ public class PersonMonthCompetenceRecap {
    * Ritorna il numero di giorni di indennità di reperibilità festiva per la persona nel mese.
    */
   private int getHolidaysAvailability(Person person, int year, int month) {
-    int holidaysAvailability = 0;
-    CompetenceCode cmpCode = competenceCodeDao.getCompetenceCodeByCode("208");
-
-    Optional<Competence> competence = competenceDao.getCompetence(person, year, month, cmpCode);
-
-    if (competence.isPresent()) {
-      holidaysAvailability = competence.get().getValueApproved();
-    } else {
-      holidaysAvailability = 0;
-    }
-    return holidaysAvailability;
+    return approvedInMonth(person, year, month, "208");
   }
 
   /**
    * Ritorna il numero di giorni di indennità di reperibilità feriale per la persona nel mese.
    */
-  private int getWeekDayAvailability(Person person, @Valid int year, @Valid int month) {
-    int weekDayAvailability = 0;
-    CompetenceCode cmpCode = competenceCodeDao.getCompetenceCodeByCode("207");
-
-    Optional<Competence> competence = competenceDao.getCompetence(person, year, month, cmpCode);
-
-    if (competence.isPresent()) {
-      weekDayAvailability = competence.get().getValueApproved();
-    } else {
-      weekDayAvailability = 0;
-    }
-    return weekDayAvailability;
+  private int getWeekDayAvailability(Person person, int year, int month) {
+    return approvedInMonth(person, year, month, "207");
   }
 
   /**
@@ -129,17 +108,7 @@ public class PersonMonthCompetenceRecap {
    * mese.
    */
   private int getDaylightWorkingDaysOvertime(Person person, int year, int month) {
-    int daylightWorkingDaysOvertime = 0;
-    CompetenceCode cmpCode = competenceCodeDao.getCompetenceCodeByCode("S1");
-
-    Optional<Competence> competence = competenceDao.getCompetence(person, year, month, cmpCode);
-
-    if (competence.isPresent()) {
-      daylightWorkingDaysOvertime = competence.get().getValueApproved();
-    } else {
-      daylightWorkingDaysOvertime = 0;
-    }
-    return daylightWorkingDaysOvertime;
+    return approvedInMonth(person, year, month, "S1");
   }
 
   /**
@@ -147,53 +116,33 @@ public class PersonMonthCompetenceRecap {
    * lavorativi per la persona nel mese.
    */
   private int getDaylightholidaysOvertime(Person person, int year, int month) {
-    int daylightholidaysOvertime = 0;
-    CompetenceCode cmpCode = competenceCodeDao.getCompetenceCodeByCode("S2");
-
-    Optional<Competence> competence = competenceDao.getCompetence(person, year, month, cmpCode);
-
-    if (competence.isPresent()) {
-      daylightholidaysOvertime = competence.get().getValueApproved();
-    } else {
-      daylightholidaysOvertime = 0;
-    }
-    return daylightholidaysOvertime;
+    return approvedInMonth(person, year, month, "S2");
   }
 
   /**
    * Ritorna il numero di giorni di turno ordinario per la persona nel mese.
    */
   private int getOrdinaryShift(Person person, int year, int month) {
-    int ordinaryShift = 0;
-    CompetenceCode cmpCode = competenceCodeDao.getCompetenceCodeByCode("T1");
-
-    Optional<Competence> competence = competenceDao.getCompetence(person, year, month, cmpCode);
-
-    if (competence.isPresent()) {
-      ordinaryShift = competence.get().getValueApproved();
-    } else {
-      ordinaryShift = 0;
-    }
-    return ordinaryShift;
+    return approvedInMonth(person, year, month, "T1");
   }
 
   /**
    * Ritorna il numero di giorni di turno notturno per la persona nel mese.
    */
   private int getNightShift(Person person, int year, int month) {
-    int nightShift = 0;
-    CompetenceCode cmpCode = competenceCodeDao.getCompetenceCodeByCode("T2");
+    return approvedInMonth(person, year, month, "T2");
+  }
 
-    if (cmpCode == null) {
+  /**
+   * Il valore approvato per il codice nel mese. Nel mese di un trasferimento la competenza può
+   * essere assegnata da più sedi: il dipendente vede la somma.
+   */
+  private int approvedInMonth(Person person, int year, int month, String code) {
+    final CompetenceCode competenceCode = competenceCodeDao.getCompetenceCodeByCode(code);
+    if (competenceCode == null) {
       return 0;
     }
-    Optional<Competence> competence = competenceDao.getCompetence(person, year, month, cmpCode);
-
-    if (competence.isPresent()) {
-      nightShift = competence.get().getValueApproved();
-    } else {
-      nightShift = 0;
-    }
-    return nightShift;
+    return competenceDao.valueOvertimeApprovedByMonthAndYear(year, Optional.of(month),
+        Optional.of(person), Optional.absent(), Lists.newArrayList(competenceCode)).or(0);
   }
 }

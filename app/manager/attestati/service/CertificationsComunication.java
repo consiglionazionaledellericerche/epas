@@ -405,14 +405,13 @@ public class CertificationsComunication {
   }
 
   /**
-   * curl -X GET -H "Authorization: Bearer cf24c413-9cf7-485d-a10b-87776e5659c7" -H "Content-Type:
-   * application/json" http://as2dock.si.cnr.it/api/ext/attestato/{{CODICESEDE}}/{{MATRICOLA}}/{{ANNO}}/{{MESE}}
+   * La situazione in Attestati del dipendente sulla sede indicata: nel mese di un
+   * trasferimento il dipendente è presente su entrambe le sedi.
    *
-   * @param person persona
-   * @param month mese
-   * @param year anno
+   * <p>curl -X GET -H "Authorization: Bearer {{TOKEN}}" -H "Content-Type:
+   * application/json" http://as2dock.si.cnr.it/api/ext/attestato/{{CODICESEDE}}/{{MATRICOLA}}/{{ANNO}}/{{MESE}}</p>
    */
-  public Optional<SeatCertification> getPersonSeatCertification(Person person,
+  public Optional<SeatCertification> getPersonSeatCertification(Person person, Office office,
       int month, int year) throws ExecutionException {
 
     final String token = cacheValues.oauthToken.get(OAUTH_TOKEN).access_token;
@@ -421,7 +420,7 @@ public class CertificationsComunication {
     }
 
     try {
-      String url = ATTESTATI_API_URL + "/" + person.getOffice().getCodeId()
+      String url = ATTESTATI_API_URL + "/" + office.getCodeId()
           + "/" + person.getNumber() + "/" + year + "/" + month;
 
       WSRequest wsRequest = prepareOAuthRequest(token, url, JSON_CONTENT_TYPE);

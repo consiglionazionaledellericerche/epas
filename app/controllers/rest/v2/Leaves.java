@@ -32,6 +32,7 @@ import helpers.JodaConverters;
 import helpers.rest.RestUtils;
 import helpers.rest.RestUtils.HttpMethod;
 import java.util.List;
+import java.util.stream.Collectors;
 import javax.inject.Inject;
 import lombok.val;
 import models.Person;
@@ -69,7 +70,6 @@ public class Leaves extends Controller {
       String fiscalCode, String number, Integer year, boolean includeDetails) {
     RestUtils.checkMethod(request, HttpMethod.GET);
     val person = Persons.getPersonFromRequest(id, email, eppn, personPerseoId, fiscalCode, number);
-    rules.checkIfPermitted(person.getOffice());
 
     LocalDate start = new LocalDate(LocalDate.now().getYear(), 1, 1);
     LocalDate end = new LocalDate(LocalDate.now().getYear(), 12, 31);
@@ -77,8 +77,11 @@ public class Leaves extends Controller {
       start = new LocalDate(year, 1, 1);
       end = new LocalDate(year, 12, 31);
     }
+    rules.checkIfPermittedOnAnyOffice(person, start, end);
     val absences = absenceDao.getAbsencesByDefaultGroup(
-        Optional.of(person), start, Optional.of(end), DefaultGroup.G_ASPETTATIVA);
+        Optional.of(person), start, Optional.of(end), DefaultGroup.G_ASPETTATIVA).stream()
+        .filter(absence -> rules.checkOfficeAt(person, absence.getPersonDay().getDate()))
+        .collect(Collectors.toList());
     val absencePeriods = toAbsencesPeriods(absences, includeDetails);
 
     renderJSON(gsonBuilder.create().toJson(absencePeriods));

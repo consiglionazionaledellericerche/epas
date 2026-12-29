@@ -17,10 +17,12 @@
 
 package dao;
 
+import dao.filter.PersonOfficeFilter;
 import static com.querydsl.core.group.GroupBy.groupBy;
 import com.google.common.base.Optional;
 import com.google.common.base.Preconditions;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import com.google.inject.Provider;
 import com.querydsl.core.BooleanBuilder;
@@ -39,7 +41,6 @@ import java.util.Map;
 import java.util.Set;
 import javax.inject.Inject;
 import javax.persistence.EntityManager;
-import javax.persistence.FlushModeType;
 import manager.configurations.EpasParam;
 import models.BadgeReader;
 import models.CompetenceCode;
@@ -63,6 +64,7 @@ import models.query.QPersonCompetenceCodes;
 import models.query.QPersonConfiguration;
 import models.query.QPersonDay;
 import models.query.QPersonHourForOvertime;
+import models.query.QPersonOffice;
 import models.query.QPersonReperibility;
 import models.query.QPersonShift;
 import models.query.QPersonShiftShiftType;
@@ -84,26 +86,6 @@ public final class PersonDao extends DaoBase {
   @Inject
   PersonDao(JPQLQueryFactory queryFactory, Provider<EntityManager> emp) {
     super(queryFactory, emp);
-  }
-
-  /**
-   * La sede della persona com'è salvata nel database, anche se l'entità è stata modificata dal
-   * binding dei parametri della richiesta.
-   *
-   * @param person la persona (già salvata)
-   * @return la sede salvata, se presente
-   */
-  public Optional<Office> persistedOffice(Person person) {
-    // getId() funziona anche sui proxy Hibernate
-    final Long personId = person.getId();
-    Preconditions.checkState(personId != null);
-    List<Long> ids = getEntityManager()
-        .createQuery("select o.id from Person p join p.office o where p.id = :id", Long.class)
-        .setParameter("id", personId)
-        .setFlushMode(FlushModeType.COMMIT)
-        .getResultList();
-    return ids.isEmpty() ? Optional.absent()
-        : Optional.of(getEntityManager().find(Office.class, ids.get(0)));
   }
 
   /**
@@ -236,7 +218,7 @@ public final class PersonDao extends DaoBase {
     final QContract contract = QContract.contract;
 
     final BooleanBuilder condition = new BooleanBuilder();
-    filterOffices(condition, ImmutableSet.of(office));
+    filterOffices(condition, ImmutableSet.of(office), Optional.of(begin), Optional.of(end));
     filterContract(condition, Optional.of(begin), Optional.of(end));
 
     Long count = getQueryFactory().select(person.id.countDistinct()).from(person)
@@ -253,10 +235,14 @@ public final class PersonDao extends DaoBase {
    */
   public List<Person> byInstitute(Institute institute) {
     final QPerson person = QPerson.person;
+    if (institute.getSeats().isEmpty()) {
+      return Lists.newArrayList();
+    }
 
     return getQueryFactory()
         .selectFrom(person)
-        .where(person.office.institute.eq(institute)).orderBy(person.surname.asc()).fetch();
+        .where(person.id.in(PersonOfficeFilter.personIdsInOffices(institute.getSeats())))
+        .orderBy(person.surname.asc()).fetch();
   }
 
 
@@ -372,7 +358,7 @@ public final class PersonDao extends DaoBase {
         .leftJoin(person.qualification).fetchJoin()
         .leftJoin(person.personCompetenceCodes, QPersonCompetenceCodes.personCompetenceCodes);
     
-    filterOffices(condition, offices);
+    filterOffices(condition, offices, Optional.fromNullable(start), Optional.fromNullable(end));
     filterOnlyTechnician(condition, onlyTechnician);
     filterContract(condition, Optional.fromNullable(start), Optional.fromNullable(end));
     if (temporary) {
@@ -565,6 +551,15 @@ public final class PersonDao extends DaoBase {
    * @return persone con matricola valida
    */
   public List<Person> getPersonsWithNumber(Optional<Office> office) {
+    final LocalDate today = LocalDate.now();
+    return getPersonsWithNumber(office, today, today);
+  }
+
+  /**
+   * Le persone con matricola che hanno afferito alla sede in almeno un giorno dell'intervallo.
+   */
+  public List<Person> getPersonsWithNumber(Optional<Office> office, LocalDate begin,
+      LocalDate end) {
 
     final QPerson person = QPerson.person;
 
@@ -572,7 +567,7 @@ public final class PersonDao extends DaoBase {
         new BooleanBuilder(person.number.isNotNull().and(person.number.isNotEmpty()));
 
     if (office.isPresent()) {
-      condition.and(person.office.eq(office.get()));
+      condition.and(person.id.in(PersonOfficeFilter.personIdsInOffices(office.get(), begin, end)));
     }
 
     return getQueryFactory().selectFrom(person)
@@ -773,7 +768,7 @@ public final class PersonDao extends DaoBase {
 
     final BooleanBuilder condition = new BooleanBuilder();
 
-    filterOffices(condition, offices);
+    filterOffices(condition, offices, start, end);
     filterOnlyTechnician(condition, onlyTechnician);
     condition.and(new QFilters().filterNameFromPerson(QPerson.person, name));
     filterOnlyOnCertificate(condition, onlyOnCertificate);
@@ -832,7 +827,7 @@ public final class PersonDao extends DaoBase {
 
     final BooleanBuilder condition = new BooleanBuilder();
 
-    filterOffices(condition, offices);
+    filterOffices(condition, offices, start, end);
     filterOnlyTechnician(condition, onlyTechnician);
     condition.and(new QFilters().filterNameFromPerson(QPerson.person, name));
     filterOnlyOnCertificate(condition, onlyOnCertificate);
@@ -847,14 +842,15 @@ public final class PersonDao extends DaoBase {
 
 
   /**
-   * Filtro sugli uffici.
+   * Filtro sugli uffici: le persone che hanno afferito ad almeno uno degli uffici in un giorno
+   * dell'intervallo [start, end]. Se l'intervallo non è specificato si considera la data odierna.
    */
-  private void filterOffices(BooleanBuilder condition, Set<Office> offices) {
-
-    final QPerson person = QPerson.person;
+  private void filterOffices(BooleanBuilder condition, Set<Office> offices,
+      Optional<LocalDate> start, Optional<LocalDate> end) {
 
     if (offices != null && !offices.isEmpty()) {
-      condition.and(person.office.in(offices));
+      condition.and(QPerson.person.id.in(PersonOfficeFilter.personIdsInOffices(offices,
+          start.or(end.or(LocalDate.now())), end.or(start.or(LocalDate.now())))));
     }
   }
 
@@ -1056,12 +1052,22 @@ public final class PersonDao extends DaoBase {
    */
   public List<PersonLite> liteList(
       Set<Office> offices, int year, int month, boolean onlyPeopleInTelework) {
+    final LocalDate begin = new LocalDate(year, month, 1);
+    return liteList(offices, begin, begin.dayOfMonth().withMaximumValue(),
+        onlyPeopleInTelework);
+  }
+
+  /**
+   * Come {@link #liteList(Set, int, int, boolean)} per un intervallo qualsiasi (es. l'anno):
+   * le persone che hanno afferito alle sedi e avevano un contratto attivo nell'intervallo.
+   */
+  public List<PersonLite> liteList(
+      Set<Office> offices, LocalDate begin, LocalDate end, boolean onlyPeopleInTelework) {
 
     final QPerson person = QPerson.person;
 
-    Optional<LocalDate> beginMonth = Optional.fromNullable(new LocalDate(year, month, 1));
-    Optional<LocalDate> endMonth =
-        Optional.fromNullable(beginMonth.get().dayOfMonth().withMaximumValue());
+    Optional<LocalDate> beginMonth = Optional.fromNullable(begin);
+    Optional<LocalDate> endMonth = Optional.fromNullable(end);
 
     JPQLQuery<?> lightQuery =
         getQueryFactory().from(person).leftJoin(person.contracts, QContract.contract)
@@ -1139,23 +1145,34 @@ public final class PersonDao extends DaoBase {
     trAutoCertificationEnabledCondition.and(config.epasParam.eq(EpasParam.TR_AUTOCERTIFICATION)
         .and(config.fieldValue.eq("true")).and(person.qualification.qualification.gt(3)));
 
+    final QPersonOffice qpo = QPersonOffice.personOffice;
+
     final JPQLQuery<Long> personSendEmailTrue = JPAExpressions.selectFrom(person)
         .leftJoin(person.contracts, contract)
-        .leftJoin(person.office, office)
+        .join(person.personOffices, qpo)
+            .on(qpo.beginDate.loe(today)
+                .and(qpo.endDate.isNull().or(qpo.endDate.goe(today))))
+        .join(qpo.office, office)
         .leftJoin(office.configurations, config)
         .where(baseCondition, sendEmailCondition)
         .select(person.id);
 
     final JPQLQuery<Long> personAutocertDisabled = JPAExpressions.selectFrom(person)
         .leftJoin(person.contracts, contract)
-        .leftJoin(person.office, office)
+        .join(person.personOffices, qpo)
+            .on(qpo.beginDate.loe(today)
+                .and(qpo.endDate.isNull().or(qpo.endDate.goe(today))))
+        .join(qpo.office, office)
         .leftJoin(office.configurations, config)
         .where(baseCondition, trAutoCertificationDisabledCondition)
         .select(person.id);
 
     final JPQLQuery<Long> autocertEnabledOnlyTecnicians = JPAExpressions.selectFrom(person)
         .leftJoin(person.contracts, contract)
-        .leftJoin(person.office, office)
+        .join(person.personOffices, qpo)
+            .on(qpo.beginDate.loe(today)
+                .and(qpo.endDate.isNull().or(qpo.endDate.goe(today))))
+        .join(qpo.office, office)
         .leftJoin(office.configurations, config)
         .where(baseCondition, trAutoCertificationEnabledCondition)
         .select(person.id);
@@ -1207,16 +1224,24 @@ public final class PersonDao extends DaoBase {
     trAutoCertificationEnabledCondition.and(config.epasParam.eq(EpasParam.TR_AUTOCERTIFICATION)
         .and(config.fieldValue.eq("true")).and(person.qualification.qualification.loe(3)));
 
+    final QPersonOffice qpo = QPersonOffice.personOffice;
+
     final JPQLQuery<Long> personSendEmailTrue = JPAExpressions.selectFrom(person)
         .leftJoin(person.contracts, contract)
-        .leftJoin(person.office, office)
+        .join(person.personOffices, qpo)
+            .on(qpo.beginDate.loe(today)
+                .and(qpo.endDate.isNull().or(qpo.endDate.goe(today))))
+        .join(qpo.office, office)
         .leftJoin(office.configurations, config)
         .where(baseCondition, sendEmailCondition)
         .select(person.id);
 
     final JPQLQuery<Long> trAutocertEnabled = JPAExpressions.selectFrom(person)
         .leftJoin(person.contracts, contract)
-        .leftJoin(person.office, office)
+        .join(person.personOffices, qpo)
+            .on(qpo.beginDate.loe(today)
+                .and(qpo.endDate.isNull().or(qpo.endDate.goe(today))))
+        .join(qpo.office, office)
         .leftJoin(office.configurations, config)
         .where(baseCondition, trAutoCertificationEnabledCondition)
         .select(person.id);

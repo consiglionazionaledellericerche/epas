@@ -91,13 +91,14 @@ public class Persons extends Controller {
           + "mail cnr che serve per la ricerca. Assicurarsi di aver"
           + "lanciato il job per la sincronizzazione delle email dei dipendenti");
     }
-    rules.checkIfPermitted(person.get().getOffice());
     if (start == null || end == null || start.isAfter(end)) {
       JsonResponse.badRequest("Date non valide");
     }
+    rules.checkIfPermittedOnAnyOffice(person.get(), start, end);
 
     List<DayRecap> personDays = FluentIterable.from(personDao.getPersonDayIntoInterval(
         person.get(), new DateInterval(start, end), false))
+        .filter(personday -> rules.checkOfficeAt(person.get(), personday.getDate()))
         .transform(personday -> {
           DayRecap dayRecap = new DayRecap();
 
@@ -133,10 +134,14 @@ public class Persons extends Controller {
     if (!person.isPresent()) {
       JsonResponse.notFound("Indirizzo email incorretto");
     }
-    rules.checkIfPermitted(person.get().getOffice());
+    if (start == null) {
+      JsonResponse.badRequest("Date non valide");
+    }
+    rules.checkIfPermittedOnAnyOffice(person.get(), start, end == null ? start : end);
 
     List<DayRecap> personDays = FluentIterable.from(absenceDao.getAbsencesInPeriod(
         person, start, Optional.fromNullable(end), forAttachment))
+        .filter(absence -> rules.checkOfficeAt(person.get(), absence.getPersonDay().getDate()))
         .transform(absence -> {
           DayRecap dayRecap = new DayRecap();
           dayRecap.workingMinutes = 0;
@@ -169,10 +174,12 @@ public class Persons extends Controller {
     if (person == null) {
       JsonResponse.notFound("Indirizzo email incorretto");
     }
-    rules.checkIfPermitted(person.getOffice());
     if (start == null || end == null || start.isAfter(end)) {
       JsonResponse.badRequest("Date non valide");
     }
+    // le competenze sono mensili: contano le sedi dei mesi interi
+    rules.checkIfPermittedOnAnyOffice(person, start.withDayOfMonth(1),
+        end.dayOfMonth().withMaximumValue());
 
     List<Competence> competences = Lists.newArrayList();
 
@@ -191,6 +198,7 @@ public class Persons extends Controller {
     }
 
     List<CompetenceDto> competencesList = FluentIterable.from(competences)
+        .filter(competence -> rules.check(competence.getAttributedOffice()))
         .transform(CompetenceDto.FromCompetence.ISTANCE).toList();
 
     renderJSON(competencesList);

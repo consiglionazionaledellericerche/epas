@@ -199,7 +199,8 @@ public class ContractMonthRecapManager {
       EpasParam param = cmr.qualifica > 3 ? EpasParam.MONTH_EXPIRY_RECOVERY_DAYS_49 :
         EpasParam.MONTH_EXPIRY_RECOVERY_DAYS_13;
       Integer monthExpiryRecoveryDay = (Integer) configurationManager
-          .configValue(cmr.getPerson().getOffice(), param, cmr.getYear());
+          .configValue(cmr.getPerson().getOfficeAtOrCurrent(new LocalDate(cmr.getYear(),
+              cmr.getMonth(), 1).dayOfMonth().withMaximumValue()), param, cmr.getYear());
 
       if (monthExpiryRecoveryDay != 0 && cmr.getMonth() > monthExpiryRecoveryDay) {
         cmr.setPossibileUtilizzareResiduoAnnoPrecedente(false);
@@ -546,14 +547,18 @@ public class ContractMonthRecapManager {
               Optional.fromNullable(cmr.person), cmr.getYear(), 
               Optional.fromNullable(cmr.getMonth()), codes);
 
+      // nel mese di un trasferimento lo stesso codice può essere approvato da entrambe le sedi
       for (Competence competence : competences) {
 
         if (competence.getCompetenceCode().id.equals(s1.id)) {
-          cmr.setStraordinariMinutiS1Print((competence.getValueApproved() * 60));
+          cmr.setStraordinariMinutiS1Print(cmr.getStraordinariMinutiS1Print()
+              + competence.getValueApproved() * 60);
         } else if (competence.getCompetenceCode().id.equals(s2.id)) {
-          cmr.setStraordinariMinutiS2Print((competence.getValueApproved() * 60));
+          cmr.setStraordinariMinutiS2Print(cmr.getStraordinariMinutiS2Print()
+              + competence.getValueApproved() * 60);
         } else if (competence.getCompetenceCode().id.equals(s3.id)) {
-          cmr.setStraordinariMinutiS3Print((competence.getValueApproved() * 60));
+          cmr.setStraordinariMinutiS3Print(cmr.getStraordinariMinutiS3Print()
+              + competence.getValueApproved() * 60);
         }
       }
 

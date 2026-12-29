@@ -274,7 +274,9 @@ public class PersonRecomputations {
     }
     final List<Person> persons;
     if (target instanceof Office) {
-      persons = ((Office) target).getPersons();
+      // la relazione con le persone è periodicizzata: anche quelle trasferite altrove dopo
+      // recomputeFrom (vedi ConsistencyManager.performRecomputation)
+      persons = ((Office) target).getPersonsSince(recomputeFrom);
     } else if (target instanceof Person) {
       persons = ImmutableList.of((Person) target);
     } else {

@@ -29,8 +29,8 @@
 		     <td>${recap.ferieAnnoPassato}</td>
 		     <td>${recap.ferieAnnoCorrente}</td>
 		     <td>${recap.permessi}</td>
-		     <td data-order="${recap.monteOreAnnoPassato}">${recap.monteOreAnnoPassato.toHourTime()}</td>
-		     <td data-order="${recap.monteOreAnnoCorrente}">${recap.monteOreAnnoCorrente.toHourTime()}</td>
+		     <td data-order="${recap.monteOreAnnoPassato}">${recap.monteOreAnnoPassato == null ? '-' : recap.monteOreAnnoPassato.toHourTime()}</td>
+		     <td data-order="${recap.monteOreAnnoCorrente}">${recap.monteOreAnnoCorrente == null ? '-' : recap.monteOreAnnoCorrente.toHourTime()}</td>
 		     <td>${recap.giorni}</td>
 		     <td>${recap.straordinariFeriali / 60 }</td>
 		     <td>${recap.straordinariFestivi / 60 }</td>
