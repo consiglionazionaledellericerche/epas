@@ -67,6 +67,8 @@ public class AbsenceTrouble extends BaseModel {
     UngrantedAbsence(false),
     MinimumTimeViolated(false),
     MaximumTimeExceed(false),
+    Hourly104FullDay(false),
+    FullDay104WithHours(false),
     Expired(false),
     
     //Gruppo

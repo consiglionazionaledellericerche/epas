@@ -4,6 +4,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [UNRELEASED]
+### Added
+  - Legge 104 in ore e minuti: nuovi codici a intera giornata 18G, 182G, 183G, 184G e 19G, che
+    giustificano l'intera giornata e scalano sempre 6 ore dal limite mensile, anche nel part time
+    verticale. Dal 2027 il limite mensile di 18 ore è riproporzionato in base alla percentuale
+    del part time; i mesi precedenti restano a 18 ore. Ad Attestati si inviano con il codice
+    delle 6 ore (18H6, 182H6, 183H6, 184H6, 19H6) (#591).
+  - Legge 104 dal 1° gennaio 2027: i codici a intera giornata in ore sono validi da quella data;
+    i codici giornalieri 18, 182, 183, 184 e 19 scadono il 31 dicembre 2026 e i codici in ore
+    (18M, 182M, 183M, 184M, 19M) non possono più coprire l'intera giornata. Un codice di
+    Attestati scaduto in ePAS alla data si importa con il codice valido che ha lo stesso codice
+    attestati, se è uno solo, altrimenti come prima (#591).
+  - Legge 104: un codice a intera giornata in ore (18G, ...) non si può inserire in un giorno che
+    ha già lo stesso permesso in ore (18M, ...), perché Attestati ne riceverebbe uno solo (#591).
+### Fixed
+  - 661G: le ore scalate si calcolano sul tipo orario in vigore alla data dell'assenza e non sul
+    primo tipo orario dell'anno (#591).
+  - Importazione da Attestati: i codici 183H1-183H9 e 184H1-184H9 mancanti in ePAS si importano
+    come 183M e 184M, come già avviene per 18, 182 e 19; prima erano ignorati (#591).
+
 ## [2.49.3] 2026-12-29
 ### Security
   - JWT: i token compressi sono rifiutati prima di decomprimerli, perché jjwt li decomprime senza

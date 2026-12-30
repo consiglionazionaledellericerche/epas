@@ -258,6 +258,17 @@ public class H2Examples {
   }
 
   /**
+   * Istanza di un dipendente con part time orizzontale al 90% (6 ore e 29 dal lunedì al
+   * venerdì) e data di attivazione pari all'inizio del contratto.
+   *
+   * @param beginContract inizio contratto e data di attivazione
+   * @return persisted entity
+   */
+  public Person activePartTime90Employee(LocalDate beginContract) {
+    return activeEmployee(beginContract, WorkingDefinition.PartTime90);
+  }
+
+  /**
    * Istanza di un dipendente con orario di allattamento (5 ore e 12 dal lunedì al venerdì) e
    * data di attivazione pari all'inizio del contratto.
    *

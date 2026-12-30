@@ -751,14 +751,16 @@ public class AbsenceCertificationService {
    * <ul>
    * <li>L-AGILE e 39LA corrispondono in ePAS a più codici distinti solo dal buono pasto: si usa
    * il primo valido alla data fra LAGILEBP, LAGILE e fra 39LABP, 39LA.</li>
-   * <li>Altrimenti si usa il tipo con lo stesso codice.</li>
-   * <li>Se non c'è, si cerca per codice attestati (es. 245 → 245PROV, VAC-19 → VAC19) fra i
-   * tipi validi alla data: si usa il tipo trovato solo se è uno solo.</li>
+   * <li>Altrimenti si usa il tipo con lo stesso codice, se valido alla data.</li>
+   * <li>Se non c'è o è scaduto, si cerca per codice attestati (es. 245 → 245PROV, VAC-19 →
+   * VAC19) fra i tipi validi alla data: si usa il tipo trovato solo se è uno solo. Se non c'è
+   * un unico tipo valido si usa il tipo con lo stesso codice, anche se scaduto.</li>
    * </ul>
    *
    * @param code il codice di Attestati
    * @param date la data dell'assenza
-   * @return il tipo di assenza ePAS, absent se non c'è, non è valido alla data o non è univoco.
+   * @return il tipo di assenza ePAS, absent se non c'è un tipo con lo stesso codice né un unico
+   *     tipo valido alla data con quel codice attestati.
    */
   public Optional<AbsenceType> absenceTypeForCertificationCode(String code, LocalDate date) {
     ImmutableList<DefaultAbsenceType> preferred = PREFERRED_TYPES.get(code.toUpperCase());
@@ -773,13 +775,18 @@ public class AbsenceCertificationService {
       return Optional.absent();
     }
     Optional<AbsenceType> type = absenceComponentDao.absenceTypeByCode(code);
-    if (type.isPresent()) {
+    if (type.isPresent() && !type.get().isExpired(date)) {
       return type;
     }
     List<AbsenceType> candidates = absenceComponentDao.absenceTypesByCertificationCode(code)
         .stream().filter(candidate -> !candidate.isExpired(date)).collect(Collectors.toList());
     if (candidates.size() == 1) {
       return Optional.of(candidates.get(0));
+    }
+    if (type.isPresent()) {
+      // Scaduto alla data e senza un unico sostituto valido: si usa come prima il tipo con lo
+      // stesso codice
+      return type;
     }
     log.debug("Il codice attestati {} non corrisponde il {} a un unico codice ePAS valido: {}",
         code, date, candidates.stream().map(AbsenceType::getCode).collect(Collectors.toList()));
@@ -900,39 +907,10 @@ public class AbsenceCertificationService {
             continue;
           } 
 
-          //3) I 18H* 19H* 182H* li faccio diventare 18M, 19M, 182M
-          if (code.equals(DefaultAbsenceType.A_18H1.getCode()) 
-              || code.equals(DefaultAbsenceType.A_18H2.getCode())
-              || code.equals(DefaultAbsenceType.A_18H3.getCode())
-              || code.equals(DefaultAbsenceType.A_18H4.getCode())
-              || code.equals(DefaultAbsenceType.A_18H5.getCode())
-              || code.equals(DefaultAbsenceType.A_18H6.getCode())
-              || code.equals(DefaultAbsenceType.A_18H7.getCode())
-              || code.equals(DefaultAbsenceType.A_18H8.getCode())
-              || code.equals(DefaultAbsenceType.A_18H9.getCode())) {
-            aux = absenceComponentDao.absenceTypeByCode(DefaultAbsenceType.A_18M.getCode()).get();
-          }
-          if (code.equals(DefaultAbsenceType.A_182H1.getCode()) 
-              || code.equals(DefaultAbsenceType.A_182H2.getCode())
-              || code.equals(DefaultAbsenceType.A_182H3.getCode())
-              || code.equals(DefaultAbsenceType.A_182H4.getCode())
-              || code.equals(DefaultAbsenceType.A_182H5.getCode())
-              || code.equals(DefaultAbsenceType.A_182H6.getCode())
-              || code.equals(DefaultAbsenceType.A_182H7.getCode())
-              || code.equals(DefaultAbsenceType.A_182H8.getCode())
-              || code.equals(DefaultAbsenceType.A_182H9.getCode())) {
-            aux = absenceComponentDao.absenceTypeByCode(DefaultAbsenceType.A_182M.getCode()).get();
-          }
-          if (code.equals(DefaultAbsenceType.A_19H1.getCode()) 
-              || code.equals(DefaultAbsenceType.A_19H2.getCode())
-              || code.equals(DefaultAbsenceType.A_19H3.getCode())
-              || code.equals(DefaultAbsenceType.A_19H4.getCode())
-              || code.equals(DefaultAbsenceType.A_19H5.getCode())
-              || code.equals(DefaultAbsenceType.A_19H6.getCode())
-              || code.equals(DefaultAbsenceType.A_19H7.getCode())
-              || code.equals(DefaultAbsenceType.A_19H8.getCode())
-              || code.equals(DefaultAbsenceType.A_19H9.getCode())) {
-            aux = absenceComponentDao.absenceTypeByCode(DefaultAbsenceType.A_19M.getCode()).get();
+          //3) I 18H*, 182H*, 183H*, 184H* e 19H* li faccio diventare 18M, 182M, 183M, 184M e 19M
+          Optional<String> hourly104Code = AbsenceEngineUtility.hourly104Code(code);
+          if (hourly104Code.isPresent()) {
+            aux = absenceComponentDao.absenceTypeByCode(hourly104Code.get()).get();
           }
           if (!aux.equals(type.get())) {
             absenceToPersist.addAll(absenceService.forceInsert(person, date, null, 
