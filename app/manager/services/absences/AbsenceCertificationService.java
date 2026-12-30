@@ -907,39 +907,10 @@ public class AbsenceCertificationService {
             continue;
           } 
 
-          //3) I 18H* 19H* 182H* li faccio diventare 18M, 19M, 182M
-          if (code.equals(DefaultAbsenceType.A_18H1.getCode()) 
-              || code.equals(DefaultAbsenceType.A_18H2.getCode())
-              || code.equals(DefaultAbsenceType.A_18H3.getCode())
-              || code.equals(DefaultAbsenceType.A_18H4.getCode())
-              || code.equals(DefaultAbsenceType.A_18H5.getCode())
-              || code.equals(DefaultAbsenceType.A_18H6.getCode())
-              || code.equals(DefaultAbsenceType.A_18H7.getCode())
-              || code.equals(DefaultAbsenceType.A_18H8.getCode())
-              || code.equals(DefaultAbsenceType.A_18H9.getCode())) {
-            aux = absenceComponentDao.absenceTypeByCode(DefaultAbsenceType.A_18M.getCode()).get();
-          }
-          if (code.equals(DefaultAbsenceType.A_182H1.getCode()) 
-              || code.equals(DefaultAbsenceType.A_182H2.getCode())
-              || code.equals(DefaultAbsenceType.A_182H3.getCode())
-              || code.equals(DefaultAbsenceType.A_182H4.getCode())
-              || code.equals(DefaultAbsenceType.A_182H5.getCode())
-              || code.equals(DefaultAbsenceType.A_182H6.getCode())
-              || code.equals(DefaultAbsenceType.A_182H7.getCode())
-              || code.equals(DefaultAbsenceType.A_182H8.getCode())
-              || code.equals(DefaultAbsenceType.A_182H9.getCode())) {
-            aux = absenceComponentDao.absenceTypeByCode(DefaultAbsenceType.A_182M.getCode()).get();
-          }
-          if (code.equals(DefaultAbsenceType.A_19H1.getCode()) 
-              || code.equals(DefaultAbsenceType.A_19H2.getCode())
-              || code.equals(DefaultAbsenceType.A_19H3.getCode())
-              || code.equals(DefaultAbsenceType.A_19H4.getCode())
-              || code.equals(DefaultAbsenceType.A_19H5.getCode())
-              || code.equals(DefaultAbsenceType.A_19H6.getCode())
-              || code.equals(DefaultAbsenceType.A_19H7.getCode())
-              || code.equals(DefaultAbsenceType.A_19H8.getCode())
-              || code.equals(DefaultAbsenceType.A_19H9.getCode())) {
-            aux = absenceComponentDao.absenceTypeByCode(DefaultAbsenceType.A_19M.getCode()).get();
+          //3) I 18H*, 182H*, 183H*, 184H* e 19H* li faccio diventare 18M, 182M, 183M, 184M e 19M
+          Optional<String> hourly104Code = AbsenceEngineUtility.hourly104Code(code);
+          if (hourly104Code.isPresent()) {
+            aux = absenceComponentDao.absenceTypeByCode(hourly104Code.get()).get();
           }
           if (!aux.equals(type.get())) {
             absenceToPersist.addAll(absenceService.forceInsert(person, date, null, 

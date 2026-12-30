@@ -103,6 +103,32 @@ public class AbsenceCertificationImportTest extends UnitTest {
   }
 
   /**
+   * I completamenti della Legge 104 vengono importati come codice in ore e minuti, con le ore del
+   * completamento, per tutti i gruppi.
+   */
+  @Test
+  public void hourly104ComplationsAreImportedAsHoursAndMinutes() {
+    assertImportedAsHours("18H6", DefaultAbsenceType.A_18M, 360);
+    assertImportedAsHours("182H6", DefaultAbsenceType.A_182M, 360);
+    assertImportedAsHours("183H6", DefaultAbsenceType.A_183M, 360);
+    assertImportedAsHours("184H6", DefaultAbsenceType.A_184M, 360);
+    assertImportedAsHours("19H6", DefaultAbsenceType.A_19M, 360);
+    assertImportedAsHours("183H1", DefaultAbsenceType.A_183M, 60);
+    assertImportedAsHours("184H9", DefaultAbsenceType.A_184M, 540);
+  }
+
+  private void assertImportedAsHours(String code, DefaultAbsenceType expected, int minutes) {
+    Person person = person();
+    cruscotto(person, code, new LocalDate(year, 3, 10));
+
+    List<Absence> absences = absenceCertificationService.absencesToPersist(person, year);
+
+    assertEquals(code, 1, absences.size());
+    assertEquals(code, expected.getCode(), absences.get(0).getAbsenceType().getCode());
+    assertEquals(code, Integer.valueOf(minutes), absences.get(0).getJustifiedMinutes());
+  }
+
+  /**
    * Il lavoro agile non viene importato in un giorno in cui in ePAS ci sono già timbrature:
    * assegnando l'intera giornata le annullerebbe.
    */

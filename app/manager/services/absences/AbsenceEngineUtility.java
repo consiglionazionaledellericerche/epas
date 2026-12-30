@@ -18,6 +18,7 @@
 package manager.services.absences;
 
 import com.google.common.base.Optional;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
@@ -48,6 +49,7 @@ import models.absences.JustifiedType.JustifiedTypeName;
 import models.absences.TakableAbsenceBehaviour;
 import models.absences.TakableAbsenceBehaviour.TakeAmountAdjustment;
 import models.absences.definitions.DefaultAbsenceType;
+import models.absences.definitions.DefaultComplation;
 import models.absences.definitions.DefaultGroup;
 import models.absences.definitions.DefaultTakable;
 import org.joda.time.LocalDate;
@@ -87,7 +89,18 @@ public class AbsenceEngineUtility {
       DefaultAbsenceType.A_18M.getCode(), DefaultAbsenceType.A_182M.getCode(),
       DefaultAbsenceType.A_183M.getCode(), DefaultAbsenceType.A_184M.getCode(),
       DefaultAbsenceType.A_19M.getCode());
-  
+
+  /**
+   * Per ogni codice Legge 104 a intera giornata il completamento del suo gruppo, che ne dà i
+   * codici in ore: il codice in ore e minuti (18M) e quelli inviati ad Attestati (18H1, ...).
+   */
+  private static final Map<String, DefaultComplation> HOURLY_104_COMPLATIONS = ImmutableMap.of(
+      DefaultAbsenceType.A_18G.getCode(), DefaultComplation.C_18,
+      DefaultAbsenceType.A_182G.getCode(), DefaultComplation.C_182,
+      DefaultAbsenceType.A_183G.getCode(), DefaultComplation.C_183,
+      DefaultAbsenceType.A_184G.getCode(), DefaultComplation.C_184,
+      DefaultAbsenceType.A_19G.getCode(), DefaultComplation.C_19);
+
   private final Integer unitReplacingAmount = 1 * 100;
 
   /**
@@ -309,6 +322,46 @@ public class AbsenceEngineUtility {
     }
     int workingTime = absenceWorkingTime(person, absence);
     return workingTime > 0 && absence.getJustifiedMinutes() >= workingTime;
+  }
+
+  /**
+   * Il codice Legge 104 in ore e minuti (18M, 182M, ...) del codice di completamento passato.
+   *
+   * @param complationCode il codice di completamento (es. 183H6)
+   * @return il codice in ore e minuti (es. 183M), assente se non è un completamento della 104
+   */
+  public static Optional<String> hourly104Code(String complationCode) {
+    for (DefaultComplation complation : HOURLY_104_COMPLATIONS.values()) {
+      if (containsCode(complation.replacingCodes, complationCode)) {
+        return Optional.of(complation.complationCodes.iterator().next().getCode());
+      }
+    }
+    return Optional.absent();
+  }
+
+  /**
+   * Se l'assenza è un codice Legge 104 a intera giornata (18G, ...) e l'altra è un codice in ore
+   * dello stesso gruppo (18M, 18H1, ...). Nello stesso giorno non possono convivere: ad Attestati
+   * la giornata intera si invia con il codice delle 6 ore, e le due assenze possono diventare una
+   * sola.
+   *
+   * @param absence l'assenza
+   * @param other l'altra assenza
+   * @return true se sono la giornata intera e le ore dello stesso gruppo.
+   */
+  public boolean isFullDay104WithHours(Absence absence, Absence other) {
+    DefaultComplation complation =
+        HOURLY_104_COMPLATIONS.get(absence.getAbsenceType().getCode());
+    if (complation == null) {
+      return false;
+    }
+    String otherCode = other.getAbsenceType().getCode();
+    return containsCode(complation.complationCodes, otherCode)
+        || containsCode(complation.replacingCodes, otherCode);
+  }
+
+  private static boolean containsCode(Set<DefaultAbsenceType> types, String code) {
+    return types.stream().anyMatch(type -> type.getCode().equals(code));
   }
 
   /**

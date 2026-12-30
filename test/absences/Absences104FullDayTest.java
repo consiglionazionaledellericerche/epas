@@ -18,17 +18,22 @@
 package absences;
 
 import com.google.common.base.Optional;
+import com.google.common.collect.ImmutableSet;
 import com.google.inject.Inject;
 import common.injection.StaticInject;
 import dao.absences.AbsenceComponentDao;
 import db.h2support.H2Examples;
 import db.h2support.base.H2AbsenceSupport;
+import java.util.Set;
+import java.util.stream.Collectors;
+import manager.attestati.service.PersonMonthlySituationData;
 import manager.services.absences.AbsenceCertificationService;
 import manager.services.absences.AbsenceService;
 import manager.services.absences.AbsenceService.InsertReport;
 import manager.services.absences.errors.AbsenceError;
 import manager.services.absences.model.AbsencePeriod;
 import manager.services.absences.model.PeriodChain;
+import models.Certification;
 import models.Person;
 import models.absences.AbsenceTrouble.AbsenceProblem;
 import models.absences.AbsenceType;
@@ -36,6 +41,7 @@ import models.absences.GroupAbsenceType;
 import models.absences.JustifiedType.JustifiedTypeName;
 import models.absences.definitions.DefaultAbsenceType;
 import models.absences.definitions.DefaultGroup;
+import models.enumerate.CertificationType;
 import org.joda.time.LocalDate;
 import org.junit.Test;
 import play.test.UnitTest;
@@ -62,6 +68,8 @@ public class Absences104FullDayTest extends UnitTest {
   private static AbsenceService absenceService;
   @Inject
   private static AbsenceCertificationService absenceCertificationService;
+  @Inject
+  private static PersonMonthlySituationData personMonthlySituationData;
 
   private AbsencePeriod period(Person person, DefaultAbsenceType code, DefaultGroup group) {
     h2AbsenceSupport.absence(code, MONDAY, Optional.absent(), 0, person);
@@ -104,6 +112,10 @@ public class Absences104FullDayTest extends UnitTest {
         .absenceTypeForCertificationCode("18", MONDAY_2026).get().getCode());
     assertEquals("18H6", absenceCertificationService
         .absenceTypeForCertificationCode("18H6", MONDAY).get().getCode());
+    assertEquals("183H6", absenceCertificationService
+        .absenceTypeForCertificationCode("183H6", MONDAY).get().getCode());
+    assertEquals("184H6", absenceCertificationService
+        .absenceTypeForCertificationCode("184H6", MONDAY).get().getCode());
     assertEquals("19H6", absenceCertificationService
         .absenceTypeForCertificationCode("19H6", MONDAY).get().getCode());
   }
@@ -130,11 +142,70 @@ public class Absences104FullDayTest extends UnitTest {
         hours, minutes, false, null);
   }
 
+  /**
+   * Una giornata intera non si inserisce in un giorno con le ore dello stesso gruppo: ad Attestati
+   * le due assenze diventerebbero un solo 18H6. Le ore di un altro gruppo non la impediscono.
+   */
+  @Test
+  public void fullDayIsRejectedOnDayWithHoursOfSameGroup() {
+    absenceService.enumInitializator();
+    Person person = h2Examples.activeNormalEmployee(BEGIN_2016);
+    h2AbsenceSupport.absence(DefaultAbsenceType.A_18M, MONDAY,
+        Optional.of(JustifiedTypeName.specified_minutes), 360, person);
+
+    InsertReport sameDay = insertFullDay(person, MONDAY, DefaultAbsenceType.A_18G,
+        DefaultGroup.G_18_PARENTI_DIPENDENTIM);
+    assertTrue(hasProblem(sameDay, AbsenceProblem.FullDay104WithHours));
+    assertTrue(sameDay.absencesToPersist.isEmpty());
+
+    assertEquals(1, insertFullDay(person, MONDAY.plusDays(1), DefaultAbsenceType.A_18G,
+        DefaultGroup.G_18_PARENTI_DIPENDENTIM).absencesToPersist.size());
+    assertFalse(hasProblem(insertFullDay(person, MONDAY, DefaultAbsenceType.A_182G,
+        DefaultGroup.G_182_PARENTI_DIPENDENTIM), AbsenceProblem.FullDay104WithHours));
+  }
+
+  /**
+   * Ad Attestati la giornata intera e il completamento di 6 ore in giorni consecutivi si inviano
+   * come un solo intervallo dello stesso codice; gruppi diversi restano distinti.
+   */
+  @Test
+  public void fullDayIsSentWithSixHoursCode() {
+    absenceService.enumInitializator();
+    Person person = h2Examples.activeNormalEmployee(BEGIN_2016);
+    h2AbsenceSupport.absence(DefaultAbsenceType.A_18G, MONDAY, Optional.absent(), 0, person);
+    h2AbsenceSupport.absence(DefaultAbsenceType.A_18M, MONDAY.plusDays(1),
+        Optional.of(JustifiedTypeName.specified_minutes), 360, person);
+    h2AbsenceSupport.absence(DefaultAbsenceType.A_18H6, MONDAY.plusDays(1), Optional.absent(), 0,
+        person);
+    h2AbsenceSupport.absence(DefaultAbsenceType.A_183G, MONDAY.plusDays(2), Optional.absent(), 0,
+        person);
+    h2AbsenceSupport.absence(DefaultAbsenceType.A_184G, MONDAY.plusDays(3), Optional.absent(), 0,
+        person);
+
+    Set<String> sent = personMonthlySituationData
+        .getCertification(person, MONDAY.getYear(), MONDAY.getMonthOfYear()).values().stream()
+        .filter(certification -> certification.getCertificationType() == CertificationType.ABSENCE)
+        .map(Certification::getContent).collect(Collectors.toSet());
+
+    assertEquals(ImmutableSet.of("18H6;1;2", "183H6;3;3", "184H6;4;4"), sent);
+  }
+
+  private InsertReport insertFullDay(Person person, LocalDate date, DefaultAbsenceType code,
+      DefaultGroup group) {
+    return absenceService.insert(person,
+        absenceComponentDao.groupAbsenceTypeByName(group.name()).get(), date, null, type(code),
+        absenceComponentDao.getOrBuildJustifiedType(JustifiedTypeName.all_day), 0, 0, false, null);
+  }
+
   private boolean hasHourly104FullDay(InsertReport report) {
+    return hasProblem(report, AbsenceProblem.Hourly104FullDay);
+  }
+
+  private boolean hasProblem(InsertReport report, AbsenceProblem expected) {
     return report.insertTemplateRows.stream()
         .flatMap(row -> row.absenceErrors.stream())
         .map((AbsenceError error) -> error.absenceProblem)
-        .anyMatch(problem -> problem == AbsenceProblem.Hourly104FullDay);
+        .anyMatch(problem -> problem == expected);
   }
 
   private AbsenceType type(DefaultAbsenceType type) {

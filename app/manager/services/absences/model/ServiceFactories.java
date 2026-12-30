@@ -726,6 +726,11 @@ public class ServiceFactories {
       if (!oldAbsence.getAbsenceDate().isEqual(absence.getAbsenceDate())) {
         continue;
       }
+      // Legge 104: giornata intera (18G, ...) in un giorno con le ore dello stesso gruppo (18M)
+      if (absenceEngineUtility.isFullDay104WithHours(absence, oldAbsence)) {
+        genericErrors.addAbsenceError(absence, AbsenceProblem.FullDay104WithHours, oldAbsence);
+        continue;
+      }
       //tempo giustificato non giornaliero
       if ((oldAbsence.getJustifiedType().getName().equals(JustifiedTypeName.all_day) 
           || oldAbsence.getJustifiedType().getName()

@@ -16,9 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     (18M, 182M, 183M, 184M, 19M) non possono più coprire l'intera giornata. Un codice di
     Attestati scaduto in ePAS alla data si importa con il codice valido che ha lo stesso codice
     attestati, se è uno solo, altrimenti come prima (#591).
+  - Legge 104: un codice a intera giornata in ore (18G, ...) non si può inserire in un giorno che
+    ha già lo stesso permesso in ore (18M, ...), perché Attestati ne riceverebbe uno solo (#591).
 ### Fixed
   - 661G: le ore scalate si calcolano sul tipo orario in vigore alla data dell'assenza e non sul
     primo tipo orario dell'anno (#591).
+  - Importazione da Attestati: i codici 183H1-183H9 e 184H1-184H9 mancanti in ePAS si importano
+    come 183M e 184M, come già avviene per 18, 182 e 19; prima erano ignorati (#591).
 
 ## [2.49.3] 2026-12-29
 ### Security
