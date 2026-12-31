@@ -180,6 +180,39 @@ public class JwtValidatorTest extends UnitTest {
         () -> JwtValidator.validateLocal(header + ".AAAA.AAAA", LOCAL_KEY, LOCAL_ISSUER));
   }
 
+  /**
+   * Un header che non è un oggetto o una data di tipo errato sono errori di formato del token,
+   * non eccezioni interne della libreria.
+   */
+  @Test
+  public void wrongJsonTypesAreMalformed() {
+    for (String header : new String[] {"[]", "1", "\"x\"", "true"}) {
+      String jwt = encode(header) + ".e30.AAAA";
+      assertMalformed(() -> JwtValidator.untrustedIssuer(jwt));
+      assertMalformed(() -> JwtValidator.validateLocal(jwt, LOCAL_KEY, LOCAL_ISSUER));
+      assertMalformed(() -> validateOidc(jwt));
+    }
+    for (String claim : new String[] {"exp", "nbf"}) {
+      String jwt = encode("{\"alg\":\"none\"}") + "."
+          + encode("{\"iss\":\"x\",\"" + claim + "\":{}}") + ".";
+      assertMalformed(() -> JwtValidator.untrustedIssuer(jwt));
+    }
+  }
+
+  private static String encode(String json) {
+    return Base64.getUrlEncoder().withoutPadding()
+        .encodeToString(json.getBytes(StandardCharsets.UTF_8));
+  }
+
+  private static void assertMalformed(Runnable validation) {
+    try {
+      validation.run();
+    } catch (MalformedJwtException e) {
+      return;
+    }
+    fail("Il token malformato è stato accettato");
+  }
+
   private static void assertCompressedRejected(Runnable validation) {
     try {
       validation.run();

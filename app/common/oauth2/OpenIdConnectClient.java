@@ -2,10 +2,13 @@ package common.oauth2;
 
 
 import com.auth0.jwk.GuavaCachedJwkProvider;
+import com.auth0.jwk.JwkException;
 import com.auth0.jwk.JwkProvider;
+import com.auth0.jwk.NetworkException;
 import com.auth0.jwk.UrlJwkProvider;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
+import com.google.common.base.Throwables;
 import com.google.common.hash.Hashing;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -13,6 +16,7 @@ import com.google.gson.JsonParser;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwsHeader;
 import io.jsonwebtoken.SigningKeyResolver;
+import io.jsonwebtoken.UnsupportedJwtException;
 import java.io.IOException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -26,11 +30,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import lombok.Getter;
-import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.RandomStringUtils;
 import play.libs.OAuth2;
 import play.libs.WS;
+import play.mvc.Http;
 import play.mvc.results.Redirect;
 
 /**
@@ -44,6 +48,8 @@ import play.mvc.results.Redirect;
 public final class OpenIdConnectClient {
 
   private static final int STATE_LENGHT = 20;
+  // attesa massima dell'identity provider: la richiesta dell'utente resta bloccata
+  private static final int TIMEOUT_SECONDS = 10;
   private static final String DEFAULT_FIELD = "email";
   private static final String STATE_PARAM = "state";
   private static final String SCOPE_PARAM = "scope";
@@ -52,6 +58,7 @@ public final class OpenIdConnectClient {
   private static final String TOKEN_GRANT_TYPE_PARAM = "grant_type";
   private static final String TOKEN_GRANT_TYPE = "authorization_code";
   private static final String REFRESH_TOKEN = "refresh_token";
+  private static final String ID_TOKEN = "id_token";
   private static final String LOGOUT_IDTOKEN_PARAM = "id_token_hint";
   private static final String REDIRECT_URI = "redirect_uri";
 
@@ -95,7 +102,8 @@ public final class OpenIdConnectClient {
     instance = new OAuth2(config.getAuthorizationEndpoint(), config.getTokenEndpoint(),
         clientId, secret);
     JwkProvider provider = new GuavaCachedJwkProvider(new UrlJwkProvider(
-        new URL(config.getJwksUri())), jwksCacheSize, jwksCacheDuration, TimeUnit.MINUTES);
+        new URL(config.getJwksUri()), TIMEOUT_SECONDS * 1000, TIMEOUT_SECONDS * 1000),
+        jwksCacheSize, jwksCacheDuration, TimeUnit.MINUTES);
     jwksResolver = new JwksResolver(provider);
     log.info("Correctly configured new identity provider {}", config.getIssuer());
   }
@@ -122,7 +130,8 @@ public final class OpenIdConnectClient {
    * @param accessCode il codice prelevato dai parametri della richiesta
    * @param state      lo stato prelevato dai parametri della richiesta
    * @param savedState lo stato prelevato dalla sessione
-   * @return la risposta oauth2
+   * @return la risposta oauth2, null se lo stato non corrisponde o il codice è rifiutato
+   * @throws IdentityProviderUnavailableException se l'identity provider non è disponibile
    */
   public OAuth2.Response retrieveAccessToken(String accessCode, String state, String savedState) {
 
@@ -132,17 +141,7 @@ public final class OpenIdConnectClient {
       params.put("redirect_uri", callBackUrl.get());
       params.put(VERIFICATION_CODE_RESPONSE_TYPE, accessCode);
 
-      WS.WSRequest request = WS.url(instance.accessTokenURL)
-          .setHeader("Accept", "application/json")
-          .setHeader("Authorization", "Basic " + base64Auth)
-          .params(params);
-
-      WS.HttpResponse response = request.post();
-
-      log.trace("token response: status = {}", response.getStatus());
-      if (validateAccessToken(response.getJson().getAsJsonObject())) {
-        return new OAuth2.Response(response);
-      }
+      return requestToken(params, true);
     } else {
       log.error("state is different from saved state");
     }
@@ -154,7 +153,9 @@ public final class OpenIdConnectClient {
    * Ritorna la risposta OAuth2 generata dal token.
    *
    * @param refreshToken il token aggiornato
-   * @return la risposta OAuth2
+   * @return la risposta OAuth2, null se l'identity provider rifiuta il rinnovo
+   * @throws IdentityProviderUnavailableException se l'identity provider non risponde o risponde
+   *     con un errore diverso dal rifiuto
    */
   public OAuth2.Response retrieveRefreshToken(String refreshToken) {
 
@@ -162,20 +163,53 @@ public final class OpenIdConnectClient {
     params.put(TOKEN_GRANT_TYPE_PARAM, REFRESH_TOKEN);
     params.put(REFRESH_TOKEN, refreshToken);
 
-    WS.WSRequest request = WS.url(instance.accessTokenURL)
-        .setHeader("Accept", "application/json")
-        .setHeader("Authorization", "Basic " + base64Auth)
-        .params(params);
+    return requestToken(params, false);
+  }
 
-    WS.HttpResponse response = request.post();
+  /**
+   * Chiede i token all'identity provider.
+   *
+   * @param idTokenRequired se la risposta deve contenere l'id token: al login è obbligatorio,
+   *     perché identifica la sessione
+   */
+  private OAuth2.Response requestToken(Map<String, Object> params, boolean idTokenRequired) {
+    WS.HttpResponse response;
+    try {
+      response = WS.url(instance.accessTokenURL)
+          .setHeader("Accept", "application/json")
+          .setHeader("Authorization", "Basic " + base64Auth)
+          .timeout(TIMEOUT_SECONDS + "s")
+          .params(params).post();
+    } catch (RuntimeException e) {
+      throw new IdentityProviderUnavailableException("richiesta del token non riuscita", e);
+    }
 
-    log.trace("token response: status = {}", response.getStatus());
-
-    if (validateAccessToken(response.getJson().getAsJsonObject())) {
-      return new OAuth2.Response(response);
-    } else {
+    int status = response.getStatus();
+    log.trace("token response: status = {}", status);
+    if (status == Http.StatusCode.BAD_REQUEST || status == Http.StatusCode.UNAUTHORIZED) {
+      // rfc6749, 5.2: il codice o il refresh token è scaduto, revocato o non valido
       return null;
     }
+    if (!response.success()) {
+      throw new IdentityProviderUnavailableException("richiesta del token: risposta " + status);
+    }
+    OAuth2.Response token;
+    try {
+      JsonObject json = response.getJson().getAsJsonObject();
+      if (idTokenRequired && !hasString(json, ID_TOKEN) || !validateAccessToken(json)) {
+        return null;
+      }
+      token = new OAuth2.Response(response);
+    } catch (RuntimeException e) {
+      throw new IdentityProviderUnavailableException(
+          "richiesta del token: risposta non interpretabile", e);
+    }
+    if (token.accessToken == null) {
+      // il corpo è JSON ma il content type è diverso
+      throw new IdentityProviderUnavailableException("richiesta del token: content type "
+          + response.getContentType());
+    }
+    return token;
   }
 
   /**
@@ -208,18 +242,20 @@ public final class OpenIdConnectClient {
     //    Take the left-most half of the hash and base64url encode it.
     //    The value of at_hash in the ID Token MUST match the value produced in the previous step.
     //TODO: 27/04/20 prevedere altri tipi di codifica oltre lo SHA-256
-    String accessToken;
-    try {
-      accessToken = response.get("access_token").getAsString();
-    } catch (NullPointerException e) {
+    if (!hasString(response, "access_token")) {
       return false;
     }
+    if (!hasString(response, ID_TOKEN)) {
+      // facoltativo nella risposta a un rinnovo (OpenID Connect Core, 12.2)
+      return true;
+    }
+    String accessToken = response.get("access_token").getAsString();
     byte[] atBytes = Hashing.sha256().hashString(accessToken, StandardCharsets.UTF_8).asBytes();
     atBytes = Arrays.copyOfRange(atBytes, 0, atBytes.length / 2);
     String forgedAtHash = Base64.getUrlEncoder().withoutPadding().encodeToString(atBytes);
 
-    String rawIdToken = response.get("id_token").getAsString();
-    String jsonIdToken = new String(Base64.getDecoder().decode(rawIdToken.split("\\.")[1]),
+    String rawIdToken = response.get(ID_TOKEN).getAsString();
+    String jsonIdToken = new String(Base64.getUrlDecoder().decode(rawIdToken.split("\\.")[1]),
         StandardCharsets.UTF_8);
     JsonObject idToken = new JsonParser().parse(jsonIdToken).getAsJsonObject();
     JsonElement hash = idToken.get("at_hash");
@@ -237,6 +273,10 @@ public final class OpenIdConnectClient {
     return true;
   }
 
+  private static boolean hasString(JsonObject json, String field) {
+    return json.has(field) && json.get(field).isJsonPrimitive();
+  }
+
   /**
    * Classe Resolver.
    *
@@ -251,16 +291,30 @@ public final class OpenIdConnectClient {
       this.keyStore = keyStore;
     }
 
-    @SneakyThrows
     @Override
     public Key resolveSigningKey(@SuppressWarnings("rawtypes") JwsHeader jwsHeader, Claims claims) {
-      return keyStore.get(jwsHeader.getKeyId()).getPublicKey();
+      return publicKey(jwsHeader.getKeyId());
     }
 
-    @SneakyThrows
     @Override
     public Key resolveSigningKey(@SuppressWarnings("rawtypes") JwsHeader jwsHeader, String s) {
-      return keyStore.get(jwsHeader.getKeyId()).getPublicKey();
+      return publicKey(jwsHeader.getKeyId());
+    }
+
+    /**
+     * Una chiave sconosciuta o non valida fa rifiutare il token, chiavi non scaricabili no: la
+     * causa è nella catena delle eccezioni, perché la cache la incapsula.
+     */
+    private Key publicKey(String keyId) {
+      try {
+        return keyStore.get(keyId).getPublicKey();
+      } catch (JwkException e) {
+        if (Throwables.getCausalChain(e).stream().anyMatch(NetworkException.class::isInstance)) {
+          throw new IdentityProviderUnavailableException(
+              "chiavi dell'identity provider non disponibili", e);
+        }
+        throw new UnsupportedJwtException("JWT firmato con una chiave sconosciuta", e);
+      }
     }
   }
 

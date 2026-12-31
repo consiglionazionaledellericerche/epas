@@ -19,6 +19,7 @@ package models;
 
 import com.google.common.collect.Lists;
 import java.util.List;
+import javax.persistence.Column;
 import javax.persistence.Entity;
 import javax.persistence.ManyToMany;
 import javax.persistence.OneToMany;
@@ -53,12 +54,15 @@ public class JwtToken extends MutableModel {
 
   @Unique
   @Required
+  @Column(columnDefinition = "VARCHAR")
   private String idToken;
 
   @Required
+  @Column(columnDefinition = "VARCHAR")
   private String accessToken;
 
   @Required
+  @Column(columnDefinition = "VARCHAR")
   private String refreshToken;
 
   public String tokenType;

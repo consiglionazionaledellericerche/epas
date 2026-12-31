@@ -25,6 +25,7 @@ import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.SigningKeyResolver;
 import io.jsonwebtoken.UnsupportedJwtException;
 import java.security.Key;
+import java.util.function.Supplier;
 
 /**
  * Validazione dei JWT utilizzati per l'autenticazione.
@@ -64,6 +65,19 @@ public final class JwtValidator {
   }
 
   /**
+   * Legge un token traducendo in MalformedJwtException le eccezioni non JwtException con cui jjwt
+   * risponde ai valori JSON di tipo errato: ClassCastException se l'header non è un oggetto,
+   * IllegalStateException se una data non è né un numero né una stringa.
+   */
+  private static Claims wellFormed(Supplier<Claims> parsing) {
+    try {
+      return parsing.get();
+    } catch (ClassCastException | IllegalStateException e) {
+      throw new MalformedJwtException("JWT con valori di tipo errato", e);
+    }
+  }
+
+  /**
    * L'issuer del token letto senza verificarne la firma, da utilizzare solo per scegliere
    * con quale chiave validare il token.
    *
@@ -74,8 +88,8 @@ public final class JwtValidator {
   public static String untrustedIssuer(String jwt) {
     int i = jwt.lastIndexOf('.');
     String withoutSignature = jwt.substring(0, i + 1);
-    String issuer = parser().build()
-        .parseClaimsJwt(withoutSignature).getBody().getIssuer();
+    String issuer = wellFormed(() -> parser().build()
+        .parseClaimsJwt(withoutSignature).getBody()).getIssuer();
     if (Strings.isNullOrEmpty(issuer)) {
       throw new MalformedJwtException("JWT privo di issuer");
     }
@@ -91,13 +105,13 @@ public final class JwtValidator {
    * @return i claims del token validato
    */
   public static Claims validateLocal(String jwt, Key key, String issuer) {
-    return parser()
+    return wellFormed(() -> parser()
         .setSigningKey(key)
         .requireIssuer(issuer)
         .setAllowedClockSkewSeconds(ALLOWED_CLOCK_SKEW_SECONDS)
         .build()
         .parseClaimsJws(jwt)
-        .getBody();
+        .getBody());
   }
 
   /**
@@ -111,7 +125,7 @@ public final class JwtValidator {
    */
   public static Claims validateOidc(
       String jwt, SigningKeyResolver resolver, String issuer, String clientId) {
-    return parser()
+    return wellFormed(() -> parser()
         .setSigningKeyResolver(resolver)
         .requireIssuer(issuer)
         .require(AUTHORIZED_PARTY, clientId)
@@ -119,6 +133,6 @@ public final class JwtValidator {
         .setAllowedClockSkewSeconds(ALLOWED_CLOCK_SKEW_SECONDS)
         .build()
         .parseClaimsJws(jwt)
-        .getBody();
+        .getBody());
   }
 }
